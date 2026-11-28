@@ -32,7 +32,7 @@ export default function ResetPasswordPage() {
         onError: (e) => toast.error(e instanceof ApiError ? e.message : "Reset failed"),
         onSuccess: () => {
           toast.success("Password reset — sign in with your new password")
-          navigate("/login", { replace: true })
+          navigate("/login", { replace: true, state: location.state })
         },
       }
     )
@@ -71,7 +71,7 @@ export default function ResetPasswordPage() {
         </Button>
       </form>
       <p className="mt-4 text-center text-sm text-muted-foreground">
-        <Link to="/login" className="font-medium text-primary hover:underline">
+        <Link to="/login" state={location.state} className="font-medium text-primary hover:underline">
           Back to sign in
         </Link>
       </p>

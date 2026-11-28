@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, useLocation, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import Country from "country-state-city/lib/country"
 import State from "country-state-city/lib/state"
@@ -32,6 +32,9 @@ import type { RegisterPayload } from "@/types/auth.types"
 
 export default function RegisterPage() {
   const registerMut = useRegister()
+  // Handed back to the sign-in link only: a new account starts a new
+  // organisation, which couldn't open the page they were after.
+  const { state: signInState } = useLocation()
   const {
     register,
     handleSubmit,
@@ -196,7 +199,7 @@ export default function RegisterPage() {
           </form>
           <p className="mt-4 text-center text-sm text-muted-foreground">
             Already have an account?{" "}
-            <Link to="/login" className="font-medium text-primary hover:underline">
+            <Link to="/login" state={signInState} className="font-medium text-primary hover:underline">
               Sign in
             </Link>
           </p>

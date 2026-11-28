@@ -6,12 +6,14 @@ import { Button } from "@/components/ui/button"
 import { FormField } from "@/components/shared/FormField"
 import { AuthShell } from "@/components/auth/AuthShell"
 import { useAuth } from "@/contexts/AuthContext"
+import { useAfterLoginPath } from "@/hooks/useAuth"
 import { useVerifyEmail, useResendVerification } from "@/hooks/useAuthFlows"
 import { otpCodeSchema, type OtpCodeForm } from "@/lib/validation"
 import { ApiError } from "@/transport/http"
 
 export default function VerifyEmailPage() {
-  const { user } = useAuth()
+  const { user, permissions } = useAuth()
+  const afterLoginPath = useAfterLoginPath()
   const location = useLocation()
   const stateEmail = (location.state as { email?: string } | null)?.email
   const email = user?.email ?? stateEmail
@@ -25,7 +27,7 @@ export default function VerifyEmailPage() {
   } = useForm<OtpCodeForm>({ resolver: zodResolver(otpCodeSchema) })
 
   // Already verified (or arrived with no context) — bounce away.
-  if (user?.isEmailVerified) return <Navigate to="/dashboard" replace />
+  if (user?.isEmailVerified) return <Navigate to={afterLoginPath(permissions)} replace />
   if (!email) return <Navigate to="/login" replace />
 
   const onSubmit = ({ code }: OtpCodeForm) => {

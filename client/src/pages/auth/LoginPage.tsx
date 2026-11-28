@@ -1,6 +1,6 @@
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Link } from "react-router-dom"
+import { Link, useLocation } from "react-router-dom"
 import { toast } from "sonner"
 import {
   Card,
@@ -20,6 +20,9 @@ import { ApiError } from "@/transport/http"
 
 export default function LoginPage() {
   const login = useLogin()
+  // Handed on through the links below, so the page they were after survives a
+  // detour to reset a password (or a look at registration) and back.
+  const { state } = useLocation()
   const {
     register,
     handleSubmit,
@@ -69,6 +72,7 @@ export default function LoginPage() {
             <div className="-mt-1 flex justify-end">
               <Link
                 to="/forgot-password"
+                state={state}
                 className="text-xs text-muted-foreground hover:text-primary hover:underline"
               >
                 Forgot password?
@@ -83,7 +87,7 @@ export default function LoginPage() {
           </div>
           <p className="mt-4 text-center text-sm text-muted-foreground">
             No account?{" "}
-            <Link to="/register" className="font-medium text-primary hover:underline">
+            <Link to="/register" state={state} className="font-medium text-primary hover:underline">
               Create one
             </Link>
           </p>

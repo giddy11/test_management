@@ -2,6 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { AuthEndpoints } from "@/endpoints/auth.endpoints"
+import { useAfterLoginPath } from "@/hooks/useAuth"
 import { ApiError } from "@/transport/http"
 
 const ME_KEY = ["auth", "me"] as const
@@ -9,6 +10,7 @@ const ME_KEY = ["auth", "me"] as const
 export function useVerifyEmail() {
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const afterLoginPath = useAfterLoginPath()
 
   return useMutation({
     mutationFn: async ({ email, code }: { email: string; code: string }) => {
@@ -19,7 +21,7 @@ export function useVerifyEmail() {
     onSuccess: (user) => {
       // Refresh the cached user so the verified flag flips and the guard passes.
       qc.setQueryData(ME_KEY, user)
-      navigate("/dashboard", { replace: true })
+      navigate(afterLoginPath(user.permissions ?? []), { replace: true })
     },
   })
 }

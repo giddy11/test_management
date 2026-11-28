@@ -1,6 +1,6 @@
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { FormField } from "@/components/shared/FormField"
@@ -12,6 +12,7 @@ import { ApiError } from "@/transport/http"
 export default function ForgotPasswordPage() {
   const forgot = useForgotPassword()
   const navigate = useNavigate()
+  const { state } = useLocation()
   const {
     register,
     handleSubmit,
@@ -23,7 +24,7 @@ export default function ForgotPasswordPage() {
       onError: (e) => toast.error(e instanceof ApiError ? e.message : "Something went wrong"),
       onSuccess: () => {
         toast.success("If that email exists, a reset code has been sent")
-        navigate("/reset-password", { state: { email } })
+        navigate("/reset-password", { state: { ...state, email } })
       },
     })
   }
@@ -50,7 +51,7 @@ export default function ForgotPasswordPage() {
       </form>
       <p className="mt-4 text-center text-sm text-muted-foreground">
         Remembered it?{" "}
-        <Link to="/login" className="font-medium text-primary hover:underline">
+        <Link to="/login" state={state} className="font-medium text-primary hover:underline">
           Back to sign in
         </Link>
       </p>

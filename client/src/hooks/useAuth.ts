@@ -1,15 +1,23 @@
 // hooks/useAuth.ts — React Query mutations bridging the auth endpoints and AuthContext.
 import { useMutation } from "@tanstack/react-query"
-import { useNavigate } from "react-router-dom"
+import { useLocation, useNavigate, type Location } from "react-router-dom"
 import { AuthEndpoints } from "@/endpoints/auth.endpoints"
 import { useAuth } from "@/contexts/AuthContext"
 import { ApiError } from "@/transport/http"
 import { homePathFor } from "@/components/layout/nav"
 import type { LoginPayload, RegisterPayload } from "@/types/auth.types"
 
+// Where signing in (or verifying an email) leads: the page a route guard turned
+// them away from, or else their home.
+export function useAfterLoginPath() {
+  const from = (useLocation().state as { from?: Location } | null)?.from
+  return (permissions: string[]) => from ?? homePathFor(permissions)
+}
+
 export function useLogin() {
   const { setSession } = useAuth()
   const navigate = useNavigate()
+  const afterLoginPath = useAfterLoginPath()
 
   return useMutation({
     mutationFn: async (payload: LoginPayload) => {
@@ -19,7 +27,7 @@ export function useLogin() {
     },
     onSuccess: (data) => {
       setSession(data)
-      navigate(homePathFor(data.user.permissions ?? []), { replace: true })
+      navigate(afterLoginPath(data.user.permissions ?? []), { replace: true })
     },
   })
 }
@@ -45,6 +53,7 @@ export function useRegister() {
 export function useGoogleLogin() {
   const { setSession } = useAuth()
   const navigate = useNavigate()
+  const afterLoginPath = useAfterLoginPath()
 
   return useMutation({
     mutationFn: async (idToken: string) => {
@@ -54,7 +63,7 @@ export function useGoogleLogin() {
     },
     onSuccess: (data) => {
       setSession(data)
-      navigate(homePathFor(data.user.permissions ?? []), { replace: true })
+      navigate(afterLoginPath(data.user.permissions ?? []), { replace: true })
     },
   })
 }
