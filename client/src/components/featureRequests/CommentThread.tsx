@@ -72,7 +72,12 @@ function CommentRow({ comment, canModerate, onReply, onReact }: RowProps) {
       </div>
       <div className="min-w-0 flex-1 rounded-lg border bg-muted/30 p-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium">{comment.author?.name ?? "Deleted user"}</span>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <span className="text-sm font-medium">{comment.author?.name ?? "Deleted user"}</span>
+            <time dateTime={comment.createdAt} className="text-xs text-muted-foreground">
+              {new Date(comment.createdAt).toLocaleString()}
+            </time>
+          </div>
           {canDelete && !editing && (
             <div className="flex items-center gap-1">
               {isMine && (
