@@ -19,6 +19,18 @@ function write<T>(key: string, value: T): void {
   }
 }
 
+// For when the account changes: one person's searches and filters shouldn't be
+// waiting for the next.
+export function clearPersistedState(): void {
+  try {
+    Object.keys(sessionStorage)
+      .filter((k) => k.startsWith(PREFIX))
+      .forEach((k) => sessionStorage.removeItem(k))
+  } catch {
+    // Storage blocked — nothing was saved in the first place.
+  }
+}
+
 // useState that survives unmounting by mirroring to sessionStorage (per browser
 // tab, gone when it closes). Used for list filters so opening an item and coming
 // back — via the back link, the browser button, or a post-delete redirect —

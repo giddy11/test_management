@@ -3,6 +3,7 @@ import { createContext, useContext, useCallback, useMemo, useState, type ReactNo
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AuthEndpoints } from "@/endpoints/auth.endpoints"
 import { tokenStorage } from "@/lib/storage"
+import { clearPersistedState } from "@/hooks/usePersistedState"
 import { UserRole, type AuthResult, type User } from "@/types/auth.types"
 import { useRoles } from "@/hooks/useAccess"
 import { can as canCheck } from "@/lib/can"
@@ -69,12 +70,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     enabled: Boolean(tokenStorage.getAccess()),
   })
 
+  // Everything cached or remembered belongs to whoever was signed in, so none
+  // of it may carry over to the next account on this tab. ME_KEY is left to the
+  // callers: this provider is subscribed to it.
+  const forgetAccountData = useCallback(() => {
+    queryClient.removeQueries({
+      predicate: ({ queryKey }) => queryKey[0] !== ME_KEY[0] || queryKey[1] !== ME_KEY[1],
+    })
+    clearPersistedState()
+  }, [queryClient])
+
   const setSession = useCallback(
     (result: AuthResult) => {
+      // On the way in too: a session that expired never went through logout.
+      forgetAccountData()
       tokenStorage.set(result.tokens.accessToken, result.tokens.refreshToken)
       queryClient.setQueryData(ME_KEY, result.user)
     },
-    [queryClient]
+    [queryClient, forgetAccountData]
   )
 
   const clearSession = useCallback(() => {
@@ -83,8 +96,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tokenStorage.clear()
     queryClient.setQueryData(ME_KEY, null)
     queryClient.removeQueries({ queryKey: ME_KEY })
+    forgetAccountData()
     setPreviewRole(null)
-  }, [queryClient])
+  }, [queryClient, forgetAccountData])
 
   const startPreview = useCallback(
     (role: UserRole) => {

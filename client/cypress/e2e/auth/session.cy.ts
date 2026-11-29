@@ -96,6 +96,27 @@ describe("Session and route protection", () => {
     cy.location("pathname").should("eq", "/dashboard")
   })
 
+  it("shows nothing left over from the previous account", () => {
+    cy.login("user")
+    cy.stubDashboard()
+    cy.interceptApi(
+      "GET",
+      "/site-banner/current",
+      { body: ok({ message: "Only for the first account", isActive: true, expiresAt: null }) },
+      "firstBanner"
+    )
+    cy.visit("/dashboard")
+    cy.contains("Only for the first account").should("exist")
+
+    cy.logout()
+    cy.interceptApi("GET", "/site-banner/current", { body: ok(null) }, "secondBanner")
+    signInThroughForm()
+
+    cy.location("pathname").should("eq", "/dashboard")
+    cy.wait("@secondBanner")
+    cy.contains("Only for the first account").should("not.exist")
+  })
+
   it("keeps the session across a page reload", () => {
     cy.login("user")
     cy.stubDashboard()
