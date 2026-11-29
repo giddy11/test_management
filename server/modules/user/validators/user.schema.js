@@ -47,9 +47,24 @@ const fetchUsersSchema = z.object({
   }),
 });
 
+// The platform-wide recipient lookup behind the broadcast audience picker.
+// `ids` (comma-separated) resolves names for already-chosen recipients.
+const userDirectorySchema = z.object({
+  query: z.object({
+    search: z.string().trim().max(200).optional(),
+    ids: z
+      .string()
+      .transform((s) => s.split(",").filter(Boolean))
+      .pipe(z.array(z.string().uuid()).min(1).max(200))
+      .optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+  }),
+});
+
 module.exports = {
   createUserSchema,
   updateUserSchema,
   idParamSchema,
   fetchUsersSchema,
+  userDirectorySchema,
 };

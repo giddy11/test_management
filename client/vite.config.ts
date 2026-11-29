@@ -14,8 +14,8 @@ export default defineConfig({
     // is ever served stale from the cache. The service worker is build-only
     // (no devOptions), so `npm run dev` and the Cypress suite run without one.
     VitePWA({
-      // A new deploy waits for the user to choose "Reload" (PwaUpdatePrompt)
-      // rather than swapping code under a half-filled form.
+      // A new deploy waits until the app switches to it (PwaAutoUpdate, on the
+      // next page change) rather than swapping code under a half-filled form.
       registerType: "prompt",
       injectRegister: false,
       // Icons are generated from pwa-assets.config.ts. Their <link> tags and the

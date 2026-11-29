@@ -66,6 +66,12 @@ class UserService {
     return result;
   }
 
+  // Not scoped to an organisation: the platform owner broadcasts to anyone.
+  // The route's platform-only permissions are what keep customers out.
+  async fetchDirectory(params) {
+    return this.userRepo.searchDirectory(params);
+  }
+
   async getUser(actor, id) {
     const stored = await this.loadActor(actor.id);
     const target = await this.userRepo.findById(id);

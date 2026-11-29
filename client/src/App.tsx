@@ -6,6 +6,12 @@ import { ScrollToTop } from "@/components/ScrollToTop"
 import { RequireVerified } from "@/components/RequireVerified"
 import { DashboardLayout } from "@/components/layout/DashboardLayout"
 import { PageLoader } from "@/components/shared/PageLoader"
+import { PwaAutoUpdate } from "@/components/pwa/PwaAutoUpdate"
+
+// /widget/* is the embeddable contact widget, a tiny iframe on someone else's
+// site. It registers no service worker, and picks up a new version the next
+// time the host page loads it.
+const IS_EMBEDDED_WIDGET = window.location.pathname.startsWith("/widget/")
 
 // Each page is its own chunk, fetched the first time it is visited, so the
 // first load only downloads the shell and the page in front of the user.
@@ -61,6 +67,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
+      {!IS_EMBEDDED_WIDGET && <PwaAutoUpdate />}
       <AuthProvider>
         {/* Public pages while their chunk loads. Pages inside DashboardLayout
             have their own boundary there, so the sidebar stays put. */}

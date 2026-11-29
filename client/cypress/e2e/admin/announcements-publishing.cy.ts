@@ -12,8 +12,41 @@ const ACTIVE_BANNER = {
 describe("Announcements publishing (superadmin)", () => {
   beforeEach(() => {
     cy.login("superadmin")
-    cy.interceptApi("GET", "/users", { body: ok([], listMeta(0)) }, "users")
+    cy.interceptApi("GET", "/users/directory", { body: ok([], listMeta(0)) }, "users")
     cy.interceptApi("GET", "/app-updates", { body: ok([]) }, "updates")
+  })
+
+  it("sends the banner to a user from another organisation", () => {
+    const outsider = {
+      id: "e2e-outsider-1",
+      firstName: "Olu",
+      lastName: "Outsider",
+      name: "Olu Outsider",
+      email: "olu@othercorp.example.com",
+      companyName: "Other Corp",
+    }
+    cy.interceptApi("GET", "/users/directory", { body: ok([outsider], listMeta(1)) }, "directory")
+    cy.interceptApi("GET", "/site-banner/current", { body: ok(null) }, "banner")
+    cy.interceptApi(
+      "POST",
+      "/site-banner/activate",
+      { body: ok({ ...ACTIVE_BANNER, audience: "custom", recipientIds: [outsider.id] }) },
+      "activate"
+    )
+
+    cy.visit("/announcements")
+    cy.wait("@banner")
+
+    cy.get("#banner-message").type("Maintenance tonight at 10pm")
+    cy.selectDropdown("#banner-audience", "Specific users")
+    cy.contains("label", "Other Corp").click()
+    cy.dataCy("banner-on").click()
+
+    cy.wait("@activate").its("request.body").should("deep.include", {
+      audience: "custom",
+      recipientIds: [outsider.id],
+    })
+    cy.contains("Olu Outsider").should("be.visible")
   })
 
   it("turns the site-wide banner on", () => {

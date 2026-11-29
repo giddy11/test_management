@@ -29,14 +29,18 @@ import { AudiencePicker, type BroadcastAudience } from "@/components/announcemen
 import { wrapCall, ApiError } from "@/transport/http"
 import { SiteBannerEndpoints } from "@/endpoints/siteBanner.endpoints"
 import { SITE_BANNER_KEY } from "@/hooks/useSiteBanner"
-import { useUsers } from "@/hooks/useUsers"
+import { useRecipientNames } from "@/hooks/useUsers"
 import type { SiteBanner } from "@/types/siteBanner.types"
+
+// How many recipients a label names before collapsing into "+N more" — also
+// all the names that need looking up.
+const NAMED_RECIPIENTS = 3
 
 function recipientsLabel(ids: string[], usersById: Map<string, string>): string {
   if (ids.length === 0) return "0 people"
-  const names = ids.map((id) => usersById.get(id) ?? "Unknown user")
-  if (names.length <= 3) return names.join(", ")
-  return `${names.slice(0, 3).join(", ")} +${names.length - 3} more`
+  const names = ids.slice(0, NAMED_RECIPIENTS).map((id) => usersById.get(id) ?? "Unknown user")
+  if (ids.length <= NAMED_RECIPIENTS) return names.join(", ")
+  return `${names.join(", ")} +${ids.length - NAMED_RECIPIENTS} more`
 }
 
 interface AppUpdate {
@@ -90,8 +94,7 @@ function SiteBannerCard() {
     },
   })
 
-  const { data: usersData } = useUsers({ limit: 100 })
-  const usersById = new Map((usersData?.data ?? []).map((u) => [u.id, u.name]))
+  const usersById = useRecipientNames((banner.recipientIds ?? []).slice(0, NAMED_RECIPIENTS))
 
   const toggleRecipient = (userId: string) =>
     setRecipientIds((prev) => {
@@ -269,8 +272,9 @@ export default function AnnouncementsPage() {
     },
   })
 
-  const { data: usersData } = useUsers({ limit: 100 })
-  const usersById = new Map((usersData?.data ?? []).map((u) => [u.id, u.name]))
+  const usersById = useRecipientNames(
+    updates.flatMap((u) => (u.recipientIds ?? []).slice(0, NAMED_RECIPIENTS))
+  )
 
   const toggleSelected = (id: string) =>
     setSelectedIds((prev) => {

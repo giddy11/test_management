@@ -30,6 +30,7 @@ jest.mock("../controllers/user.controller", () => ({
   UserController: {
     fetchAll: jest.fn((req, res) => res.status(200).json({ handler: "fetchAll" })),
     fetchById: jest.fn((req, res) => res.status(200).json({ handler: "fetchById" })),
+    fetchDirectory: jest.fn((req, res) => res.status(200).json({ handler: "fetchDirectory" })),
     create: jest.fn((req, res) => res.status(200).json({ handler: "create" })),
     update: jest.fn((req, res) => res.status(200).json({ handler: "update" })),
     remove: jest.fn((req, res) => res.status(200).json({ handler: "remove" })),
@@ -126,6 +127,20 @@ describe("user.routes — permission wiring", () => {
     for (const [path, method] of [["/", "post"], ["/:id", "patch"], ["/:id", "delete"]]) {
       expect(invoke(guardFor(path, method), admin).next).toHaveBeenCalled();
     }
+  });
+
+  it("keeps the cross-organisation directory to platform broadcasters", () => {
+    const handler = guardFor("/directory", "get");
+    // An organisation administrator must never see other organisations' people.
+    const { next, status } = invoke(handler, permissionsOf(ROLE_KEYS.ORG_ADMIN));
+    expect(next).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(403);
+    expect(invoke(handler, new Set(["*"])).next).toHaveBeenCalled();
+  });
+
+  it("registers /directory ahead of /:id so it isn't read as a user id", () => {
+    const paths = router.stack.filter((l) => l.route?.methods.get).map((l) => l.route.path);
+    expect(paths.indexOf("/directory")).toBeLessThan(paths.indexOf("/:id"));
   });
 
   it("gates role assignment on role.assign, not on user.update", () => {

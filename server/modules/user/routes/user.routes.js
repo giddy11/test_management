@@ -2,12 +2,13 @@
 const router = require("express").Router();
 const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
-const { requirePermission } = require("../../../shared/access/can");
+const { requirePermission, requireAny } = require("../../../shared/access/can");
 const {
   createUserSchema,
   updateUserSchema,
   idParamSchema,
   fetchUsersSchema,
+  userDirectorySchema,
 } = require("../validators/user.schema");
 const { UserController } = require("../controllers/user.controller");
 const { setUserRolesSchema } = require("../../access/validators/access.schema");
@@ -20,6 +21,15 @@ router.get(
   requirePermission("user.read"),
   validate(fetchUsersSchema),
   UserController.fetchAll
+);
+// Accounts across EVERY organisation, for picking broadcast recipients. Both
+// permissions are platform-only. Must stay above "/:id".
+router.get(
+  "/directory",
+  authMiddleware,
+  requireAny("banner.publish", "announcement.manage"),
+  validate(userDirectorySchema),
+  UserController.fetchDirectory
 );
 router.get(
   "/:id",

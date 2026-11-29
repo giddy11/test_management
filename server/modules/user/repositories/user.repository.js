@@ -39,6 +39,30 @@ class UserRepository {
     return { data, meta: buildMeta(page, limit, total, data.length) };
   }
 
+  // Active accounts across the whole platform, client-company supporters
+  // included — they're signed-in users a broadcast can reach.
+  async searchDirectory({ search, ids, limit = 50 }) {
+    const qb = this.repo
+      .createQueryBuilder("u")
+      .select(["u.id", "u.firstName", "u.lastName", "u.email", "u.companyName"])
+      .where("u.deleted_at IS NULL")
+      .orderBy("u.firstName", "ASC")
+      .addOrderBy("u.lastName", "ASC")
+      .addOrderBy("u.id", "ASC")
+      .take(limit);
+
+    if (ids) qb.andWhere("u.id IN (:...ids)", { ids });
+    if (search) {
+      qb.andWhere(
+        "(CONCAT(u.first_name, ' ', u.last_name) ILIKE :s OR u.email ILIKE :s OR u.company_name ILIKE :s)",
+        { s: `%${search}%` }
+      );
+    }
+
+    const [users, total] = await qb.getManyAndCount();
+    return { users, total };
+  }
+
   async findById(id) {
     return this.repo.findOne({ where: { id } });
   }

@@ -1,9 +1,10 @@
 // hooks/useUsers.ts — React Query bridge for company user management.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { UserEndpoints } from "@/endpoints/user.endpoints"
 import { ApiError } from "@/transport/http"
 import type {
   CreateUserPayload,
+  FetchUserDirectoryParams,
   FetchUsersParams,
   UpdateUserPayload,
 } from "@/types/user.types"
@@ -19,6 +20,29 @@ export function useUsers(params: FetchUsersParams) {
       return { data: res.data ?? [], meta: res.meta }
     },
   })
+}
+
+export function useUserDirectory(params: FetchUserDirectoryParams, enabled = true) {
+  return useQuery({
+    queryKey: [USERS_KEY, "directory", params],
+    queryFn: async () => {
+      const res = await UserEndpoints.fetchDirectory(params)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      const data = res.data ?? []
+      return { data, total: res.meta?.total ?? data.length }
+    },
+    enabled,
+    // Keeps the current rows on screen while the next search loads.
+    placeholderData: keepPreviousData,
+  })
+}
+
+// id → display name for already-chosen recipients, whichever organisation
+// they belong to.
+export function useRecipientNames(ids: string[]) {
+  const unique = Array.from(new Set(ids)).sort().slice(0, 200)
+  const { data } = useUserDirectory({ ids: unique.join(","), limit: 200 }, unique.length > 0)
+  return new Map((data?.data ?? []).map((u) => [u.id, u.name]))
 }
 
 export function useCreateUser() {

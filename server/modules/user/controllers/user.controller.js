@@ -16,6 +16,25 @@ class UserController {
     }
   }
 
+  static async fetchDirectory(req, res, next) {
+    try {
+      const { users, total } = await UserService.Instance.fetchDirectory(req.validated.query);
+      // Deliberately narrower than toUserResponse: these are other
+      // organisations' people, and picking a recipient needs only this much.
+      const data = users.map((u) => ({
+        id: u.id,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        name: [u.firstName, u.lastName].filter(Boolean).join(" "),
+        email: u.email,
+        companyName: u.companyName ?? null,
+      }));
+      res.status(200).json(ApiResponse.ok("Users fetched", data, { total }));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async fetchById(req, res, next) {
     try {
       const user = await UserService.Instance.getUser(req.user, req.validated.params.id);

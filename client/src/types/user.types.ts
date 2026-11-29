@@ -30,6 +30,23 @@ export interface FetchUsersParams {
   search?: string
 }
 
+// An account from any organisation, as listed by the broadcast audience picker.
+export interface DirectoryUser {
+  id: string
+  firstName: string
+  lastName: string
+  name: string
+  email: string
+  companyName: string | null
+}
+
+export interface FetchUserDirectoryParams {
+  search?: string
+  /** Comma-separated user ids — resolves names for chosen recipients. */
+  ids?: string
+  limit?: number
+}
+
 export interface PaginatedUsers {
   data: User[]
   meta: PaginationMeta

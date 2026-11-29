@@ -1,5 +1,6 @@
 // components/announcements/AudiencePicker.tsx — who a draft announcement
-// targets: everyone, every admin, or a hand-picked list of users.
+// targets: everyone, every admin, or a hand-picked list of users from any
+// organisation on the platform.
 import { useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -12,7 +13,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { useUsers } from "@/hooks/useUsers"
+import { useDebounce } from "@/hooks/useDebounce"
+import { useUserDirectory } from "@/hooks/useUsers"
 
 export type BroadcastAudience = "all" | "admins" | "custom"
 
@@ -32,12 +34,14 @@ export function AudiencePicker({
   onToggleRecipient,
 }: AudiencePickerProps) {
   const [search, setSearch] = useState("")
-  const { data } = useUsers({ limit: 100 })
-  const users = data?.data ?? []
-
-  const filtered = users.filter((u) =>
-    `${u.name} ${u.email}`.toLowerCase().includes(search.toLowerCase())
+  const term = useDebounce(search.trim(), 300)
+  // Searched on the server: the whole platform is too many to load at once.
+  const { data, isLoading } = useUserDirectory(
+    { search: term || undefined, limit: 50 },
+    audience === "custom"
   )
+  const users = data?.data ?? []
+  const total = data?.total ?? 0
 
   return (
     <div className="grid gap-1.5">
@@ -56,16 +60,18 @@ export function AudiencePicker({
       {audience === "custom" && (
         <div className="mt-1 grid gap-2 rounded-md border p-2">
           <Input
-            placeholder="Search users…"
+            placeholder="Search by name, email or organisation…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="h-8"
           />
           <div className="max-h-40 space-y-1 overflow-y-auto">
-            {filtered.length === 0 && (
-              <p className="py-3 text-center text-xs text-muted-foreground">No users found.</p>
+            {users.length === 0 && (
+              <p className="py-3 text-center text-xs text-muted-foreground">
+                {isLoading ? "Loading…" : "No users found."}
+              </p>
             )}
-            {filtered.map((u) => {
+            {users.map((u) => {
               const initials = `${u.firstName?.[0] ?? ""}${u.lastName?.[0] ?? ""}`.toUpperCase()
               return (
                 <label
@@ -81,12 +87,19 @@ export function AudiencePicker({
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-xs font-medium">{u.name}</div>
-                    <div className="truncate text-[11px] text-muted-foreground">{u.email}</div>
+                    <div className="truncate text-[11px] text-muted-foreground">
+                      {u.companyName ? `${u.email} · ${u.companyName}` : u.email}
+                    </div>
                   </div>
                 </label>
               )
             })}
           </div>
+          {total > users.length && (
+            <p className="text-xs text-muted-foreground">
+              Showing {users.length} of {total} users — search to find others.
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">
             {recipientIds.size > 0
               ? `${recipientIds.size} user${recipientIds.size === 1 ? "" : "s"} selected`
