@@ -13,7 +13,8 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  /* Buttons, links, checkboxes and highlighted icons across the app. */
+  --primary: var(--brand);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -27,25 +28,25 @@
   --ring: oklch(0.708 0 0);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary: var(--brand);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
-  /* Brand accents, taken from the product mark in public/favicon.svg
-     (#863bff / #7e14ff violet with a #47bfff cyan highlight). Additive: the
-     app's own surfaces stay on the neutral tokens above — these are for the
-     public marketing pages, which need more than greyscale.
-       brand            — accent text and icons (5.1:1 on white)
-       brand-strong     — solid fills that carry white text (6.1:1)
-       brand-accent     — the cyan end of brand gradients
+  /* Brand colors: cobalt, matching the logo (public/brand/). --primary above
+     follows --brand; surfaces, text and borders stay on the neutral tokens.
+       brand            — buttons, accent text, icons, logo (6.5:1 on white)
+       brand-strong     — solid fills that carry white text, gradient start
+       brand-fill       — gradient end for fills that carry white text
+       brand-accent     — sky highlight, decoration only (too faint for text)
        brand-soft       — tinted surfaces */
-  --brand: oklch(0.568 0.264 293.4);
-  --brand-strong: oklch(0.534 0.288 292.9);
-  --brand-accent: oklch(0.765 0.139 236.3);
-  --brand-soft: oklch(0.938 0.034 298.5);
-  --brand-foreground: oklch(0.985 0 0);
+  --brand: #1f52d6;
+  --brand-strong: #173fa8;
+  --brand-fill: #1f52d6;
+  --brand-accent: #38c6f4;
+  --brand-soft: #e9efff;
+  --brand-foreground: #ffffff;
 }
 
 .dark {
@@ -55,7 +56,7 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
+  --primary: var(--brand);
   --primary-foreground: oklch(0.205 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
@@ -69,19 +70,20 @@
   --ring: oklch(0.556 0 0);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: oklch(0.205 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
-  /* Lifted so accent text clears 4.5:1 on the dark background; brand-strong
-     stays deep enough to keep white button text readable. */
-  --brand: oklch(0.7 0.19 293.4);
-  --brand-strong: oklch(0.55 0.26 292.9);
-  --brand-accent: oklch(0.79 0.13 236.3);
-  --brand-soft: oklch(0.3 0.075 296);
-  --brand-foreground: oklch(0.985 0 0);
+  /* brand is lifted so accent text clears 4.5:1 on the dark background; it is
+     too light to carry white text, so fills use brand-strong and brand-fill. */
+  --brand: #7da2ff;
+  --brand-strong: #2a5bdf;
+  --brand-fill: #3567e8;
+  --brand-accent: #38c6f4;
+  --brand-soft: #16213f;
+  --brand-foreground: #ffffff;
 }
 
 @theme inline {
@@ -117,6 +119,7 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
+  --color-brand-fill: var(--brand-fill);
   --color-brand-accent: var(--brand-accent);
   --color-brand-soft: var(--brand-soft);
   --color-brand-foreground: var(--brand-foreground);

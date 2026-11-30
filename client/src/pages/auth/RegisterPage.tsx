@@ -25,6 +25,7 @@ import {
 import { FormField } from "@/components/shared/FormField"
 import { PasswordField } from "@/components/shared/PasswordField"
 import { ThemeToggle } from "@/components/shared/ThemeToggle"
+import { Logo } from "@/components/shared/Logo"
 import { useRegister } from "@/hooks/useAuth"
 import { registerSchema, type RegisterForm } from "@/lib/validation"
 import { ApiError } from "@/transport/http"
@@ -110,6 +111,7 @@ export default function RegisterPage() {
       </div>
       <Card className="w-full max-w-lg">
         <CardHeader className="text-center">
+          <Logo className="mb-2 justify-self-center" />
           <CardTitle className="text-2xl">Create your organisation</CardTitle>
           <CardDescription>
             Register your company on ServiceDesk<span className="text-primary">4u</span>

@@ -27,7 +27,7 @@ export function SecuritySection() {
               <Reveal delay={(i % 2) * 60} className="h-full">
                 <Card className="h-full gap-4 py-6">
                   <CardContent className="flex gap-4">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-brand-strong to-brand text-brand-foreground shadow-sm shadow-brand/25">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-brand-strong to-brand-fill text-brand-foreground shadow-sm shadow-brand/25">
                       <point.icon className="size-5" aria-hidden />
                     </div>
                     <div className="space-y-1.5">

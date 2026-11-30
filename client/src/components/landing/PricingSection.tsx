@@ -67,7 +67,7 @@ function PlanCard({
       )}
     >
       {plan.badge && (
-        <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-linear-to-r from-brand-strong to-brand px-3 py-1 text-xs font-semibold whitespace-nowrap text-brand-foreground shadow-sm">
+        <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-linear-to-r from-brand-strong to-brand-fill px-3 py-1 text-xs font-semibold whitespace-nowrap text-brand-foreground shadow-sm">
           {plan.badge}
         </span>
       )}

@@ -18,7 +18,7 @@ export function CtaSection() {
     <section aria-labelledby="cta-heading" className="border-b py-20 sm:py-24">
       <div className="mx-auto max-w-[90rem] px-4 sm:px-6">
         <Reveal>
-          <div className="relative mx-auto max-w-4xl overflow-hidden rounded-2xl bg-linear-to-br from-brand-strong via-brand to-brand-accent px-6 py-14 text-center shadow-2xl shadow-brand/30 sm:px-12">
+          <div className="relative mx-auto max-w-4xl overflow-hidden rounded-2xl bg-linear-to-br from-brand-strong to-brand-fill px-6 py-14 text-center shadow-2xl shadow-brand/30 sm:px-12">
             <div aria-hidden className="absolute inset-0" style={SHEEN_STYLE} />
             <div className="relative">
               <h2

@@ -132,8 +132,8 @@ export function LiveChatSettingsCard({ projectId }: Props) {
           <MessageCircle className="size-4 text-primary" /> Live chat widget
         </CardTitle>
         <CardDescription>
-          Embed a live chat widget on your own website so visitors can talk to your team in real
-          time — no account needed on their end.
+          Put a WhatsApp button on your own website. Each message is logged as a ticket, then the
+          conversation carries on in WhatsApp — visitors need no account.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

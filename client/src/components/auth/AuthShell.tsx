@@ -7,6 +7,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { ThemeToggle } from "@/components/shared/ThemeToggle"
+import { Logo } from "@/components/shared/Logo"
 import { cn } from "@/lib/utils"
 
 interface AuthShellProps {
@@ -24,6 +25,7 @@ export function AuthShell({ title, description, children, className }: AuthShell
       </div>
       <Card className={cn("w-full max-w-sm", className)}>
         <CardHeader className="text-center">
+          <Logo className="mb-2 justify-self-center" />
           <CardTitle className="text-2xl">{title}</CardTitle>
           {description && <CardDescription>{description}</CardDescription>}
         </CardHeader>

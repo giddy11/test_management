@@ -27,7 +27,7 @@ export function HowItWorksSection() {
                   {/* Number rail — the connector is decorative, so the list
                       still reads correctly when it is not painted. */}
                   <div className="flex flex-col items-center">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-brand-strong to-brand text-sm font-semibold text-brand-foreground tabular-nums shadow-md shadow-brand/25">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-brand-strong to-brand-fill text-sm font-semibold text-brand-foreground tabular-nums shadow-md shadow-brand/25">
                       {i + 1}
                     </span>
                     {i < STEPS.length - 1 && (

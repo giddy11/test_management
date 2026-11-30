@@ -31,7 +31,7 @@ export function BenefitsSection() {
                   className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-brand-strong via-brand to-brand-accent"
                 />
                 <CardHeader className="gap-3">
-                  <div className="flex size-10 items-center justify-center rounded-lg bg-linear-to-br from-brand-strong to-brand text-brand-foreground shadow-sm shadow-brand/25">
+                  <div className="flex size-10 items-center justify-center rounded-lg bg-linear-to-br from-brand-strong to-brand-fill text-brand-foreground shadow-sm shadow-brand/25">
                     <group.icon className="size-5" aria-hidden />
                   </div>
                   <CardTitle className="text-lg tracking-tight">

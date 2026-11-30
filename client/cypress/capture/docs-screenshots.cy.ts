@@ -30,7 +30,7 @@ function shoot(name: string, settleMs = 500) {
   cy.document().then((doc) => {
     const style = doc.createElement("style")
     style.innerHTML =
-      "::-webkit-scrollbar{display:none !important} html{scrollbar-width:none}"
+      "::-webkit-scrollbar{display:none !important} *{scrollbar-width:none !important}"
     doc.head.appendChild(style)
   })
   // Give fonts/layout/chart animations a beat to settle before capturing.
@@ -157,7 +157,7 @@ describe("Docs screenshot capture", () => {
       "form"
     )
     cy.visit(`/feedback/${TOKEN}`, lightTheme)
-    cy.contains("Apollo — feedback").should("be.visible")
+    cy.contains("Apollo — Raise a Ticket").should("be.visible")
     shoot("feedback-portal")
   })
 
@@ -216,6 +216,19 @@ describe("Docs screenshot capture", () => {
       clientCompanyId: "e2e-cc-1",
       isSupportLead: true,
       isPrimarySupportLead: true,
+      // Pages are gated on permissions, so the account type alone is not enough.
+      roles: [{ id: "role-support_lead", name: "Support lead", isBuiltin: true, isLocked: false }],
+      permissions: [
+        "supportqueue.read",
+        "supportqueue.update",
+        "supportqueue.assign",
+        "supportqueue.resolve",
+        "supportqueue.escalate",
+        "supportqueue.send",
+        "company.autoassign",
+        "audit.read",
+        "sla.read",
+      ],
     })
     cy.interceptApi(
       "GET",
@@ -283,17 +296,20 @@ describe("Docs screenshot capture", () => {
     shoot("support-queue")
   })
 
-  // The inbox thread pane isn't captured: its messages come from a realtime
-  // Firestore listener, which the stubbed e2e mode has no credentials for, so
-  // it never leaves "Loading…". The settings card + conversation list are the
-  // parts worth documenting anyway.
   it("live chat widget settings", () => {
     cy.login("admin")
     cy.fixture("projects/list").then((projects) => {
       cy.interceptApi(
         "GET",
         `/projects/${PROJECT_ID}`,
-        { body: ok({ ...projects[0], liveChatToken: "e2e-live-chat-token", members: [] }) },
+        {
+          body: ok({
+            ...projects[0],
+            liveChatToken: "e2e-live-chat-token",
+            supportWhatsappNumber: "+2348012345678",
+            members: [],
+          }),
+        },
         "project"
       )
     })
@@ -371,11 +387,12 @@ describe("Docs screenshot capture", () => {
     )
     cy.visit(`/projects/${PROJECT_ID}?tab=live-chat`, lightTheme)
     cy.contains("Live chat widget").should("be.visible")
-    cy.contains("Amara Okoye").should("be.visible")
     shoot("live-chat", 1000)
   })
 
-  it("live chat widget — the visitor's view", () => {
+  // /widget/live-chat/:token is the WhatsApp widget (see App.tsx). The viewport
+  // is the size public/live-chat-widget.js opens it at on a desktop.
+  it("WhatsApp widget — the visitor's view", () => {
     const WIDGET_TOKEN = "e2e-live-chat-token"
     cy.interceptApi(
       "GET",
@@ -385,36 +402,15 @@ describe("Docs screenshot capture", () => {
           projectId: PROJECT_ID,
           displayName: "Apollo Support",
           logoUrl: null,
-          greetingMessage: "Hi! How can we help?",
-          offlineMessage: "We're away right now — leave a message and we'll reply by email.",
-          brandColor: "#4f46e5",
-          requireAccount: false,
+          supportWhatsappNumber: "+2348012345678",
         }),
       },
       "widgetConfig"
     )
-    cy.interceptApi(
-      "POST",
-      `/public/live-chat/${WIDGET_TOKEN}/visitors`,
-      {
-        body: ok({
-          id: "e2e-vis-9",
-          name: null,
-          email: null,
-          phone: null,
-          currentUrl: null,
-          referrer: null,
-          firstSeenAt: "2026-07-28T10:00:00.000Z",
-          lastSeenAt: "2026-07-28T10:00:00.000Z",
-        }),
-      },
-      "startVisitor"
-    )
-    cy.interceptApi("POST", `/public/live-chat/${WIDGET_TOKEN}/conversation`, { body: ok(null) }, "conversation")
-    cy.viewport(420, 680)
+    cy.viewport(370, 600)
     cy.visit(`/widget/live-chat/${WIDGET_TOKEN}`, lightTheme)
-    cy.contains("Send us a message").click()
-    cy.contains("Your email").should("be.visible")
+    cy.get('[aria-label="Contact us on WhatsApp"]').click()
+    cy.contains("How can we help you today?").should("be.visible")
     shoot("live-chat-widget")
   })
 
@@ -456,7 +452,7 @@ describe("Docs screenshot capture", () => {
     )
     cy.visit("/dashboard", lightTheme)
     cy.contains("Test run exports").should("be.visible")
-    shoot("announcements")
+    shoot("announcements", 2000) // charts behind the dialog animate in
   })
 
   it("activity log", () => {
@@ -520,6 +516,6 @@ describe("Docs screenshot capture", () => {
     cy.contains("Welcome back").should("be.visible")
     cy.dataCy("user-menu").click()
     cy.contains("Preview as").should("be.visible")
-    shoot("roles")
+    shoot("roles", 2000) // charts animate in
   })
 })

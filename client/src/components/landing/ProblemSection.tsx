@@ -25,10 +25,10 @@ export function ProblemSection() {
             <Reveal key={stat.title} delay={i * 80}>
               <Card className="h-full gap-4 py-8 text-center">
                 <CardContent className="space-y-3">
-                  <div className="mx-auto flex size-11 items-center justify-center rounded-lg bg-linear-to-br from-brand-strong to-brand text-brand-foreground shadow-sm shadow-brand/25">
+                  <div className="mx-auto flex size-11 items-center justify-center rounded-lg bg-linear-to-br from-brand-strong to-brand-fill text-brand-foreground shadow-sm shadow-brand/25">
                     <stat.icon className="size-5" aria-hidden />
                   </div>
-                  <p className="bg-linear-to-br from-brand-strong via-brand to-brand-accent bg-clip-text text-5xl font-semibold tracking-tight tabular-nums text-transparent">
+                  <p className="bg-linear-to-br from-brand-strong via-brand to-brand dark:to-brand-accent bg-clip-text text-5xl font-semibold tracking-tight tabular-nums text-transparent">
                     {stat.value}
                   </p>
                   <h3 className="text-lg font-semibold">{stat.title}</h3>

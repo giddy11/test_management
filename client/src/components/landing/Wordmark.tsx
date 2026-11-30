@@ -1,7 +1,7 @@
 // components/landing/Wordmark.tsx — the ServiceDesk4u lockup, matching the mark used
 // in the app sidebar and the docs header.
 import { Link } from "react-router-dom"
-import { FlaskConical } from "lucide-react"
+import { LogoMark, LogoName } from "@/components/shared/Logo"
 import { cn } from "@/lib/utils"
 
 interface WordmarkProps {
@@ -19,13 +19,9 @@ export function Wordmark({ tagline, className }: WordmarkProps) {
         className,
       )}
     >
-      <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-linear-to-br from-brand-strong via-brand to-brand-accent text-brand-foreground shadow-sm shadow-brand/30">
-        <FlaskConical className="size-4" aria-hidden />
-      </div>
+      <LogoMark className="size-8" />
       <span className="leading-tight">
-        <span className="block text-base font-semibold">
-          ServiceDesk<span className="text-brand">4u</span>
-        </span>
+        <LogoName className="h-3.5" />
         {tagline && (
           <span className="hidden text-xs text-muted-foreground sm:block">
             {tagline}

@@ -31,7 +31,7 @@ export function FeaturesSection() {
                     className="pointer-events-none absolute inset-0 bg-linear-to-br from-brand/8 via-transparent to-brand-accent/8 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
                   />
                   <CardContent className="relative space-y-3">
-                    <div className="flex size-10 items-center justify-center rounded-lg bg-linear-to-br from-brand-strong to-brand text-brand-foreground shadow-sm shadow-brand/25 transition-transform duration-300 group-hover:scale-105 motion-reduce:group-hover:scale-100">
+                    <div className="flex size-10 items-center justify-center rounded-lg bg-linear-to-br from-brand-strong to-brand-fill text-brand-foreground shadow-sm shadow-brand/25 transition-transform duration-300 group-hover:scale-105 motion-reduce:group-hover:scale-100">
                       <feature.icon className="size-5" aria-hidden />
                     </div>
                     <h3 className="font-semibold">{feature.title}</h3>

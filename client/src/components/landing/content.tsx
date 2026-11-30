@@ -142,7 +142,7 @@ export const VALUE_PROPS: ValueProp[] = [
     icon: LifeBuoy,
     title: "Manage IT services",
     description:
-      "Centralise incidents, service requests, and support workflows — from a public portal, live chat, or a client's own IT desk — in one platform.",
+      "Centralise incidents, service requests, and support workflows — from a public portal, a WhatsApp widget, or a client's own IT desk — in one platform.",
   },
   {
     icon: ShieldCheck,
@@ -210,9 +210,9 @@ export const FEATURES: Feature[] = [
   },
   {
     icon: MessageCircle,
-    title: "Live chat widget",
+    title: "WhatsApp widget",
     description:
-      "Embed a chat widget on your own website and answer visitors from inside ServiceDesk4u, without leaving the app.",
+      "Put a WhatsApp button on your own website. Each message is logged as a ticket, then the conversation carries on in WhatsApp.",
   },
   {
     icon: Webhook,
@@ -337,11 +337,11 @@ export const SHOWCASES: Showcase[] = [
   },
   {
     value: "chat",
-    label: "Live chat",
-    caption: "The embeddable widget, as a visitor on your own site sees it.",
+    label: "WhatsApp",
+    caption: "On your own site: visitors leave their details, a ticket is logged, and WhatsApp opens.",
     src: shotLiveChatWidget,
-    width: 525,
-    height: 850,
+    width: 463,
+    height: 750,
     path: "yourproduct.com",
     mobile: true,
   },
@@ -499,9 +499,9 @@ export const FAQS: Faq[] = [
       "Severity measures impact — how bad it is when it happens. Priority measures urgency — how soon it should be fixed. A cosmetic typo on the homepage might be Trivial severity but High priority.",
   },
   {
-    question: "Should I use live chat or the ticket form?",
+    question: "Should I use the WhatsApp widget or the ticket form?",
     answer:
-      "Live chat suits quick, conversational questions from visitors on your site and leaves no lifecycle behind. The ticket form suits anything that needs tracking to a resolution — it gets a code, a status, and email updates.",
+      "Both log a ticket with a reference you can follow. The widget suits visitors who would rather carry on in WhatsApp. The ticket form suits fuller reports: it takes screenshots and the part of the product up front.",
   },
   {
     question: "Why can a teammate not see a project they are working on?",

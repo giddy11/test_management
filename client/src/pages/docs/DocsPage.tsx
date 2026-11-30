@@ -4,7 +4,8 @@
 // Quick Start rail on wide screens. Content lives in ./sections.tsx.
 import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { Check, FlaskConical, Link2, Menu, Search } from "lucide-react"
+import { Check, Link2, Menu, Search } from "lucide-react"
+import { LogoMark, LogoName } from "@/components/shared/Logo"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -198,13 +199,9 @@ export default function DocsPage() {
           </Sheet>
 
           <Link to="/docs" className="flex items-center gap-2.5">
-            <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <FlaskConical className="size-4" />
-            </div>
+            <LogoMark className="size-8" />
             <div className="leading-tight">
-              <span className="block text-base font-semibold">
-                ServiceDesk<span className="text-primary">4u</span>
-              </span>
+              <LogoName className="h-3.5" />
               <span className="hidden text-xs text-muted-foreground sm:block">
                 Documentation &amp; user guide
               </span>

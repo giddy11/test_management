@@ -42,6 +42,17 @@ async function resolveFooterEmail(organizationId) {
   return email;
 }
 
+// ── Header logo ─────────────────────────────────────────────────────────────
+// Mail apps fetch images from a public address: this is the PNG the frontend
+// serves (client/public/brand/). Left out unless the app URL is https, since a
+// localhost image would only show as broken. The typed name sits beside it, so
+// a mail app that blocks images still shows who sent the message.
+function headerMark() {
+  const base = String(env.appUrl).replace(/\/+$/, "");
+  if (!base.startsWith("https://")) return "";
+  return `<img src="${base}/brand/email-mark.png" width="28" height="22" alt="" style="vertical-align:middle;border:0;margin-right:10px">`;
+}
+
 // ── The single brand wrapper. Only place <html>/<body> tags appear. ────────────
 function emailLayout(body, footerEmail = DEFAULT_FOOTER_EMAIL) {
   const year = new Date().getFullYear();
@@ -51,7 +62,7 @@ function emailLayout(body, footerEmail = DEFAULT_FOOTER_EMAIL) {
     <tr><td align="center">
       <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%">
         <tr><td style="background:#0f172a;border-radius:12px 12px 0 0;padding:22px 40px">
-          <span style="font-size:22px;font-weight:800;color:#ffffff">ServiceDesk<span style="color:#6366f1">4u</span></span>
+          ${headerMark()}<span style="font-size:22px;font-weight:800;color:#ffffff;vertical-align:middle">ServiceDesk<span style="color:#7da2ff">4u</span></span>
         </td></tr>
         <tr><td style="background:#ffffff;padding:40px;border:1px solid #e2e8f0;border-top:none">
           ${body}
@@ -145,7 +156,7 @@ async function sendTicketLookupCodeEmail(to, code) {
 function ctaButton(url, label) {
   if (!url) return "";
   return `<div style="text-align:center;margin:24px 0">
-    <a href="${url}" style="display:inline-block;background:#6366f1;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;padding:11px 28px;border-radius:8px">${label}</a>
+    <a href="${url}" style="display:inline-block;background:#1f52d6;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;padding:11px 28px;border-radius:8px">${label}</a>
   </div>`;
 }
 
@@ -205,7 +216,7 @@ const FEEDBACK_STATUS_LABELS = {
 async function sendFeedbackStatusEmail(to, name, projectName, title, status, copy, adminResponse, organizationId) {
   const label = FEEDBACK_STATUS_LABELS[status] ?? status;
   const responseBox = adminResponse
-    ? `<div style="background:#f8fafc;border-left:3px solid #6366f1;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
+    ? `<div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
         <p style="margin:0;font-size:14px;color:#374151"><strong>Note from the team:</strong><br>${escapeAndLineBreak(adminResponse)}</p>
       </div>`
     : "";
@@ -364,7 +375,7 @@ async function sendNewFeatureRequestEmail(to, firstName, title, submittedByName,
 async function sendFeatureRequestStatusEmail(to, firstName, title, status, adminResponse, url, isOwner = true, organizationId) {
   const label = status.replace(/_/g, " ");
   const responseBox = adminResponse
-    ? `<div style="background:#f8fafc;border-left:3px solid #6366f1;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
+    ? `<div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
         <p style="margin:0;font-size:14px;color:#374151"><strong>Response:</strong><br>${escapeAndLineBreak(adminResponse)}</p>
       </div>`
     : "";

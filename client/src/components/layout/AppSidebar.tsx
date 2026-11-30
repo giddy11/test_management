@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { NavLink } from "react-router-dom"
-import { ChevronDown, ChevronsDownUp, ChevronsUpDown, LogOut, FlaskConical, Eye, MonitorDown } from "lucide-react"
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown, LogOut, Eye, MonitorDown } from "lucide-react"
+import { LogoMark, LogoName } from "@/components/shared/Logo"
 import {
   Sidebar,
   SidebarContent,
@@ -130,11 +131,12 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" className="data-[slot=sidebar-menu-button]:!p-1.5">
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <FlaskConical className="size-4" />
+              <div className="flex aspect-square size-8 items-center justify-center">
+                {/* w-full, not a fixed size: the folded sidebar's button is narrower. */}
+                <LogoMark className="w-full" />
               </div>
-              <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">ServiceDesk4u</span>
+              <div className="grid flex-1 gap-1 text-left text-sm leading-tight">
+                <LogoName className="h-3" />
                 <span className="truncate text-xs text-muted-foreground">
                   {user.companyName ?? "Workspace"}
                 </span>

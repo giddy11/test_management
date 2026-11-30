@@ -249,7 +249,7 @@ const ALL_SECTIONS: DocSection[] = [
         </UL>
         <P>
           Around that core, ServiceDesk4u adds bug tracking, feature requests with voting and comments, a
-          public ticket portal for external users, a live chat widget you can embed on your own
+          public ticket portal for external users, a WhatsApp widget you can embed on your own
           website, a two-tier support model for client companies with their own IT desk, team
           management, an activity log, and a dashboard that rolls all of it up.
         </P>
@@ -513,8 +513,8 @@ const ALL_SECTIONS: DocSection[] = [
             project’s public form link and its client companies.
           </li>
           <li>
-            <Strong>Live Chat</Strong> — the operator inbox for the embeddable chat widget, and
-            (for admins) the widget’s settings.
+            <Strong>Live Chat</Strong> — the WhatsApp widget’s embed snippet and settings (admins
+            and the team lead).
           </li>
         </UL>
         <P>
@@ -1098,21 +1098,26 @@ const ALL_SECTIONS: DocSection[] = [
   },
   {
     id: "live-chat",
-    title: "Live chat widget",
+    title: "WhatsApp widget",
     icon: MessageCircle,
-    summary: "Embed a chat widget on your own site and answer from inside ServiceDesk4u.",
+    summary: "A WhatsApp button on your own site that logs a ticket for every message.",
     body: (
       <div className="space-y-4">
         <P>
-          Live chat is for the conversations that shouldn’t become tickets — a visitor on your
-          marketing site or in your product with a quick question. You embed a widget on your own
-          website; your team answers from the project’s <Strong>Live Chat</Strong> tab.
+          The widget puts a round WhatsApp button on your own website or product. A visitor writes
+          their message there, ServiceDesk4u logs it as a ticket on the project, and the
+          conversation carries on in WhatsApp, on the number you choose.
         </P>
         <H3>Turning it on</H3>
         <OL>
           <li>
+            Under the project name, set the <Strong>Contact support WhatsApp number</Strong> in
+            international format, for example <Code>+2348012345678</Code>. Without a number the
+            button never appears.
+          </li>
+          <li>
             Open the project’s <Strong>Live Chat</Strong> tab and click{" "}
-            <Strong>Enable live chat</Strong> (admins only).
+            <Strong>Enable live chat</Strong>.
           </li>
           <li>
             Copy the embed snippet and paste it into your site’s HTML, just before{" "}
@@ -1123,49 +1128,52 @@ const ALL_SECTIONS: DocSection[] = [
   src="https://<your-domain>/live-chat-widget.js"
   data-token="<your widget token>"></script>`}</CodeBlock>
         <P>
-          That’s the whole integration. The script adds a floating launcher and renders the chat in
+          Admins and the project’s team lead can set this up. Your organisation’s plan has to
+          include the WhatsApp widget; without it the button stays hidden.
+        </P>
+        <P>
+          That’s the whole integration. The script adds the floating button and renders the panel in
           an isolated iframe, so it can’t collide with your site’s own styles or scripts — and it
           goes fullscreen on small screens. <Strong>Disable</Strong> revokes the token and takes the
           widget down everywhere it’s embedded.
         </P>
+        <H3>What a visitor does</H3>
+        <UL>
+          <li>
+            Enters their name and email (phone is optional) and picks what it’s about:{" "}
+            <Strong>Complaint</Strong>, <Strong>Bug</Strong> or <Strong>Feature request</Strong>.
+          </li>
+          <li>
+            Writes the message and sends it. ServiceDesk4u logs the ticket, emails them its
+            reference, and opens WhatsApp with the message and reference filled in. They press send
+            in WhatsApp to deliver it.
+          </li>
+          <li>If the ticket can’t be logged, WhatsApp still opens, without a reference.</li>
+        </UL>
         <Screenshot
-          caption="What a visitor sees when they open the widget on your site"
+          caption="The widget as a visitor first sees it on your site"
           src={shotLiveChatWidget}
           narrow
         />
+        <H3>Following up</H3>
+        <UL>
+          <li>
+            The ticket appears on the project’s <Strong>Tickets</Strong> tab like any other, and the
+            project team is notified.
+          </li>
+          <li>
+            Through <Strong>Already have a ticket? See replies</Strong> in the widget, a visitor
+            confirms their email with a six-digit code, then reads the ticket’s conversation and
+            replies, with files if they like.
+          </li>
+          <li>The WhatsApp chat itself stays in WhatsApp; it isn’t copied into ServiceDesk4u.</li>
+        </UL>
         <H3>Widget settings</H3>
         <Screenshot caption="The widget's embed snippet and settings" src={shotLiveChat} />
         <UL>
-          <li><Strong>Display name</Strong> — the name at the top of the widget (defaults to the project name).</li>
-          <li><Strong>Brand color</Strong> — matches the widget to your site.</li>
-          <li><Strong>Greeting message</Strong> — the first thing a visitor reads.</li>
-          <li><Strong>Offline message</Strong> — shown when nobody is around to answer.</li>
           <li>
-            <Strong>Require a ServiceDesk4u account to chat</Strong> — off by default. When off, visitors
-            fill in a short pre-chat form (email required; name and phone optional) and start
-            typing. When on, they log in or sign up first, which lets them pick their conversation
-            back up from any device.
-          </li>
-        </UL>
-        <H3>Answering from the inbox</H3>
-        <P>
-          Below the settings, the tab is a two-pane inbox: conversations on the left with unread
-          badges and the visitor’s last message, the live thread on the right. Anyone on the project
-          can read and reply; admins additionally see the settings card.
-        </P>
-        <UL>
-          <li>
-            Conversations move through <Chip className={chipSlate}>New</Chip>{" "}
-            <Chip className={chipAmber}>In progress</Chip> <Chip className={chipGreen}>Resolved</Chip>{" "}
-            <Chip className={chipZinc}>Closed</Chip> — the first two are set automatically as the
-            conversation gets going, the last two by you. A closed conversation can be reopened.
-          </li>
-          <li>
-            <Strong>Assign to me</Strong> claims a conversation so teammates know it’s covered;
-            unassign to hand it back.
-          </li>
-          <li>
-            Replies are realtime in both directions, and messages can carry file attachments.
+            <Strong>Display name</Strong> — the name at the top of the widget (defaults to the
+            project name).
           </li>
         </UL>
       </div>
@@ -1921,13 +1929,13 @@ const ALL_SECTIONS: DocSection[] = [
           </P>
         </div>
         <div>
-          <H3>Should I use live chat or the ticket form?</H3>
+          <H3>Should I use the WhatsApp widget or the ticket form?</H3>
           <P>
-            Live chat suits quick, conversational questions from visitors on your own site and
-            leaves no lifecycle behind. The ticket form suits anything that needs tracking to a
-            resolution — it gets a code, a status, and email updates. See{" "}
+            Both log a ticket with a reference you can follow. The widget suits visitors who would
+            rather carry on in WhatsApp. The ticket form suits fuller reports: it takes screenshots
+            and the part of the product up front. See{" "}
             <a href="#live-chat" className="font-medium text-primary hover:underline">
-              Live chat widget
+              WhatsApp widget
             </a>.
           </P>
         </div>
@@ -2588,7 +2596,7 @@ export const DOC_GROUPS: DocGroup[] = [
   group("Getting started", ["introduction", "getting-started", "roles"]),
   group("Core testing workflow", ["dashboard", "projects", "suites-and-cases", "test-runs"]),
   group("Tracking & tickets", ["bugs", "feature-requests", "linked-tickets", "feedback-portal"]),
-  group("Support & live chat", [
+  group("Support & WhatsApp", [
     "client-companies",
     "live-chat",
     "company-provisioning",

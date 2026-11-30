@@ -64,7 +64,7 @@ export async function sendTicketTranscriptEmail(params: {
       ? `<p style="margin:8px 0 0;font-size:12px">${attachments
           .map(
             (a) =>
-              `<a href="${a.url}" style="color:#6366f1;text-decoration:none">📎 ${escapeAndLineBreak(a.name ?? "Attachment")}</a>`
+              `<a href="${a.url}" style="color:#1f52d6;text-decoration:none">📎 ${escapeAndLineBreak(a.name ?? "Attachment")}</a>`
           )
           .join("<br>")}</p>`
       : "";

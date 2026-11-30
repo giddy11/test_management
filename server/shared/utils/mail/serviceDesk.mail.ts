@@ -28,7 +28,7 @@ export async function sendServiceRequestEmail(opts: {
   organizationId?: string | null;
 }) {
   const noteBlock = opts.note
-    ? `<div style="background:#f8fafc;border-left:3px solid #6366f1;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 16px">
+    ? `<div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 16px">
       <p style="margin:0;font-size:14px;color:#374151"><strong>${escape(opts.noteLabel ?? "Note")}:</strong><br>${escapeAndLineBreak(opts.note)}</p>
     </div>`
     : "";

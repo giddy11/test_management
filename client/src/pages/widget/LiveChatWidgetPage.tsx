@@ -343,7 +343,8 @@ export default function LiveChatWidgetPage() {
           className={cn(
             "relative flex h-full w-full touch-none items-center justify-center gap-2 rounded-full px-5 text-sm font-medium text-white shadow-lg transition-transform select-none",
             dragging ? "cursor-grabbing" : "cursor-grab hover:scale-[1.02]",
-            !branded && "bg-primary"
+            // Its own text color: primary is light in dark mode, so white won't do.
+            !branded && "bg-primary text-primary-foreground"
           )}
         >
           <MessageCircle className="size-5 shrink-0" />

@@ -30,7 +30,7 @@ export function SolutionSection() {
                   className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-brand-strong via-brand to-brand-accent"
                 />
                 <CardContent className="space-y-4">
-                  <div className="flex size-11 items-center justify-center rounded-lg bg-linear-to-br from-brand-strong to-brand text-brand-foreground shadow-sm shadow-brand/25">
+                  <div className="flex size-11 items-center justify-center rounded-lg bg-linear-to-br from-brand-strong to-brand-fill text-brand-foreground shadow-sm shadow-brand/25">
                     <pillar.icon className="size-5" aria-hidden />
                   </div>
                   <h3 className="text-lg font-semibold tracking-tight text-balance">

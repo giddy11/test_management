@@ -56,7 +56,7 @@ export function HeroSection() {
               className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl"
             >
               {HERO.headline}{" "}
-              <span className="bg-linear-to-r from-brand-strong via-brand to-brand-accent bg-clip-text text-transparent">
+              <span className="bg-linear-to-r from-brand-strong via-brand to-brand dark:to-brand-accent bg-clip-text text-transparent">
                 {HERO.headlineAccent}
               </span>
             </h1>

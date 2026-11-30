@@ -14,6 +14,7 @@ import { FormField } from "@/components/shared/FormField"
 import { PasswordField } from "@/components/shared/PasswordField"
 import { GoogleButton } from "@/components/auth/GoogleButton"
 import { ThemeToggle } from "@/components/shared/ThemeToggle"
+import { Logo } from "@/components/shared/Logo"
 import { useLogin } from "@/hooks/useAuth"
 import { loginSchema, type LoginForm } from "@/lib/validation"
 import { ApiError } from "@/transport/http"
@@ -43,8 +44,8 @@ export default function LoginPage() {
       </div>
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
-          <CardTitle className="text-2xl">
-            ServiceDesk<span className="text-primary">4u</span>
+          <CardTitle className="mb-1 flex justify-center">
+            <Logo />
           </CardTitle>
           <CardDescription>Sign in to your account</CardDescription>
         </CardHeader>

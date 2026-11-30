@@ -79,7 +79,7 @@ export async function sendSupportStatusEmail(
   organizationId?: string | null
 ) {
   const noteBlock = note
-    ? `<div style="background:#f8fafc;border-left:3px solid #6366f1;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 16px">
+    ? `<div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 16px">
       <p style="margin:0;font-size:14px;color:#374151"><strong>Note from support:</strong><br>${escapeAndLineBreak(note)}</p>
     </div>`
     : "";
@@ -121,7 +121,7 @@ export async function sendSupportResolutionEmail(
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">Your feedback has been resolved</h1>
     <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${name}, the IT support team at <strong>${companyName}</strong> has resolved your feedback <strong>${title}</strong> about <strong>${productName}</strong>.</p>
-    <div style="background:#f8fafc;border-left:3px solid #6366f1;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
+    <div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
       <p style="margin:0;font-size:14px;color:#374151"><strong>Note from support:</strong><br>${escapeAndLineBreak(note)}</p>
     </div>
     ${confirmButton}
@@ -173,7 +173,7 @@ export async function sendSupportChatOfflineAlertEmail(
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">New support chat message</h1>
     <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${senderName} sent a message in the in-app support chat while no admin was online:</p>
-    <div style="background:#f8fafc;border-left:3px solid #6366f1;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
+    <div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
       <p style="margin:0;font-size:14px;color:#374151">${escapeAndLineBreak(preview)}</p>
     </div>
     ${ctaButton(url, "Open support inbox")}`;
@@ -202,7 +202,7 @@ export async function sendFeedbackEscalatedAlertEmail(
   organizationId?: string | null
 ) {
   const noteBox = note
-    ? `<div style="background:#f8fafc;border-left:3px solid #6366f1;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
+    ? `<div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
         <p style="margin:0;font-size:14px;color:#374151"><strong>Note from ${escapeAndLineBreak(escalatedByName)}:</strong><br>${escapeAndLineBreak(note)}</p>
       </div>`
     : "";
@@ -235,7 +235,7 @@ export async function sendFeedbackClosedSupporterEmail(
   organizationId?: string | null
 ) {
   const noteBox = adminResponse
-    ? `<div style="background:#f8fafc;border-left:3px solid #6366f1;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
+    ? `<div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
         <p style="margin:0;font-size:14px;color:#374151"><strong>Note from the product team:</strong><br>${escapeAndLineBreak(adminResponse)}</p>
       </div>`
     : "";
