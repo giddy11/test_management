@@ -10,6 +10,11 @@ const { RolePermission } = require("../entities/rolePermission.entity");
 const { UserRoleAssignment } = require("../entities/userRole.entity");
 const { ActivityLog } = require("../../activity/entities/activityLog.entity");
 
+// A person as the audit log names them, from a raw users row.
+function displayName(row) {
+  return [row.firstName, row.lastName].filter(Boolean).join(" ").trim() || row.email || null;
+}
+
 class AccessRepository {
   static Instance = new AccessRepository();
 
@@ -55,7 +60,26 @@ class AccessRepository {
       .where("u.id = :userId", { userId })
       .getRawOne();
     if (!row) return null;
-    return [row.firstName, row.lastName].filter(Boolean).join(" ").trim() || row.email || null;
+    return displayName(row);
+  }
+
+  // Who holds a role right now, for the audit entry about a change to what the
+  // role may do. Removed users are left out: the change does not reach them.
+  async roleMembers(roleId) {
+    const rows = await this.userRoles.manager
+      .createQueryBuilder()
+      .select("u.id", "id")
+      .addSelect("u.first_name", "firstName")
+      .addSelect("u.last_name", "lastName")
+      .addSelect("u.email", "email")
+      .from("users", "u")
+      .innerJoin("user_roles", "ur", "ur.user_id = u.id")
+      .where("ur.role_id = :roleId", { roleId })
+      .andWhere("u.deleted_at IS NULL")
+      .orderBy("u.first_name", "ASC")
+      .addOrderBy("u.last_name", "ASC")
+      .getRawMany();
+    return rows.map((row) => ({ id: row.id, name: displayName(row) }));
   }
 
   // ── Catalog ────────────────────────────────────────────────────────────────

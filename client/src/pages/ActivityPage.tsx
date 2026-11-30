@@ -52,6 +52,8 @@ import { AuditSeverityBadge } from "@/components/shared/StatusBadge"
 import { InlineLoader } from "@/components/shared/PageLoader"
 import { useActivity, exportActivity } from "@/hooks/useActivity"
 import { useUsers } from "@/hooks/useUsers"
+import { usePermissionCatalog } from "@/hooks/useAccess"
+import { useAuth } from "@/contexts/AuthContext"
 import { useDebounce } from "@/hooks/useDebounce"
 import { timeAgo } from "@/lib/timeAgo"
 import {
@@ -134,6 +136,99 @@ function RoleChips({ label, roles }: { label: string; roles: string[] }) {
   )
 }
 
+// A change to what a role itself may do — not to who holds it. The entry carries
+// the role's permissions before and after; the members it reached are only on
+// entries written since that was recorded.
+interface RoleEdit {
+  renamedFrom: string | null
+  added: string[]
+  removed: string[]
+  created: boolean
+  deleted: boolean
+  members: { names: string[]; total: number } | null
+}
+
+const ROLE_EDIT_ACTIONS = ["role.created", "role.updated", "role.permissions_changed", "role.deleted"]
+
+function roleEditOf(a: ActivityLog): RoleEdit | null {
+  if (!ROLE_EDIT_ACTIONS.includes(a.action)) return null
+  const snapshot = (value: unknown) =>
+    value && typeof value === "object" ? (value as { name?: unknown; permissions?: unknown }) : null
+  const codes = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : [])
+  const before = snapshot(a.metadata?.before)
+  const after = snapshot(a.metadata?.after)
+  if (!before && !after) return null
+
+  const had = codes(before?.permissions)
+  const has = codes(after?.permissions)
+  const list = a.metadata?.members
+  const total = a.metadata?.memberCount
+  return {
+    renamedFrom: before && after && before.name !== after.name ? String(before.name) : null,
+    added: has.filter((c) => !had.includes(c)),
+    removed: had.filter((c) => !has.includes(c)),
+    created: a.action === "role.created",
+    deleted: a.action === "role.deleted",
+    members:
+      Array.isArray(list) && typeof total === "number"
+        ? { names: list.map((m) => String((m as { name?: unknown })?.name ?? "")).filter(Boolean), total }
+        : null,
+  }
+}
+
+// The line saying who a role change reached. A new role has no members yet.
+function affectedBy({ created, deleted, members }: RoleEdit): string | null {
+  if (created) return null
+  // A role can only be deleted once nobody holds it.
+  if (deleted) return "Nobody held this role when it was deleted."
+  if (!members) return "Who held this role at the time was not recorded."
+  if (!members.total) return "Nobody held this role at the time."
+  const unnamed = members.total - members.names.length
+  return `Members affected: ${members.names.join(", ")}${unnamed > 0 ? ` and ${unnamed} more` : ""}`
+}
+
+const PERMISSION_PREVIEW = 8
+
+function PermissionChips({ label, codes, names }: { label: string; codes: string[]; names: Map<string, string> }) {
+  const [expanded, setExpanded] = useState(false)
+  const shown = expanded ? codes : codes.slice(0, PERMISSION_PREVIEW)
+  const hidden = codes.length - shown.length
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="w-14 shrink-0 text-xs text-muted-foreground">{label}</span>
+      {shown.map((code) => (
+        <Badge key={code} variant="outline" className="font-normal" title={code}>
+          {names.get(code) ?? code}
+        </Badge>
+      ))}
+      {(hidden > 0 || expanded) && (
+        <button type="button" className="text-xs text-primary hover:underline" onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Show fewer" : `+${hidden} more`}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function RoleEditDetail({ edit, names }: { edit: RoleEdit; names: Map<string, string> }) {
+  const affected = affectedBy(edit)
+  const unchanged = !edit.added.length && !edit.removed.length && !edit.renamedFrom
+
+  return (
+    <div className="mt-2 space-y-1" data-cy="role-edit">
+      {edit.renamedFrom && (
+        <p className="text-xs text-muted-foreground">Renamed from “{edit.renamedFrom}”</p>
+      )}
+      {edit.added.length > 0 && <PermissionChips label="Added" codes={edit.added} names={names} />}
+      {edit.removed.length > 0 && (
+        <PermissionChips label={edit.deleted ? "Had" : "Removed"} codes={edit.removed} names={names} />
+      )}
+      {unchanged && <p className="text-xs text-muted-foreground">No permission changes</p>}
+      {affected && <p className="text-xs text-muted-foreground">{affected}</p>}
+    </div>
+  )
+}
+
 interface ModelRef {
   provider: AiProviderId
   model: string
@@ -204,6 +299,16 @@ export default function ActivityPage() {
 
   const { data: usersData } = useUsers({ limit: 100 })
   const users = usersData?.data ?? []
+
+  // Readable names for the permission codes on role changes. Reading the log
+  // doesn't imply reading roles, and the catalog only lists what this person can
+  // grant, so a code without a name is shown as it is.
+  const { can } = useAuth()
+  const { data: catalog } = usePermissionCatalog(can("role.read"))
+  const permissionNames = useMemo(
+    () => new Map((catalog?.permissions ?? []).map((p) => [p.code, p.label])),
+    [catalog]
+  )
 
   const filters: ActivityFilters = useMemo(
     () => ({
@@ -394,6 +499,7 @@ export default function ActivityPage() {
                     .filter(Boolean)
                     .join(" · ")
                   const roleChange = roleChangeOf(a)
+                  const roleEdit = roleEditOf(a)
                   const modelChange = modelChangeOf(a)
                   // Newer entries name the member in their summary; for older ones, fall
                   // back to today's team list.
@@ -414,8 +520,11 @@ export default function ActivityPage() {
                             <p className="text-xs text-muted-foreground">
                               {subtitle}
                               {link && (
+                                // A new tab, so the reader keeps their filters and page.
                                 <Link
                                   to={link}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
                                   className="ml-1 inline-flex items-center text-primary hover:underline"
                                 >
                                   View <ChevronRight className="size-3" />
@@ -433,6 +542,7 @@ export default function ActivityPage() {
                                 <RoleChips label="Now" roles={roleChange.after} />
                               </div>
                             )}
+                            {roleEdit && <RoleEditDetail edit={roleEdit} names={permissionNames} />}
                             {modelChange && (
                               <div className="mt-2 space-y-1" data-cy="model-change">
                                 <ModelLine

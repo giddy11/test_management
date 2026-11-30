@@ -18,6 +18,10 @@ const { PlanLimitsService } = require("../../subscription/services/planLimits.se
 // locks an organisation out of its own access control permanently.
 const GRANTING_PERMISSION = "role.manage";
 
+// How many of a role's members an audit entry names. The full count is stored
+// beside them, so a role held by hundreds doesn't bloat every row of the log.
+const AUDIT_MEMBER_LIMIT = 50;
+
 // What the built-in Organisation administrator is DESIGNED to hold. It excludes the
 // platform-only and support-desk permissions, so it is never a way to reach the
 // vendor's controls. See reachOf.
@@ -261,6 +265,9 @@ class AccessService {
       description: role.description,
       permissions: await this.repo.permissionsForRole(role.id),
     };
+    // Who the change reaches. Stored on the entry because membership moves on,
+    // so it cannot be worked out later.
+    const members = await this.repo.roleMembers(role.id);
 
     const patch = {};
 
@@ -331,7 +338,12 @@ class AccessService {
       entityType: "role",
       entityId: role.id,
       summary: `Updated role "${after.name}"`,
-      metadata: { before, after },
+      metadata: {
+        before,
+        after,
+        members: members.slice(0, AUDIT_MEMBER_LIMIT),
+        memberCount: members.length,
+      },
     });
 
     return this.getRole(actor, role.id);

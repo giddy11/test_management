@@ -20,6 +20,7 @@ function makeRepo(overrides = {}) {
     setUserRoles: jest.fn(),
     rolesForUser: jest.fn().mockResolvedValue([]),
     memberName: jest.fn().mockResolvedValue(null),
+    roleMembers: jest.fn().mockResolvedValue([]),
     roleIdsGranting: jest.fn().mockResolvedValue([]),
     userIdsWithPermission: jest.fn().mockResolvedValue([]),
     superAdminUserIds: jest.fn().mockResolvedValue([]),
@@ -706,6 +707,28 @@ describe("AccessService", () => {
             after: expect.objectContaining({
               permissions: ["project.read", "project.export"],
             }),
+          }),
+        })
+      );
+    });
+
+    it("records who held the role when its permissions changed", async () => {
+      repo.findRoleById.mockResolvedValue(builtinRole);
+      repo.permissionsForRole.mockResolvedValue(["project.read"]);
+      repo.roleIdsGranting.mockResolvedValue(["role-other"]);
+      repo.roleMembers.mockResolvedValue([{ id: "target-1", name: "Edema Ero" }]);
+      activity.log.mockClear();
+
+      await service.updateRole(admin, "role-builtin", {
+        permissions: ["project.read", "project.export"],
+      });
+
+      expect(activity.log).toHaveBeenCalledWith(
+        admin,
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            members: [{ id: "target-1", name: "Edema Ero" }],
+            memberCount: 1,
           }),
         })
       );
