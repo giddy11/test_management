@@ -73,7 +73,12 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members }: Pro
         payload: {
           status,
           adminResponse: adminResponse || null,
-          assignedToId: assignedToId === "unassigned" ? null : assignedToId,
+          // Only send assignedToId when the chosen status actually exposes the
+          // assignee picker — otherwise rejecting an assigned request (or editing
+          // a rejected/new request's response or priority) resends a hidden value.
+          ...(isFeatureRequestAssignable(status)
+            ? { assignedToId: assignedToId === "unassigned" ? null : assignedToId }
+            : {}),
           priority: priorityValue,
         },
       },

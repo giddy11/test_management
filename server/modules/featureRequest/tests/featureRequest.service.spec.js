@@ -364,11 +364,42 @@ describe("FeatureRequestService", () => {
         expect(frRepo.update).toHaveBeenCalledWith("fr-1", expect.objectContaining({ status: next }));
       });
 
-      it.each(["new", "under_review", "planned", "in_progress"])("allows rejecting from %s", async (current) => {
-        frRepo.findById.mockResolvedValue({ ...fr, status: current });
-        frRepo.update.mockResolvedValue({ ...fr, status: "rejected" });
-        await service.updateStatus(admin, "fr-1", { status: "rejected" });
-        expect(frRepo.update).toHaveBeenCalledWith("fr-1", expect.objectContaining({ status: "rejected" }));
+      it.each(["new", "under_review", "planned", "in_progress", "ready_for_review"])(
+        "allows rejecting from %s, even when an existing assignee is echoed back unchanged",
+        async (current) => {
+          const assigned = current === "new" ? null : "dev-1";
+          frRepo.findById.mockResolvedValue({ ...fr, status: current, assignedToId: assigned });
+          frRepo.update.mockResolvedValue({ ...fr, status: "rejected", assignedToId: assigned });
+          await service.updateStatus(admin, "fr-1", {
+            status: "rejected",
+            ...(assigned ? { assignedToId: assigned } : {}),
+          });
+          expect(frRepo.update).toHaveBeenCalledWith("fr-1", expect.objectContaining({ status: "rejected" }));
+        }
+      );
+
+      it("lets response/priority be updated on a rejected request that still has its prior assignee", async () => {
+        const rejectedWithAssignee = {
+          ...fr,
+          status: "rejected",
+          assignedToId: "dev-1",
+          resolvedAt: new Date(),
+          closedAt: new Date(),
+        };
+        frRepo.findById.mockResolvedValue(rejectedWithAssignee);
+        frRepo.update.mockResolvedValue({ ...rejectedWithAssignee, adminResponse: "Out of scope", priority: 2 });
+
+        await service.updateStatus(admin, "fr-1", {
+          status: "rejected",
+          assignedToId: "dev-1",
+          adminResponse: "Out of scope",
+          priority: 2,
+        });
+
+        expect(frRepo.update).toHaveBeenCalledWith(
+          "fr-1",
+          expect.objectContaining({ adminResponse: "Out of scope", priority: 2 })
+        );
       });
 
       it("still lets the response be edited without changing the status, even once done", async () => {

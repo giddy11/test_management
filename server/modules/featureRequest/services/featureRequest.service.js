@@ -412,7 +412,12 @@ class FeatureRequestService {
     if ((statusChanged || staffReplied) && !fr.firstResponseAt) {
       patch.firstResponseAt = patch.statusUpdatedAt ?? new Date();
     }
-    if (data.assignedToId !== undefined) {
+    // Resending the already-stored assignee unchanged (e.g. a dialog echoing
+    // back all form fields while rejecting the request or updating its reply)
+    // is a no-op, not a new assignment.
+    const assigneeChanged =
+      data.assignedToId !== undefined && data.assignedToId !== (fr.assignedToId ?? null);
+    if (assigneeChanged) {
       if (data.assignedToId) {
         assertCanAssignFeatureRequest(patch.status ?? fr.status);
         await this._assertAssigneeBelongsToProject(fr.projectId, data.assignedToId);
@@ -425,10 +430,10 @@ class FeatureRequestService {
 
     // Only when status or assignee is actually being touched — an edit that
     // changes neither (e.g. just a reply) leaves a pre-existing gap alone.
-    if (data.status !== undefined || data.assignedToId !== undefined) {
+    if (data.status !== undefined || assigneeChanged) {
       assertFeatureRequestHasAssignee(
         patch.status ?? fr.status,
-        "assignedToId" in patch ? patch.assignedToId : fr.assignedToId
+        assigneeChanged ? patch.assignedToId : fr.assignedToId
       );
     }
 
