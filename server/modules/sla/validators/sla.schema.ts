@@ -11,6 +11,10 @@ export const SLA_STAGES: string[] = [
   ...new Set([...enums.feedbackStatus, ...enums.supportStatus, ...enums.bugStatus, ...enums.featureRequestStatus]),
 ];
 
+// An issue's very first stage (feedback: "logged", bugs: "Open", feature
+// requests: "new") can never pause — see updateSlaSettingsSchema.
+export const PAUSABLE_SLA_STAGES: string[] = SLA_STAGES.filter((s) => !["logged", "Open", "new"].includes(s));
+
 export const SLA_SOURCES = ["ticket", "bug", "feature_request"] as const;
 
 // Severity filter also accepts "unset" — tickets IT support hasn't escalated
@@ -136,13 +140,11 @@ export const updateSlaSettingsSchema = z.object({
     // An issue's very first stage (feedback: "logged", bugs: "Open",
     // feature requests: "new") can never pause — nothing has happened yet,
     // so pausing there would hide the wait the SLA exists to measure.
+    // Capped at the number of pausable stages (not a fixed number) so that
+    // ticking every box across tickets, bugs and feature requests is valid.
     pausedStatuses: z
-      .array(
-        z.enum(
-          SLA_STAGES.filter((s) => !["logged", "Open", "new"].includes(s)) as [string, ...string[]]
-        )
-      )
-      .max(10)
+      .array(z.enum(PAUSABLE_SLA_STAGES as [string, ...string[]]))
+      .max(PAUSABLE_SLA_STAGES.length)
       .default([]),
     // Omitted = leave the organisation's escalation as it is.
     escalation: escalationSchema.optional(),
