@@ -78,7 +78,13 @@ function makeHistoryRepo() {
   return { create: jest.fn().mockResolvedValue(undefined) };
 }
 
-const admin = { id: "admin-1", role: "admin", permissions: permissionsFor("admin"), organizationId: "org-1" };
+// The organisation's Roles & access settings. Default: submitters may change
+// the status of what they submitted (the shipped default).
+function makeAccessSettings() {
+  return { reportersCanChangeStatus: jest.fn().mockResolvedValue(true) };
+}
+
+const admin ={ id: "admin-1", role: "admin", permissions: permissionsFor("admin"), organizationId: "org-1" };
 const user = { id: "user-1", role: "user", permissions: permissionsFor("user"), organizationId: "org-1" };
 
 const fr = {
@@ -96,7 +102,7 @@ const fr = {
 };
 
 describe("FeatureRequestService", () => {
-  let frRepo, voteRepo, commentRepo, authRepo, notificationService, projectService, memberRepo, historyRepo, service;
+  let frRepo, voteRepo, commentRepo, authRepo, notificationService, projectService, memberRepo, historyRepo, accessSettings, service;
 
   beforeEach(() => {
     frRepo = makeFrRepo();
@@ -107,6 +113,7 @@ describe("FeatureRequestService", () => {
     projectService = makeProjectService();
     memberRepo = makeMemberRepo();
     historyRepo = makeHistoryRepo();
+    accessSettings = makeAccessSettings();
     service = new FeatureRequestService(
       frRepo,
       voteRepo,
@@ -115,7 +122,8 @@ describe("FeatureRequestService", () => {
       notificationService,
       projectService,
       memberRepo,
-      historyRepo
+      historyRepo,
+      accessSettings
     );
   });
 
@@ -343,11 +351,17 @@ describe("FeatureRequestService", () => {
           expect(frRepo.update).not.toHaveBeenCalled();
         });
 
-        it("is for the project's team lead only, like any other status change", async () => {
-          frRepo.findById.mockResolvedValue({ ...rejected, submittedById: "user-1" });
-          await expect(service.updateStatus(user, "fr-1", { status: "under_review" })).rejects.toMatchObject({
+        it("is for the team lead or the submitter, like any other status change", async () => {
+          frRepo.findById.mockResolvedValue({ ...rejected, submittedById: "someone-else" });
+          await expect(service.updateStatus(user, "fr-1", { status: "planned" })).rejects.toMatchObject({
             statusCode: 403,
           });
+          expect(frRepo.update).not.toHaveBeenCalled();
+
+          frRepo.findById.mockResolvedValue({ ...rejected, submittedById: "user-1" });
+          frRepo.update.mockResolvedValue({ ...rejected, status: "planned" });
+          await service.updateStatus(user, "fr-1", { status: "planned" });
+          expect(frRepo.update).toHaveBeenCalledWith("fr-1", expect.objectContaining({ status: "planned" }));
         });
       });
 
@@ -633,14 +647,73 @@ describe("FeatureRequestService", () => {
         });
       });
 
-      it("forbids the submitter from changing status, response, or assignee", async () => {
-        frRepo.findById.mockResolvedValue(fr);
-        await expect(service.updateStatus(user, "fr-1", { status: "planned" })).rejects.toMatchObject({
-          statusCode: 403,
+      it("lets the submitter (not a team lead) move the status, with the usual history and notifications", async () => {
+        frRepo.findById.mockResolvedValue(fr); // submittedById: "user-1"
+        frRepo.update.mockResolvedValue({ ...fr, status: "planned" });
+        await service.updateStatus(user, "fr-1", { status: "planned" });
+        await new Promise((r) => setImmediate(r));
+        expect(projectService.assertCanManageProject).not.toHaveBeenCalled();
+        expect(frRepo.update).toHaveBeenCalledWith(
+          "fr-1",
+          expect.objectContaining({ status: "planned", statusUpdatedAt: expect.any(Date) })
+        );
+        expect(historyRepo.create).toHaveBeenCalledWith(
+          expect.objectContaining({ featureRequestId: "fr-1", status: "planned" })
+        );
+      });
+
+      describe("when the organisation has stopped reporters changing status", () => {
+        beforeEach(() => accessSettings.reportersCanChangeStatus.mockResolvedValue(false));
+
+        it("refuses the submitter's status change, asking about their own organisation", async () => {
+          frRepo.findById.mockResolvedValue(fr); // submittedById: "user-1"
+          await expect(service.updateStatus(user, "fr-1", { status: "planned" })).rejects.toMatchObject({
+            statusCode: 403,
+          });
+          expect(accessSettings.reportersCanChangeStatus).toHaveBeenCalledWith("org-1");
+          expect(frRepo.update).not.toHaveBeenCalled();
         });
+
+        it("still lets the submitter correct the write-up", async () => {
+          frRepo.findById.mockResolvedValue(fr);
+          frRepo.update.mockResolvedValue({ ...fr, title: "Dark mode everywhere" });
+          await service.updateStatus(user, "fr-1", { title: "Dark mode everywhere" });
+          expect(frRepo.update).toHaveBeenCalledWith("fr-1", { title: "Dark mode everywhere" });
+        });
+
+        it("still lets a submitter who leads the project change the status", async () => {
+          projectService.assertCanManageProject.mockResolvedValue(undefined);
+          frRepo.findById.mockResolvedValue(fr);
+          frRepo.update.mockResolvedValue({ ...fr, status: "planned" });
+          await service.updateStatus(user, "fr-1", { status: "planned" });
+          expect(frRepo.update).toHaveBeenCalled();
+        });
+      });
+
+      it("still holds the submitter to the status rules", async () => {
+        frRepo.findById.mockResolvedValue({ ...fr, status: "done" });
+        await expect(service.updateStatus(user, "fr-1", { status: "planned" })).rejects.toMatchObject({
+          statusCode: 422,
+        });
+        frRepo.findById.mockResolvedValue(fr); // new, no assignee
+        await expect(service.updateStatus(user, "fr-1", { status: "in_progress" })).rejects.toMatchObject({
+          statusCode: 422,
+        });
+        expect(frRepo.update).not.toHaveBeenCalled();
+      });
+
+      it("forbids the submitter from replying, assigning or prioritising — even alongside a status change", async () => {
+        frRepo.findById.mockResolvedValue({ ...fr, status: "under_review", assignedToId: "dev-1" });
         await expect(service.updateStatus(user, "fr-1", { adminResponse: "noted" })).rejects.toMatchObject({
           statusCode: 403,
         });
+        await expect(service.updateStatus(user, "fr-1", { assignedToId: "dev-2" })).rejects.toMatchObject({
+          statusCode: 403,
+        });
+        await expect(
+          service.updateStatus(user, "fr-1", { status: "planned", priority: 1 })
+        ).rejects.toMatchObject({ statusCode: 403 });
+        expect(frRepo.update).not.toHaveBeenCalled();
       });
 
       it("clears optional fields when null is sent", async () => {
@@ -790,7 +863,8 @@ describe("FeatureRequestService — project-level authority", () => {
       {},
       ctx.projectService,
       {},
-      {}
+      {},
+      makeAccessSettings()
     );
     return ctx;
   }

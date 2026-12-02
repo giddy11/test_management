@@ -71,6 +71,12 @@ function makeHistoryRepo() {
   return { create: jest.fn().mockResolvedValue(undefined) };
 }
 
+// The organisation's Roles & access settings. Default: reporters may change
+// the status of what they reported (the shipped default).
+function makeAccessSettings() {
+  return { reportersCanChangeStatus: jest.fn().mockResolvedValue(true) };
+}
+
 const admin = { id: "admin-1", role: "admin", permissions: permissionsFor("admin"), organizationId: "org-1" };
 // A plain member who leads the project: under the old model that is who
 // could triage its bugs, so they migrate to Test lead, not QA engineer.
@@ -106,7 +112,7 @@ const bug = {
 };
 
 describe("BugService", () => {
-  let bugRepo, projectService, authRepo, testCaseRepo, testSuiteRepo, testRunRepo, notificationService, memberRepo, historyRepo, service;
+  let bugRepo, projectService, authRepo, testCaseRepo, testSuiteRepo, testRunRepo, notificationService, memberRepo, historyRepo, accessSettings, service;
 
   beforeEach(() => {
     bugRepo = makeBugRepo();
@@ -118,6 +124,7 @@ describe("BugService", () => {
     notificationService = makeNotificationService();
     memberRepo = makeMemberRepo();
     historyRepo = makeHistoryRepo();
+    accessSettings = makeAccessSettings();
     service = new BugService(
       bugRepo,
       projectService,
@@ -127,7 +134,9 @@ describe("BugService", () => {
       testRunRepo,
       notificationService,
       memberRepo,
-      historyRepo
+      historyRepo,
+      undefined, // commentRepo: the default
+      accessSettings
     );
   });
 
@@ -256,9 +265,9 @@ describe("BugService", () => {
   });
 
   describe("manageBug", () => {
-    // Separation of duties: reporting a bug and signing off its fix are
-    // different privileges, so the person who raised it can never verify it.
-    it("lets the reporter correct their own report but not triage it", async () => {
+    // Whoever raised a bug may move its status (verify or close it) without
+    // leading the project; the rest of triage stays with the team lead.
+    it("lets the reporter correct their own report and move its status, but not triage it", async () => {
       // The reporter is a plain project member, so it is the PROJECT bar that
       // stops them: assertCanManageProject rejects anyone who is not the lead.
       const ownBug = { ...bug, reportedById: reporter.id };
@@ -266,20 +275,86 @@ describe("BugService", () => {
       bugRepo.update.mockResolvedValue(ownBug);
 
       await service.manageBug(reporter, "bug-1", { title: "Clearer title" });
-      expect(bugRepo.update).toHaveBeenCalled();
+      await service.manageBug(reporter, "bug-1", { status: "Verified" });
+      expect(bugRepo.update).toHaveBeenCalledTimes(2);
+      expect(projectService.assertCanManageProject).not.toHaveBeenCalled();
 
       bugRepo.update.mockClear();
       await expect(
         service.manageBug(reporter, "bug-1", { severity: "Critical" })
       ).rejects.toMatchObject({ statusCode: 403 });
+      // All-or-nothing: a status change can't carry triage along with it.
       await expect(
-        service.manageBug(reporter, "bug-1", { status: "Verified" })
+        service.manageBug(reporter, "bug-1", { status: "Verified", priority: "Low" })
       ).rejects.toMatchObject({ statusCode: 403 });
       expect(bugRepo.update).not.toHaveBeenCalled();
     });
 
-    it("forbids a plain user (non team-lead) from managing", async () => {
-      bugRepo.findById.mockResolvedValue(bug);
+    it("lets the reporter close their own bug, with the usual history and notifications", async () => {
+      const ownBug = { ...bug, reportedById: reporter.id, status: "Fixed", assignedToId: "dev-1" };
+      bugRepo.findById.mockResolvedValue(ownBug);
+      bugRepo.update.mockResolvedValue({ ...ownBug, status: "Closed" });
+      memberRepo.findMemberUsers.mockResolvedValue([{ id: "dev-1" }]);
+
+      await service.manageBug(reporter, "bug-1", { status: "Closed" });
+      await new Promise((r) => setImmediate(r));
+
+      expect(bugRepo.update).toHaveBeenCalledWith(
+        "bug-1",
+        expect.objectContaining({ status: "Closed", closedAt: expect.any(Date) })
+      );
+      expect(historyRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ bugId: "bug-1", status: "Closed", actorId: reporter.id })
+      );
+      expect(notificationService.notifyBugStatusChanged).toHaveBeenCalled();
+    });
+
+    describe("when the organisation has stopped reporters changing status", () => {
+      beforeEach(() => accessSettings.reportersCanChangeStatus.mockResolvedValue(false));
+
+      it("refuses the reporter's status change, asking about their own organisation", async () => {
+        bugRepo.findById.mockResolvedValue({ ...bug, reportedById: reporter.id });
+        await expect(service.manageBug(reporter, "bug-1", { status: "Verified" })).rejects.toMatchObject({
+          statusCode: 403,
+        });
+        expect(accessSettings.reportersCanChangeStatus).toHaveBeenCalledWith("org-1");
+        expect(bugRepo.update).not.toHaveBeenCalled();
+      });
+
+      it("still lets the reporter correct the report", async () => {
+        const ownBug = { ...bug, reportedById: reporter.id };
+        bugRepo.findById.mockResolvedValue(ownBug);
+        bugRepo.update.mockResolvedValue(ownBug);
+        await service.manageBug(reporter, "bug-1", { title: "Clearer title" });
+        expect(bugRepo.update).toHaveBeenCalledWith("bug-1", { title: "Clearer title" });
+      });
+
+      it("still lets a reporter who leads the project change the status", async () => {
+        projectService.assertCanManageProject.mockResolvedValue(undefined);
+        bugRepo.findById.mockResolvedValue({ ...bug, reportedById: reporter.id });
+        bugRepo.update.mockResolvedValue({ ...bug, status: "Verified" });
+        await service.manageBug(reporter, "bug-1", { status: "Verified" });
+        expect(bugRepo.update).toHaveBeenCalled();
+      });
+    });
+
+    it("doesn't look the setting up for anyone but the reporter", async () => {
+      bugRepo.findById.mockResolvedValue(bug); // reported by user-1
+      bugRepo.update.mockResolvedValue({ ...bug, status: "Fixed" });
+      await service.manageBug(admin, "bug-1", { status: "Fixed" });
+      expect(accessSettings.reportersCanChangeStatus).not.toHaveBeenCalled();
+    });
+
+    it("still holds the reporter to the status rules", async () => {
+      bugRepo.findById.mockResolvedValue({ ...bug, reportedById: reporter.id, status: "Closed" });
+      await expect(service.manageBug(reporter, "bug-1", { status: "Open" })).rejects.toMatchObject({
+        statusCode: 422,
+      });
+      expect(bugRepo.update).not.toHaveBeenCalled();
+    });
+
+    it("forbids a plain user who neither leads the project nor reported the bug from managing", async () => {
+      bugRepo.findById.mockResolvedValue({ ...bug, reportedById: "someone-else" });
       await expect(service.manageBug(user, "bug-1", { status: "Fixed" })).rejects.toMatchObject({
         statusCode: 403,
       });
@@ -669,9 +744,9 @@ describe("BugService", () => {
         expect(bugRepo.update).not.toHaveBeenCalled();
       });
 
-      it("forbids the reporter from changing status or assignee", async () => {
+      it("forbids the reporter from changing the assignee or fix order", async () => {
         bugRepo.findById.mockResolvedValue(bug);
-        await expect(service.manageBug(user, "bug-1", { status: "Closed" })).rejects.toMatchObject({
+        await expect(service.manageBug(user, "bug-1", { fixOrder: 1 })).rejects.toMatchObject({
           statusCode: 403,
         });
         await expect(service.manageBug(user, "bug-1", { assignedToId: "dev-1" })).rejects.toMatchObject({
@@ -772,7 +847,9 @@ describe("BugService — project-level authority", () => {
       { findById: jest.fn() },
       {},
       { findMemberUsers: jest.fn().mockResolvedValue([]) },
-      { create: jest.fn() }
+      { create: jest.fn() },
+      undefined, // commentRepo: the default
+      makeAccessSettings()
     );
     return ctx;
   }
@@ -789,6 +866,15 @@ describe("BugService — project-level authority", () => {
     const { service, bugRepo } = build();
     bugRepo.findById.mockResolvedValue(viewerBug);
     await expect(service.manageBug(viewer, "bug-1", { title: "x" })).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    expect(bugRepo.update).not.toHaveBeenCalled();
+  });
+
+  it("cannot move the status of a bug carrying their own id as reporter", async () => {
+    const { service, bugRepo } = build();
+    bugRepo.findById.mockResolvedValue(viewerBug);
+    await expect(service.manageBug(viewer, "bug-1", { status: "Closed" })).rejects.toMatchObject({
       statusCode: 403,
     });
     expect(bugRepo.update).not.toHaveBeenCalled();

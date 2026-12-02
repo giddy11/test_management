@@ -1,5 +1,6 @@
 // modules/access/controllers/access.controller.js
 const { AccessService } = require("../services/access.service");
+const { AccessSettingsService } = require("../services/accessSettings.service");
 const { ApiResponse } = require("../../../shared/response/apiResponse");
 const {
   toRoleResponse,
@@ -73,6 +74,24 @@ class AccessController {
         req.validated.body.roleIds
       );
       res.status(200).json(ApiResponse.ok("Roles updated", roles.map(toRoleResponse)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async fetchSettings(req, res, next) {
+    try {
+      const data = await AccessSettingsService.Instance.get(req.user);
+      res.status(200).json(ApiResponse.ok("Access settings", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async updateSettings(req, res, next) {
+    try {
+      const data = await AccessSettingsService.Instance.update(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Access settings saved", data));
     } catch (err) {
       next(err);
     }

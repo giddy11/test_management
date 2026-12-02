@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
+import { ReporterStatusSettingCard } from "@/components/access/ReporterStatusSettingCard"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { useAuth } from "@/contexts/AuthContext"
 import { usePlanFeature } from "@/hooks/useSubscription"
@@ -406,6 +407,7 @@ export function RolesAccessTab() {
 
   return (
     <div className="space-y-4">
+      <ReporterStatusSettingCard />
       {canManage && planLocksRoles && (
         <div className="rounded-lg border border-amber-500/50 bg-amber-500/5 p-3 text-sm" data-cy="roles-plan-lock">
           Creating roles and changing which permissions a role holds need the Enterprise plan. You can still give

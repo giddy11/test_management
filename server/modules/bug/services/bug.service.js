@@ -9,6 +9,7 @@ const { TestSuiteRepository } = require("../../testSuite/repositories/testSuite.
 const { TestRunRepository } = require("../../testRun/repositories/testRun.repository");
 const { NotificationService } = require("../../notification/services/notification.service");
 const { ActivityService } = require("../../activity/services/activity.service");
+const { AccessSettingsService } = require("../../access/services/accessSettings.service");
 const {
   ProjectMemberRepository,
 } = require("../../project/repositories/projectMember.repository");
@@ -16,8 +17,9 @@ const { AppError } = require("../../../shared/errors/AppError");
 const { parseReferenceCode } = require("../../../shared/utils/referenceCode");
 const { UserRole, BugStatus } = require("../../../config/constants");
 
-// PATCH /bugs/:id fields that need manage rights vs. ones the reporter may fix.
-const TRIAGE_FIELDS = ["status", "severity", "priority", "assignedToId", "fixOrder"];
+// PATCH /bugs/:id fields that need manage rights vs. ones the reporter may also
+// change: the report itself, and the bug's status.
+const TRIAGE_FIELDS = ["severity", "priority", "assignedToId", "fixOrder"];
 const CONTENT_FIELDS = [
   "title",
   "description",
@@ -104,7 +106,8 @@ class BugService {
     notificationService = NotificationService.Instance,
     memberRepo = ProjectMemberRepository.Instance,
     historyRepo = BugStatusHistoryRepository.Instance,
-    commentRepo = BugCommentRepository.Instance
+    commentRepo = BugCommentRepository.Instance,
+    accessSettings = AccessSettingsService.Instance
   ) {
     this.bugRepo = bugRepo;
     this.projectService = projectService;
@@ -116,6 +119,7 @@ class BugService {
     this.memberRepo = memberRepo;
     this.historyRepo = historyRepo;
     this.commentRepo = commentRepo;
+    this.accessSettings = accessSettings;
   }
 
   // Fetches the bug, 404s if missing/deleted, then checks project access —
@@ -261,15 +265,21 @@ class BugService {
     const bug = await this.getAccessible(actor, id);
     await this.projectService.assertCanContribute(actor, bug.projectId);
 
-    // Triage fields (status/severity/priority/assignee) are for the project's
-    // team lead only — severity/priority also drive the SLA targets, so a
-    // reporter must not be able to relax their own, and a reporter cannot
-    // verify or close their own report unless they also lead the project.
-    // Fixing a mistake in the report itself is also open to whoever reported it;
-    // a request that mixes both is treated as triage (all-or-nothing).
+    // Whoever reported a bug may fix a mistake in the report and, unless the
+    // organisation has switched it off (Roles & access), move its status
+    // (verify or close it, reopen it, …), whatever their role on the project.
+    // They still have to be taking part in it (assertCanContribute above), so
+    // a read-only viewer can't. The rest of triage (severity, priority,
+    // assignee, fix order) is for the project's team lead only: severity and
+    // priority drive the SLA targets, so a reporter must not be able to relax
+    // their own. A request that mixes both is treated as triage (all-or-nothing).
     const touchesTriage = TRIAGE_FIELDS.some((f) => data[f] !== undefined);
     const isReporter = bug.reportedById === actor.id;
-    if (touchesTriage || !isReporter) {
+    const reporterMay =
+      isReporter &&
+      !touchesTriage &&
+      (data.status === undefined || (await this.accessSettings.reportersCanChangeStatus(actor.organizationId)));
+    if (!reporterMay) {
       await this.projectService.assertCanManageProject(actor, bug.projectId);
     }
     // Judged on the status the bug has NOW, and for everyone — admins and the

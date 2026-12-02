@@ -42,6 +42,9 @@ function stubAccess(roles = ROLES) {
     body: ok({ categories: CATEGORIES, permissions: PERMISSIONS }),
   }).as("catalog")
   cy.intercept("GET", apiPath("/access/roles"), { body: ok(roles) }).as("roles")
+  cy.intercept("GET", apiPath("/access/settings"), {
+    body: ok({ reportersChangeStatus: true, updatedAt: null }),
+  }).as("accessSettings")
 }
 
 // The platform-level super-administrator role is the vendor's: the server sends
@@ -58,6 +61,35 @@ describe("Roles & access as an organisation administrator", () => {
     cy.dataCy("role-item-org_admin").should("exist")
     cy.dataCy("role-item-super_admin").should("not.exist")
     cy.contains("Super administrator").should("not.exist")
+  })
+
+  it("decides whether reporters may change the status of what they reported", () => {
+    cy.login("admin")
+    stubAccess(ROLES.filter((r) => !r.isLocked))
+    cy.intercept("PUT", apiPath("/access/settings"), (req) => {
+      req.reply({ body: ok({ ...req.body, updatedAt: "2026-12-02T10:00:00.000Z" }) })
+    }).as("saveAccessSettings")
+    cy.visit("/settings")
+    cy.dataCy("settings-tab-access").click()
+    cy.wait("@accessSettings")
+
+    cy.dataCy("reporter-status-toggle").should("have.attr", "data-state", "checked").click()
+    cy.wait("@saveAccessSettings").its("request.body").should("deep.equal", { reportersChangeStatus: false })
+    cy.contains("Only team leads and administrators can change status now").should("be.visible")
+    cy.dataCy("reporter-status-toggle").should("have.attr", "data-state", "unchecked")
+  })
+
+  it("shows the reporter setting read-only to someone who can only view roles", () => {
+    cy.fixture("users/admin").then((admin) => {
+      cy.login("admin", { permissions: admin.permissions.filter((p: string) => p !== "role.manage") })
+    })
+    stubAccess(ROLES.filter((r) => !r.isLocked))
+    cy.visit("/settings")
+    cy.dataCy("settings-tab-access").click()
+    cy.wait("@accessSettings")
+
+    cy.dataCy("reporter-status-toggle").should("be.disabled")
+    cy.contains("Only administrators who can manage roles can change this.").should("be.visible")
   })
 })
 

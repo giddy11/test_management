@@ -101,6 +101,7 @@ const {
 const {
   UserRoleAssignment,
 } = require("../../modules/access/entities/userRole.entity");
+const { AccessSettings } = require("../../modules/access/entities/accessSettings.entity");
 
 const { TicketLink } = require("../../modules/ticketLink/entities/ticketLink.entity");
 const { AiCredential } = require("../../modules/ai/entities/aiCredential.entity");
@@ -188,6 +189,7 @@ const AppDataSource = new DataSource({
     Role,
     RolePermission,
     UserRoleAssignment,
+    AccessSettings,
     TicketLink,
     AiCredential,
     AiUsageLog,

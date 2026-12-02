@@ -39,9 +39,13 @@ interface Props {
   request: FeatureRequest | null
   // The assignee must be on this project — same rule the API enforces.
   members: ProjectMember[]
+  // The submitter, without the team lead's rights: they may move the status,
+  // and the other fields stay as the team lead set them
+  // (FeatureRequestService.updateStatus).
+  statusOnly?: boolean
 }
 
-export function StatusUpdateDialog({ open, onOpenChange, request, members }: Props) {
+export function StatusUpdateDialog({ open, onOpenChange, request, members, statusOnly = false }: Props) {
   const update = useUpdateFeatureRequestStatus()
   const [status, setStatus] = useState<FeatureRequestStatus>("new")
   const [adminResponse, setAdminResponse] = useState("")
@@ -70,17 +74,21 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members }: Pro
     update.mutate(
       {
         id: request.id,
-        payload: {
-          status,
-          adminResponse: adminResponse || null,
-          // Only send assignedToId when the chosen status actually exposes the
-          // assignee picker — otherwise rejecting an assigned request (or editing
-          // a rejected/new request's response or priority) resends a hidden value.
-          ...(isFeatureRequestAssignable(status)
-            ? { assignedToId: assignedToId === "unassigned" ? null : assignedToId }
-            : {}),
-          priority: priorityValue,
-        },
+        // Sending the other fields, even unchanged, would make it a triage
+        // request the API refuses a submitter.
+        payload: statusOnly
+          ? { status }
+          : {
+              status,
+              adminResponse: adminResponse || null,
+              // Only send assignedToId when the chosen status actually exposes the
+              // assignee picker — otherwise rejecting an assigned request (or editing
+              // a rejected/new request's response or priority) resends a hidden value.
+              ...(isFeatureRequestAssignable(status)
+                ? { assignedToId: assignedToId === "unassigned" ? null : assignedToId }
+                : {}),
+              priority: priorityValue,
+            },
       },
       {
         onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed"),
@@ -123,11 +131,17 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members }: Pro
                   ? "Rejected — to have someone take it on, reopen it by picking a stage (Under Review or later), then choose an assignee."
                   : "Status can only move forward — earlier stages can't be selected."}
             </p>
+            {statusOnly && (
+              <p className="text-xs text-muted-foreground" data-cy="fr-status-only">
+                As the submitter, you can change the status. The assignee, priority and response are set by the
+                project's team lead.
+              </p>
+            )}
           </div>
           {isFeatureRequestAssignable(status) && (
             <div className="grid gap-1.5">
               <Label>Assignee (project members only)</Label>
-              <Select value={assignedToId} onValueChange={setAssignedToId}>
+              <Select value={assignedToId} onValueChange={setAssignedToId} disabled={statusOnly}>
                 <SelectTrigger data-cy="fr-assignee"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="unassigned">Unassigned</SelectItem>
@@ -146,6 +160,7 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members }: Pro
               {needsAssignee && (
                 <p className="text-xs text-destructive">
                   {FEATURE_REQUEST_STATUS_META[status].label} requests must be assigned to someone.
+                  {statusOnly && " Ask the project's team lead to assign it first."}
                 </p>
               )}
             </div>
@@ -161,6 +176,7 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members }: Pro
               placeholder="e.g. 1 to build it first"
               value={priority}
               onChange={(e) => setPriority(e.target.value)}
+              disabled={statusOnly}
               className="w-28"
             />
             <p className="text-xs text-muted-foreground">
@@ -177,6 +193,7 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members }: Pro
               placeholder="Let the submitter know what's happening with this request…"
               value={adminResponse}
               onChange={(e) => setAdminResponse(e.target.value)}
+              disabled={statusOnly}
             />
           </div>
         </div>

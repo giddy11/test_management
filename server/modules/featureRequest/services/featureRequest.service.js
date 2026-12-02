@@ -11,6 +11,7 @@ const { AuthRepository } = require("../../auth/repositories/auth.repository");
 const { ProjectService } = require("../../project/services/project.service");
 const { NotificationService } = require("../../notification/services/notification.service");
 const { ActivityService } = require("../../activity/services/activity.service");
+const { AccessSettingsService } = require("../../access/services/accessSettings.service");
 const {
   ProjectMemberRepository,
 } = require("../../project/repositories/projectMember.repository");
@@ -118,9 +119,9 @@ function assertFeatureRequestHasAssignee(status, assignedToId) {
 }
 
 // PATCH /feature-requests/:id fields that need manage rights vs. ones the
-// submitter may fix on their own request. Mirrors TRIAGE_FIELDS/CONTENT_FIELDS
-// in bug.service.js.
-const TRIAGE_FIELDS = ["status", "adminResponse", "assignedToId", "priority"];
+// submitter may also change on their own request: the write-up, and the
+// request's status. Mirrors TRIAGE_FIELDS/CONTENT_FIELDS in bug.service.js.
+const TRIAGE_FIELDS = ["adminResponse", "assignedToId", "priority"];
 const CONTENT_FIELDS = ["title", "description", "category", "module", "referenceLinks"];
 
 // The write-up (title, description, category, module, reference links) can
@@ -165,7 +166,8 @@ class FeatureRequestService {
     notificationService = NotificationService.Instance,
     projectService = ProjectService.Instance,
     memberRepo = ProjectMemberRepository.Instance,
-    historyRepo = FeatureRequestStatusHistoryRepository.Instance
+    historyRepo = FeatureRequestStatusHistoryRepository.Instance,
+    accessSettings = AccessSettingsService.Instance
   ) {
     this.frRepo = frRepo;
     this.voteRepo = voteRepo;
@@ -175,6 +177,7 @@ class FeatureRequestService {
     this.projectService = projectService;
     this.memberRepo = memberRepo;
     this.historyRepo = historyRepo;
+    this.accessSettings = accessSettings;
   }
 
   // Fetches the request, 404s if missing/deleted, then checks project access —
@@ -317,13 +320,20 @@ class FeatureRequestService {
     const fr = await this.getAccessible(actor, id);
     await this.projectService.assertCanContribute(actor, fr.projectId);
 
-    // Triage fields (status/response/assignee — deciding the request's fate)
-    // are for the project's team lead only; correcting the write-up itself is
-    // also open to whoever submitted it. A request that mixes both is treated
-    // as triage (all-or-nothing).
+    // Whoever submitted a request may correct the write-up and, unless the
+    // organisation has switched it off (Roles & access), move its status,
+    // whatever their role on the project. They still have to be taking part in
+    // it (assertCanContribute above), so a read-only viewer can't. The rest of
+    // triage (the team's response, assignee, priority) is for the project's
+    // team lead only. A request that mixes both is treated as triage
+    // (all-or-nothing).
     const touchesTriage = TRIAGE_FIELDS.some((f) => data[f] !== undefined);
     const isSubmitter = fr.submittedById === actor.id;
-    if (touchesTriage || !isSubmitter) {
+    const submitterMay =
+      isSubmitter &&
+      !touchesTriage &&
+      (data.status === undefined || (await this.accessSettings.reportersCanChangeStatus(actor.organizationId)));
+    if (!submitterMay) {
       await this.projectService.assertCanManageProject(actor, fr.projectId);
     }
     // Judged on the status the request has NOW, and for everyone — admins and

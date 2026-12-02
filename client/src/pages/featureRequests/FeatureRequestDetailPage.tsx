@@ -23,6 +23,7 @@ import {
   useDeleteFeatureRequest,
 } from "@/hooks/useFeatureRequests"
 import { useCanManageProject, useProject } from "@/hooks/useProjects"
+import { useAccessSettings } from "@/hooks/useAccess"
 import { useAuth } from "@/contexts/AuthContext"
 import { FEATURE_REQUEST_STATUS_META, isFeatureRequestEditable, type FeatureRequestStatus } from "@/lib/enums"
 import { ApiError } from "@/transport/http"
@@ -38,6 +39,8 @@ export default function FeatureRequestDetailPage() {
   const canManage = useCanManageProject(projectId)
   // The status dialog's assignee picker is scoped to these — same rule the API enforces.
   const { data: project } = useProject(projectId)
+  // Whether this organisation lets submitters change status (Roles & access).
+  const { data: accessSettings } = useAccessSettings()
 
   const byId = useFeatureRequest(id ?? "")
   const byCode = useFeatureRequestByCode(code ?? "")
@@ -51,9 +54,13 @@ export default function FeatureRequestDetailPage() {
   if (isLoading) return <PageLoader />
   if (!request) return null
 
-  // Submitters can fix mistakes in their own write-up; status/response/assignee
-  // stays with admins and team leads — mirrors FeatureRequestService.updateStatus.
-  const canEdit = canManage || (Boolean(user) && request.submittedBy?.id === user?.id)
+  // Submitters can fix mistakes in their own write-up and, unless the
+  // organisation has turned it off, move its status; the response, assignee,
+  // priority and Delete stay with admins and team leads — mirrors
+  // FeatureRequestService.updateStatus.
+  const isSubmitter = Boolean(user) && request.submittedBy?.id === user?.id
+  const canEdit = canManage || isSubmitter
+  const submitterCanMoveStatus = isSubmitter && accessSettings?.reportersChangeStatus === true
   // Even then, the write-up is only editable while New, Under Review, or Planned.
   const writeUpEditable = isFeatureRequestEditable(request.status)
 
@@ -119,15 +126,15 @@ export default function FeatureRequestDetailPage() {
               </Button>
             </span>
           )}
+          {(canManage || submitterCanMoveStatus) && (
+            <Button variant="outline" onClick={() => setStatusOpen(true)} data-cy="fr-update-status">
+              <SlidersHorizontal className="mr-1 size-4" /> Update status
+            </Button>
+          )}
           {canManage && (
-            <>
-              <Button variant="outline" onClick={() => setStatusOpen(true)} data-cy="fr-update-status">
-                <SlidersHorizontal className="mr-1 size-4" /> Update status
-              </Button>
-              <Button variant="outline" onClick={() => setDeleteOpen(true)} data-cy="fr-delete">
-                <Trash2 className="mr-1 size-4 text-destructive" />
-              </Button>
-            </>
+            <Button variant="outline" onClick={() => setDeleteOpen(true)} data-cy="fr-delete">
+              <Trash2 className="mr-1 size-4 text-destructive" />
+            </Button>
           )}
         </div>
       </div>
@@ -191,7 +198,13 @@ export default function FeatureRequestDetailPage() {
         projectId={projectId}
         request={request}
       />
-      <StatusUpdateDialog open={statusOpen} onOpenChange={setStatusOpen} request={request} members={project?.members ?? []} />
+      <StatusUpdateDialog
+        open={statusOpen}
+        onOpenChange={setStatusOpen}
+        request={request}
+        members={project?.members ?? []}
+        statusOnly={!canManage}
+      />
 
       <ConfirmDialog
         open={deleteOpen}

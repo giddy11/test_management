@@ -40,9 +40,12 @@ interface Props {
   bug: Bug | null
   // The assignee must be on this project — same rule the API enforces.
   members: ProjectMember[]
+  // The reporter, without the team lead's rights: they may move the status, and
+  // the other fields stay as the team lead set them (BugService.manageBug).
+  statusOnly?: boolean
 }
 
-export function BugManageDialog({ open, onOpenChange, bug, members }: Props) {
+export function BugManageDialog({ open, onOpenChange, bug, members, statusOnly = false }: Props) {
   const manage = useManageBug()
 
   const [status, setStatus] = useState<BugStatus>("Open")
@@ -74,13 +77,17 @@ export function BugManageDialog({ open, onOpenChange, bug, members }: Props) {
     manage.mutate(
       {
         id: bug.id,
-        payload: {
-          status,
-          severity,
-          priority,
-          assignedToId: assignedToId === "unassigned" ? null : assignedToId,
-          fixOrder: fixOrderValue,
-        },
+        // Sending the other fields, even unchanged, would make it a triage
+        // request the API refuses a reporter.
+        payload: statusOnly
+          ? { status }
+          : {
+              status,
+              severity,
+              priority,
+              assignedToId: assignedToId === "unassigned" ? null : assignedToId,
+              fixOrder: fixOrderValue,
+            },
       },
       {
         onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed"),
@@ -119,11 +126,17 @@ export function BugManageDialog({ open, onOpenChange, bug, members }: Props) {
             <p className="text-xs text-muted-foreground">
               Status can only move forward. A fixed bug can be Reopened if it resurfaces.
             </p>
+            {statusOnly && (
+              <p className="text-xs text-muted-foreground" data-cy="bug-manage-status-only">
+                As the reporter, you can change the status. Severity, priority, assignee and fix order are set by
+                the project's team lead.
+              </p>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-1.5">
               <Label>Severity</Label>
-              <Select value={severity} onValueChange={(v) => setSeverity(v as BugSeverity)}>
+              <Select value={severity} onValueChange={(v) => setSeverity(v as BugSeverity)} disabled={statusOnly}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {BUG_SEVERITIES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
@@ -132,7 +145,7 @@ export function BugManageDialog({ open, onOpenChange, bug, members }: Props) {
             </div>
             <div className="grid gap-1.5">
               <Label>Priority</Label>
-              <Select value={priority} onValueChange={(v) => setPriority(v as BugPriority)}>
+              <Select value={priority} onValueChange={(v) => setPriority(v as BugPriority)} disabled={statusOnly}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {BUG_PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
@@ -142,7 +155,7 @@ export function BugManageDialog({ open, onOpenChange, bug, members }: Props) {
           </div>
           <div className="grid gap-1.5">
             <Label>Assignee (project members only)</Label>
-            <Select value={assignedToId} onValueChange={setAssignedToId}>
+            <Select value={assignedToId} onValueChange={setAssignedToId} disabled={statusOnly}>
               <SelectTrigger data-cy="bug-assignee"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="unassigned">Unassigned</SelectItem>
@@ -161,6 +174,7 @@ export function BugManageDialog({ open, onOpenChange, bug, members }: Props) {
             {needsAssignee && (
               <p className="text-xs text-destructive">
                 An In Progress bug must be assigned to someone.
+                {statusOnly && " Ask the project's team lead to assign it first."}
               </p>
             )}
           </div>
@@ -175,6 +189,7 @@ export function BugManageDialog({ open, onOpenChange, bug, members }: Props) {
               placeholder="e.g. 1 to fix it first"
               value={fixOrder}
               onChange={(e) => setFixOrder(e.target.value)}
+              disabled={statusOnly}
               className="w-28"
             />
             <p className="text-xs text-muted-foreground">

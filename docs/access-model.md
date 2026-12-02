@@ -320,8 +320,8 @@ These splits are **project-level**. A person is a `member` (takes part), a `team
 |---|---|---|
 | Test cases | read; add notes and attachments | create, edit, delete, assign, activate, retire; manage suites; bulk import |
 | Test runs | start a run; record results on cases assigned to them; complete a run | reopen a completed run; delete a run or result; **amend a result on a closed run (audited)** |
-| Defects | report a bug; correct their own report | triage (severity, priority, assignee); verify; close or reopen; delete |
-| Feature requests | raise, vote, comment | edit, change status (planned / done / rejected), delete; delete other people's comments |
+| Defects | report a bug; on a bug they reported: correct the report, change its status (verify, close, reopen)\* | triage (severity, priority, assignee, fix order); change any bug's status; delete |
+| Feature requests | raise, vote, comment; on a request they submitted: correct the write-up, change its status\* | edit, change status (planned / done / rejected), respond, assign, prioritise, delete; delete other people's comments |
 | Customer tickets | work a ticket assigned to them, through to closed; comment | reassign; delete; rotate the project's public form link |
 | Live chat | reply in a conversation assigned to them | assign, close, change settings, rotate the widget link |
 | Client companies | — | create, edit, delete a company; rotate its ticket form link; roster its supporters; designate the primary lead |
@@ -338,9 +338,18 @@ Two hard splits remain:
 **What this gives up.** The old platform catalog could say "whoever reports a bug cannot
 verify it" (`bug.create` without `bug.verify`), "whoever writes a case cannot activate it"
 (`testcase.create` without `testcase.approve`), and separate closing a run from editing it.
-Two project tiers cannot express those: a team lead who also reports a bug can verify their
-own fix. A member still cannot, because verification is lead-only. If a finer split is wanted
-later, the place to add it is a richer set of *project* roles, not this catalog.
+Two project tiers cannot express those, and by default the reporter split is given up on
+purpose: whoever reported a bug or submitted a feature request may move its status
+themselves, member or team lead alike, so they can confirm and close their own issue.
+
+\* Each organisation decides this for itself. An administrator holding `role.manage` can
+switch it off on the Roles & access tab ("Let reporters change the status of what they
+reported", stored in `access_settings`, on when no row exists), and status goes back to the
+team lead alone. It is a setting rather than a permission because it depends on who the
+person is to the record (its reporter), not on a role they hold. Either way, severity,
+priority, assignee and fix order stay lead-only, because they drive the SLA and the team's
+work order, and a read-only `viewer` can't change anything. If a finer split is wanted later,
+the place to add it is a richer set of *project* roles, not this catalog.
 
 ---
 

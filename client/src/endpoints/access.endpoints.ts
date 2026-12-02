@@ -1,6 +1,7 @@
 // endpoints/access.endpoints.ts — Roles & access.
 import { wrapCall } from "@/transport/http"
 import type {
+  AccessSettings,
   CreateRolePayload,
   PermissionCatalog,
   Role,
@@ -24,4 +25,10 @@ export const AccessEndpoints = {
   // user.update — see the server's user.routes.js.
   setUserRoles: (userId: string, roleIds: string[]) =>
     wrapCall<Role[]>("PUT", `/api/v1/users/${userId}/roles`, { roleIds }),
+
+  // Readable by anyone signed in; saving needs role.manage.
+  fetchSettings: () => wrapCall<AccessSettings>("GET", "/api/v1/access/settings"),
+
+  updateSettings: (payload: Pick<AccessSettings, "reportersChangeStatus">) =>
+    wrapCall<AccessSettings>("PUT", "/api/v1/access/settings", payload),
 }

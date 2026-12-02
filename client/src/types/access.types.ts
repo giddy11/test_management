@@ -57,3 +57,11 @@ export interface AssignedRole {
   isBuiltin: boolean
   isLocked: boolean
 }
+
+// The organisation's access rules that sit outside roles (Roles & access tab).
+export interface AccessSettings {
+  /** Whoever reported a bug or submitted a feature request may change its status. */
+  reportersChangeStatus: boolean
+  /** Null until an administrator first saves; the values are then the defaults. */
+  updatedAt: string | null
+}

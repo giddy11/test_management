@@ -2,10 +2,37 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AccessEndpoints } from "@/endpoints/access.endpoints"
 import { ApiError } from "@/transport/http"
-import type { CreateRolePayload, UpdateRolePayload } from "@/types/access.types"
+import type { AccessSettings, CreateRolePayload, UpdateRolePayload } from "@/types/access.types"
 
 const ROLES_KEY = ["access", "roles"] as const
 const CATALOG_KEY = ["access", "permissions"] as const
+const SETTINGS_KEY = ["access", "settings"] as const
+
+// The organisation's access rules that sit outside roles. Pages read them to
+// decide what to offer; the API applies them regardless.
+export function useAccessSettings(enabled = true) {
+  return useQuery({
+    queryKey: SETTINGS_KEY,
+    queryFn: async () => {
+      const res = await AccessEndpoints.fetchSettings()
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
+      return res.data
+    },
+    enabled,
+  })
+}
+
+export function useSaveAccessSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: Pick<AccessSettings, "reportersChangeStatus">) => {
+      const res = await AccessEndpoints.updateSettings(payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
+      return res.data
+    },
+    onSuccess: (data) => qc.setQueryData(SETTINGS_KEY, data),
+  })
+}
 
 export function usePermissionCatalog(enabled = true) {
   return useQuery({

@@ -50,9 +50,20 @@ const setUserRolesSchema = z.object({
   query: z.any().optional(),
 });
 
+const updateAccessSettingsSchema = z.object({
+  body: z
+    .object({
+      reportersChangeStatus: z.boolean(),
+    })
+    .strict(),
+  params: z.any().optional(),
+  query: z.any().optional(),
+});
+
 module.exports = {
   roleIdParam,
   createRoleSchema,
   updateRoleSchema,
   setUserRolesSchema,
+  updateAccessSettingsSchema,
 };

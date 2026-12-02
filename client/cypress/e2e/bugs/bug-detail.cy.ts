@@ -6,8 +6,10 @@ const BUG_URL = `/projects/${PROJECT_ID}/bugs/${BUG_ID}`
 
 // The fixture bug was reported by "user" (e2e-user-0001), so logging in as "user"
 // is the reporter; pass a different id to be someone else on the same project.
-function openBug(role: "admin" | "user", userOverrides?: Record<string, unknown>) {
+// reportersChangeStatus: the organisation's Roles & access setting.
+function openBug(role: "admin" | "user", userOverrides?: Record<string, unknown>, reportersChangeStatus = true) {
   cy.login(role, userOverrides)
+  cy.interceptApi("GET", "/access/settings", { body: ok({ reportersChangeStatus, updatedAt: null }) }, "accessSettings")
   cy.fixture("projects/list").then((projects) => {
     cy.interceptApi(
       "GET",
@@ -245,11 +247,31 @@ describe("Bug detail (admin)", () => {
 })
 
 describe("Bug detail (reporter, not a team lead)", () => {
-  it("can fix their own report but not triage or delete it", () => {
+  it("can fix their own report and move its status, but not triage or delete it", () => {
     openBug("user")
     cy.dataCy("bug-edit").should("be.visible")
-    cy.dataCy("bug-manage").should("not.exist")
     cy.dataCy("bug-delete").should("not.exist")
+
+    cy.fixture("bugs/list").then((bugs) => {
+      cy.interceptApi("PATCH", `/bugs/${BUG_ID}`, { body: ok({ ...bugs[0], status: "Verified" }) }, "manageBug")
+    })
+    cy.dataCy("bug-manage").click()
+    cy.dataCy("bug-manage-status-only").should("be.visible")
+    // Only the status is theirs to change.
+    cy.dataCy("bug-assignee").should("be.disabled")
+    cy.get("#fixOrder").should("be.disabled")
+    cy.selectDropdown('[data-cy="bug-status"]', "Verified")
+    cy.dataCy("bug-manage-save").click()
+
+    cy.wait("@manageBug").its("request.body").should("deep.equal", { status: "Verified" })
+    cy.contains("Bug updated").should("be.visible")
+  })
+
+  it("can't move the status when the organisation has turned that off", () => {
+    openBug("user", undefined, false)
+    cy.wait("@accessSettings")
+    cy.dataCy("bug-edit").should("be.visible")
+    cy.dataCy("bug-manage").should("not.exist")
   })
 
   it("can't edit their own report once the bug has moved on", () => {
@@ -273,5 +295,6 @@ describe("Bug detail (reporter, not a team lead)", () => {
     openBug("user", { id: "e2e-user-9999", name: "Someone Else" })
     cy.contains("h1", "Login button unresponsive on Safari").should("be.visible")
     cy.dataCy("bug-edit").should("not.exist")
+    cy.dataCy("bug-manage").should("not.exist")
   })
 })

@@ -18,6 +18,7 @@ import { StatusTimeline } from "@/components/shared/StatusTimeline"
 import { useBug, useBugByCode, useBugHistory, useDeleteBug } from "@/hooks/useBugs"
 import { useCase } from "@/hooks/useCases"
 import { useCanManageProject, useProject } from "@/hooks/useProjects"
+import { useAccessSettings } from "@/hooks/useAccess"
 import { useAuth } from "@/contexts/AuthContext"
 import { BUG_STATUS_META, isBugReportEditable, type BugStatus } from "@/lib/enums"
 import { ApiError } from "@/transport/http"
@@ -46,6 +47,8 @@ export default function BugDetailPage() {
   const canManage = useCanManageProject(projectId)
   // The Manage dialog's assignee picker is scoped to these — same rule the API enforces.
   const { data: project } = useProject(projectId)
+  // Whether this organisation lets reporters change status (Roles & access).
+  const { data: accessSettings } = useAccessSettings()
 
   const byId = useBug(id ?? "")
   const byCode = useBugByCode(code ?? "")
@@ -59,9 +62,12 @@ export default function BugDetailPage() {
   if (isLoading) return <PageLoader />
   if (!bug) return null
 
-  // Reporters can fix mistakes in their own report; triage (Manage/Delete) stays
-  // with admins and team leads — mirrors BugService.manageBug.
-  const canEdit = canManage || (Boolean(user) && bug.reportedBy?.id === user?.id)
+  // Reporters can fix mistakes in their own report and, unless the organisation
+  // has turned it off, move its status; the rest of triage and Delete stay with
+  // admins and team leads — mirrors BugService.manageBug.
+  const isReporter = Boolean(user) && bug.reportedBy?.id === user?.id
+  const canEdit = canManage || isReporter
+  const reporterCanMoveStatus = isReporter && accessSettings?.reportersChangeStatus === true
   // Even then, the report is only editable while the bug is Open or Reopened — see isBugReportEditable.
   const reportEditable = isBugReportEditable(bug.status)
 
@@ -124,15 +130,15 @@ export default function BugDetailPage() {
               </Button>
             </span>
           )}
+          {(canManage || reporterCanMoveStatus) && (
+            <Button variant="outline" onClick={() => setManageOpen(true)} data-cy="bug-manage">
+              <SlidersHorizontal className="mr-1 size-4" /> Manage
+            </Button>
+          )}
           {canManage && (
-            <>
-              <Button variant="outline" onClick={() => setManageOpen(true)} data-cy="bug-manage">
-                <SlidersHorizontal className="mr-1 size-4" /> Manage
-              </Button>
-              <Button variant="outline" onClick={() => setDeleteOpen(true)} data-cy="bug-delete">
-                <Trash2 className="mr-1 size-4 text-destructive" />
-              </Button>
-            </>
+            <Button variant="outline" onClick={() => setDeleteOpen(true)} data-cy="bug-delete">
+              <Trash2 className="mr-1 size-4 text-destructive" />
+            </Button>
           )}
         </div>
       </div>
@@ -209,7 +215,13 @@ export default function BugDetailPage() {
       <CommentThread bugId={bug.id} canModerate={canManage} />
 
       <BugFormDialog open={editOpen && reportEditable} onOpenChange={setEditOpen} projectId={projectId} bug={bug} />
-      <BugManageDialog open={manageOpen} onOpenChange={setManageOpen} bug={bug} members={project?.members ?? []} />
+      <BugManageDialog
+        open={manageOpen}
+        onOpenChange={setManageOpen}
+        bug={bug}
+        members={project?.members ?? []}
+        statusOnly={!canManage}
+      />
 
       <ConfirmDialog
         open={deleteOpen}

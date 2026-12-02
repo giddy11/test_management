@@ -30,6 +30,8 @@ const CRITICAL_ACTIONS = new Set([
   "role.permissions_changed",
   "role.deleted",
   "role.assigned",
+  // Whether reporters may change the status of what they raised.
+  "access.settings_updated",
   "user.deleted",
   "project.deleted",
   "client_company.deleted",

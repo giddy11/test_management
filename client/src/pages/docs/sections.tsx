@@ -703,7 +703,10 @@ const ALL_SECTIONS: DocSection[] = [
           description, steps, expected/actual behaviour, environment, or linked test case. The
           person who reported a bug can edit it, as can admins and the project’s team lead.
           Severity, priority, status and assignee are changed by admins and team leads through{" "}
-          <Strong>Manage</Strong>.
+          <Strong>Manage</Strong>. The person who reported the bug can open <Strong>Manage</Strong>{" "}
+          too, to change its status (for example, to close it once they’re happy with the fix),
+          but not the other fields. Administrators can turn this off under{" "}
+          <Strong>Settings → Roles &amp; access</Strong>.
         </P>
         <P>
           A report can only be edited <Strong>while the bug is Open or Reopened</Strong>. As soon
@@ -786,7 +789,10 @@ const ALL_SECTIONS: DocSection[] = [
           → <Chip className={chipAmber}>In Progress</Chip> → <Chip className={chipCyan}>Ready For Review</Chip>{" "}
           → <Chip className={chipGreen}>Done</Chip>{" "}
           (or <Chip className={chipZinc}>Rejected</Chip>), optionally attaching an{" "}
-          <Strong>admin response</Strong> explaining the decision.
+          <Strong>admin response</Strong> explaining the decision. The person who submitted a
+          request can change its status too, through <Strong>Update status</Strong>, unless an
+          administrator has turned that off under <Strong>Settings → Roles &amp; access</Strong>.
+          The assignee, priority and response stay with admins and team leads.
         </P>
         <P>
           <Chip className={chipGreen}>Done</Chip> is final, but a{" "}
@@ -1863,7 +1869,8 @@ const ALL_SECTIONS: DocSection[] = [
           </li>
           <li>
             <Strong>Roles &amp; access</Strong> (administrators) — the built-in and custom roles and
-            exactly which permissions each holds. See{" "}
+            exactly which permissions each holds, and whether people who report a bug or submit a
+            feature request can change its status. See{" "}
             <a href="#roles" className="font-medium text-primary hover:underline">Roles &amp; permissions</a>.
           </li>
         </UL>

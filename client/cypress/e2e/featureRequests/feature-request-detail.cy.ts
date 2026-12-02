@@ -6,8 +6,10 @@ const FR_URL = `/projects/${PROJECT_ID}/feature-requests/${FR_ID}`
 
 // The fixture request was submitted by "user" (e2e-user-0001), so logging in as
 // "user" is the submitter; pass a different id to be someone else on the project.
-function openFeatureRequest(role: "admin" | "user", userOverrides?: Record<string, unknown>) {
+// reportersChangeStatus: the organisation's Roles & access setting.
+function openFeatureRequest(role: "admin" | "user", userOverrides?: Record<string, unknown>, reportersChangeStatus = true) {
   cy.login(role, userOverrides)
+  cy.interceptApi("GET", "/access/settings", { body: ok({ reportersChangeStatus, updatedAt: null }) }, "accessSettings")
   cy.fixture("projects/list").then((projects) => {
     cy.interceptApi(
       "GET",
@@ -298,11 +300,32 @@ describe("Feature request detail (admin)", () => {
 })
 
 describe("Feature request detail (submitter, not a team lead)", () => {
-  it("can fix their own write-up but not update status or delete it", () => {
+  it("can fix their own write-up and move its status, but not triage or delete it", () => {
     openFeatureRequest("user")
     cy.dataCy("fr-edit").should("be.visible")
-    cy.dataCy("fr-update-status").should("not.exist")
     cy.dataCy("fr-delete").should("not.exist")
+
+    cy.fixture("featureRequests/list").then((requests) => {
+      cy.interceptApi("PATCH", `/feature-requests/${FR_ID}`, { body: ok({ ...requests[0], status: "planned" }) }, "updateStatus")
+    })
+    cy.dataCy("fr-update-status").click()
+    cy.dataCy("fr-status-only").should("be.visible")
+    cy.selectDropdown('[data-cy="fr-status"]', "Planned")
+    // Only the status is theirs to change.
+    cy.dataCy("fr-assignee").should("be.disabled")
+    cy.get("#priority").should("be.disabled")
+    cy.get("#adminResponse").should("be.disabled")
+    cy.dataCy("fr-status-save").click()
+
+    cy.wait("@updateStatus").its("request.body").should("deep.equal", { status: "planned" })
+    cy.contains("Feature request updated").should("be.visible")
+  })
+
+  it("can't move the status when the organisation has turned that off", () => {
+    openFeatureRequest("user", undefined, false)
+    cy.wait("@accessSettings")
+    cy.dataCy("fr-edit").should("be.visible")
+    cy.dataCy("fr-update-status").should("not.exist")
   })
 
   it("can't edit their own write-up once the request has moved on", () => {
@@ -331,5 +354,6 @@ describe("Feature request detail (submitter, not a team lead)", () => {
     openFeatureRequest("user", { id: "e2e-user-9999", name: "Someone Else" })
     cy.contains("h1", "Dark mode for reports").should("be.visible")
     cy.dataCy("fr-edit").should("not.exist")
+    cy.dataCy("fr-update-status").should("not.exist")
   })
 })
