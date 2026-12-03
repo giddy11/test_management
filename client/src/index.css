@@ -130,11 +130,14 @@
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--foreground) 28%, transparent) transparent;
   }
+  /* Horizontal overflow guard lives on <body> only. When <html> is not
+     overflow:visible, body's overflow stops propagating to the viewport, so
+     Radix's scroll lock (body{overflow:hidden}) turns <body> into its own
+     scroll container: the sticky header detaches mid-scroll and menus
+     (e.g. the notification bell) anchor to it off-screen. With html left
+     visible, body's overflow-x applies to the viewport and scroll lock works. */
   body {
     @apply bg-background text-foreground;
-    overflow-x: clip;
-  }
-  html {
     overflow-x: clip;
   }
   .grid {
