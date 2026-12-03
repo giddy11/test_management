@@ -54,6 +54,7 @@ function makeUserRepo() {
     softDelete: jest.fn(),
     findByClientCompany: jest.fn().mockResolvedValue([]),
     countByClientCompany: jest.fn().mockResolvedValue(0),
+    softDeleteByClientCompany: jest.fn().mockResolvedValue(0),
     clearPrimarySupportLead: jest.fn(),
   };
 }
@@ -185,19 +186,19 @@ describe("ClientCompanyService", () => {
   });
 
   describe("deleteCompany", () => {
-    it("blocks deletion while supporter accounts exist", async () => {
+    it("removes the company's supporter accounts along with it", async () => {
       companyRepo.findById.mockResolvedValue(company);
-      userRepo.countByClientCompany.mockResolvedValue(2);
+      userRepo.softDeleteByClientCompany.mockResolvedValue(2);
 
-      await expect(service.deleteCompany(admin, "cc-1")).rejects.toMatchObject({
-        statusCode: 409,
-      });
-      expect(companyRepo.softDelete).not.toHaveBeenCalled();
+      await service.deleteCompany(admin, "cc-1");
+
+      expect(userRepo.softDeleteByClientCompany).toHaveBeenCalledWith("cc-1");
+      expect(companyRepo.softDelete).toHaveBeenCalledWith("cc-1");
     });
 
-    it("soft-deletes once no supporters remain", async () => {
+    it("still deletes a company that has no supporters", async () => {
       companyRepo.findById.mockResolvedValue(company);
-      userRepo.countByClientCompany.mockResolvedValue(0);
+      userRepo.softDeleteByClientCompany.mockResolvedValue(0);
 
       await service.deleteCompany(admin, "cc-1");
       expect(companyRepo.softDelete).toHaveBeenCalledWith("cc-1");

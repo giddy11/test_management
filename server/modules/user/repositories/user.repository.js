@@ -128,6 +128,13 @@ class UserRepository {
     return this.repo.count({ where: { clientCompanyId } });
   }
 
+  // Soft-deletes every live supporter of a company (company deletion).
+  // Returns how many accounts were removed.
+  async softDeleteByClientCompany(clientCompanyId) {
+    const res = await this.repo.softDelete({ clientCompanyId });
+    return res.affected ?? 0;
+  }
+
   // Enforces "at most one primary lead per company" — called right before
   // assigning a new one.
   async clearPrimarySupportLead(clientCompanyId) {
