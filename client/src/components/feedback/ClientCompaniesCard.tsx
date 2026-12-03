@@ -142,7 +142,7 @@ export function ClientCompaniesCard({ projectId }: { projectId: string }) {
         open={Boolean(deleting)}
         onOpenChange={(o) => !o && setDeleting(null)}
         title="Delete client company"
-        description={`"${deleting?.name}" will be removed. Remove its supporter accounts first — deletion is blocked while any exist.`}
+        description={`"${deleting?.name}" will be removed, along with its supporter accounts and form link. This can\u2019t be undone.`}
         confirmLabel="Delete"
         loading={deleteCompany.isPending}
         onConfirm={() =>

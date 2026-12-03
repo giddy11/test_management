@@ -196,13 +196,12 @@ export class ClientCompanyService {
 
   async deleteCompany(actor: Actor, id: string) {
     const company = await this.getManageable(actor, id);
-    const supporterCount = await this.userRepo.countByClientCompany(company.id);
-    if (supporterCount > 0) {
-      throw new AppError(
-        "Remove this company's supporter accounts before deleting it",
-        409
-      );
-    }
+    // Supporter accounts go with the company. Every company is created with
+    // (or provisioned with) a first supporter, so blocking on "supporters
+    // exist" made deletion impossible in practice. Supporters first: if the
+    // company delete then fails, a retry still works (zero supporters left),
+    // whereas the reverse order would strand live logins on a deleted company.
+    const supporterCount = await this.userRepo.softDeleteByClientCompany(company.id);
     await this.companyRepo.softDelete(company.id);
     ActivityService.Instance.log(actor, {
       action: "client_company.deleted",
@@ -210,7 +209,7 @@ export class ClientCompanyService {
       entityType: "client_company",
       entityId: company.id,
       clientCompanyId: company.id,
-      metadata: { projectId: company.projectId },
+      metadata: { projectId: company.projectId, supportersRemoved: supporterCount },
     });
   }
 
