@@ -44,6 +44,8 @@ export interface TestGuideCheck {
   checkId: string;
   status: TestGuideCheckStatus;
   note: string | null;
+  bugId: string | null; // the bug filed from this issue
+  featureRequestId: string | null; // the feature request filed from this step
   updatedAt: Date;
   guide?: object;
   user?: object;
@@ -85,6 +87,8 @@ const TestGuideCheck = new EntitySchema<TestGuideCheck>({
     checkId: { name: "check_id", type: "varchar", length: 64, primary: true },
     status: { type: "varchar", length: 10 },
     note: { type: "varchar", length: 2000, nullable: true },
+    bugId: { name: "bug_id", type: "uuid", nullable: true },
+    featureRequestId: { name: "feature_request_id", type: "uuid", nullable: true },
     updatedAt: { name: "updated_at", type: "timestamptz", updateDate: true },
   },
   checks: [{ name: "chk_test_guide_checks_status", expression: `"status" IN ('done', 'issue')` }],

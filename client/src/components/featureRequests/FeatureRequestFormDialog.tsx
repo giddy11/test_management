@@ -47,9 +47,13 @@ interface Props {
   // When set, the dialog corrects this request's write-up instead of filing a
   // new one. Attachments aren't editable here — that stays in the attachments section.
   request?: FeatureRequest
+  // Filing a new request: start the form with these values (e.g. from a testing guide step).
+  initial?: Partial<FeatureRequestForm>
+  // Called with the new request once it's filed.
+  onCreated?: (request: FeatureRequest) => void
 }
 
-export function FeatureRequestFormDialog({ open, onOpenChange, projectId, request }: Props) {
+export function FeatureRequestFormDialog({ open, onOpenChange, projectId, request, initial, onCreated }: Props) {
   const isEdit = Boolean(request)
   const create = useCreateFeatureRequest()
   const update = useUpdateFeatureRequestStatus()
@@ -87,6 +91,7 @@ export function FeatureRequestFormDialog({ open, onOpenChange, projectId, reques
         category: request?.category ?? "",
         module: request?.module ?? "",
         referenceLinksText: request?.referenceLinks.join("\n") ?? "",
+        ...(request ? {} : initial),
       })
       setFiles([])
       setPendingLinks([])
@@ -192,6 +197,7 @@ export function FeatureRequestFormDialog({ open, onOpenChange, projectId, reques
       }
 
       toast.success("Feature request submitted")
+      onCreated?.(request)
       onOpenChange(false)
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : "Failed")

@@ -29,6 +29,8 @@ export interface CheckRow {
   checkId: string;
   status: TestGuideCheckStatus;
   note: string | null;
+  bugId: string | null;
+  featureRequestId: string | null;
   updatedAt: Date;
 }
 
@@ -136,7 +138,8 @@ export class TestGuideRepository {
   // One person's ticks on one guide. Bounded by the guide's check count.
   findChecksForUser(guideId: string, userId: string): Promise<CheckRow[]> {
     return AppDataSource.query(
-      `SELECT "check_id" AS "checkId", "status", "note", "updated_at" AS "updatedAt"
+      `SELECT "check_id" AS "checkId", "status", "note", "bug_id" AS "bugId",
+              "feature_request_id" AS "featureRequestId", "updated_at" AS "updatedAt"
          FROM "test_guide_checks"
         WHERE "guide_id" = $1 AND "user_id" = $2
         LIMIT 2000`,
@@ -156,10 +159,32 @@ export class TestGuideRepository {
        VALUES ($1, $2, $3, $4, $5, now())
        ON CONFLICT ("guide_id", "user_id", "check_id")
          DO UPDATE SET "status" = EXCLUDED."status", "note" = EXCLUDED."note", "updated_at" = now()
-       RETURNING "check_id" AS "checkId", "status", "note", "updated_at" AS "updatedAt"`,
+       RETURNING "check_id" AS "checkId", "status", "note", "bug_id" AS "bugId",
+                 "feature_request_id" AS "featureRequestId", "updated_at" AS "updatedAt"`,
       [row.guideId, row.userId, row.checkId, row.status, row.note]
     );
     return rows[0];
+  }
+
+  // Records the bug / feature request filed from an issue. Only an existing
+  // row (the tester's issue) can be linked. Undefined leaves a link as it is.
+  async linkCheck(
+    guideId: string,
+    userId: string,
+    checkId: string,
+    links: { bugId?: string; featureRequestId?: string }
+  ): Promise<CheckRow | null> {
+    const rows = await AppDataSource.query(
+      `UPDATE "test_guide_checks"
+          SET "bug_id" = COALESCE($4::uuid, "bug_id"),
+              "feature_request_id" = COALESCE($5::uuid, "feature_request_id"),
+              "updated_at" = now()
+        WHERE "guide_id" = $1 AND "user_id" = $2 AND "check_id" = $3
+        RETURNING "check_id" AS "checkId", "status", "note", "bug_id" AS "bugId",
+                  "feature_request_id" AS "featureRequestId", "updated_at" AS "updatedAt"`,
+      [guideId, userId, checkId, links.bugId ?? null, links.featureRequestId ?? null]
+    );
+    return rows[0] ?? null;
   }
 
   async deleteCheck(guideId: string, userId: string, checkId: string): Promise<void> {
@@ -171,7 +196,8 @@ export class TestGuideRepository {
     const [rows, count] = await Promise.all([
       AppDataSource.query(
         `SELECT c."user_id" AS "userId", TRIM(CONCAT(u."first_name", ' ', u."last_name")) AS "userName",
-                c."check_id" AS "checkId", c."status", c."note", c."updated_at" AS "updatedAt"
+                c."check_id" AS "checkId", c."status", c."note", c."bug_id" AS "bugId",
+                c."feature_request_id" AS "featureRequestId", c."updated_at" AS "updatedAt"
            FROM "test_guide_checks" c
            JOIN "users" u ON u."id" = c."user_id"
           WHERE c."guide_id" = $1

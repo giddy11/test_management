@@ -29,6 +29,8 @@ export const TestGuideEndpoints = {
       `/api/v1/test-guides/${id}/checks/${encodeURIComponent(checkId)}`,
       { status, note: note ?? null }
     ),
+  linkCheck: (id: string, checkId: string, links: { bugId?: string; featureRequestId?: string }) =>
+    wrapCall<GuideCheckMark>("PUT", `/api/v1/test-guides/${id}/checks/${encodeURIComponent(checkId)}/links`, links),
   progress: (id: string, params: { page?: number; limit?: number } = {}) =>
     wrapCall<GuideProgressRow[]>("GET", `/api/v1/test-guides/${id}/progress`, obj(params)),
 }

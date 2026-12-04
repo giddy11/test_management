@@ -21,6 +21,8 @@ import { ProjectRole, ProjectService } from "../../project/services/project.serv
 import type { Actor } from "../../../shared/types/actor";
 
 const { AppError } = require("../../../shared/errors/AppError");
+const { BugRepository } = require("../../bug/repositories/bug.repository");
+const { FeatureRequestRepository } = require("../../featureRequest/repositories/featureRequest.repository");
 const { ActivityService } = require("../../activity/services/activity.service");
 const { buildMetaFromTotal } = require("../../../shared/pagination/paginate");
 
@@ -53,7 +55,9 @@ export class TestGuideService {
   constructor(
     private readonly repo: Pick<TestGuideRepository, keyof TestGuideRepository> = TestGuideRepository.Instance,
     private readonly projects: Projects = ProjectService.Instance,
-    private readonly activity: Activity = ActivityService.Instance
+    private readonly activity: Activity = ActivityService.Instance,
+    private readonly bugs: { findById: (id: string) => Promise<any> } = BugRepository.Instance,
+    private readonly featureRequests: { findById: (id: string) => Promise<any> } = FeatureRequestRepository.Instance
   ) {}
 
   async list(actor: Actor, params: { projectId: string; status?: TestGuideStatus; page: number; limit: number }) {
@@ -174,6 +178,31 @@ export class TestGuideService {
       status: input.status,
       note: input.note || null,
     });
+  }
+
+  // Remember which bug / feature request was filed from a tester's issue, so the
+  // step shows it (and nobody files it twice). Both must be in this guide's project.
+  async linkCheck(
+    actor: Actor,
+    id: string,
+    checkId: string,
+    input: { bugId?: string; featureRequestId?: string }
+  ) {
+    const { guide } = await this.load(actor, id);
+    await this.projects.assertCanContribute(actor, guide.projectId);
+    if (input.bugId) {
+      const bug = await this.bugs.findById(input.bugId);
+      if (!bug || bug.deletedAt || bug.projectId !== guide.projectId) throw new AppError("That bug isn't in this project", 404);
+    }
+    if (input.featureRequestId) {
+      const fr = await this.featureRequests.findById(input.featureRequestId);
+      if (!fr || fr.deletedAt || fr.projectId !== guide.projectId) {
+        throw new AppError("That feature request isn't in this project", 404);
+      }
+    }
+    const row = await this.repo.linkCheck(id, actor.id, checkId, input);
+    if (!row) throw new AppError("Report the issue on this step first", 409);
+    return row;
   }
 
   async progress(actor: Actor, id: string, page: number, limit: number) {

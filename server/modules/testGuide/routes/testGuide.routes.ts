@@ -10,6 +10,7 @@ import {
   fetchTestGuidesSchema,
   idParamSchema,
   setCheckSchema,
+  linkCheckSchema,
   setTestGuideStatusSchema,
   updateTestGuideSchema,
 } from "../validators/testGuide.schema";
@@ -51,5 +52,12 @@ router.delete("/:id", authMiddleware, access, validate(idParamSchema), TestGuide
 router.patch("/:id/status", authMiddleware, access, validate(setTestGuideStatusSchema), TestGuideController.setStatus);
 router.get("/:id/progress", authMiddleware, access, validate(fetchProgressSchema), TestGuideController.progress);
 router.put("/:id/checks/:checkId", authMiddleware, access, validate(setCheckSchema), TestGuideController.setCheck);
+router.put(
+  "/:id/checks/:checkId/links",
+  authMiddleware,
+  access,
+  validate(linkCheckSchema),
+  TestGuideController.linkCheck
+);
 
 module.exports = router;

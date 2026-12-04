@@ -108,3 +108,20 @@ export function useSetGuideCheck(id: string) {
     },
   })
 }
+
+// After a bug / feature request is filed from a step: remember which, so the
+// step shows it.
+export function useLinkGuideCheck(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { checkId: string; bugId?: string; featureRequestId?: string }) => {
+      const res = await TestGuideEndpoints.linkCheck(id, v.checkId, { bugId: v.bugId, featureRequestId: v.featureRequestId })
+      if (!res.success) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: [GUIDES, "detail", id] })
+      qc.invalidateQueries({ queryKey: [GUIDES, "progress", id] })
+    },
+  })
+}

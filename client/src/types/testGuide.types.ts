@@ -80,6 +80,9 @@ export interface GuideCheckMark {
   checkId: string
   status: TestGuideCheckStatus
   note: string | null
+  // The bug / feature request filed from this step.
+  bugId: string | null
+  featureRequestId: string | null
   updatedAt: string
 }
 

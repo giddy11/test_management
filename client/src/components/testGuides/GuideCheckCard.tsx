@@ -1,16 +1,25 @@
 import { useState } from "react"
-import { Ban, CheckCircle2, AlertTriangle, Code2 } from "lucide-react"
+import { Link } from "react-router-dom"
+import { Ban, Bug as BugIcon, CheckCircle2, AlertTriangle, Code2, Lightbulb } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { useSetGuideCheck } from "@/hooks/useTestGuides"
+import { useLinkGuideCheck, useSetGuideCheck } from "@/hooks/useTestGuides"
+import { useBug } from "@/hooks/useBugs"
+import { useFeatureRequest } from "@/hooks/useFeatureRequests"
+import { BugFormDialog } from "@/components/bugs/BugFormDialog"
+import { FeatureRequestFormDialog } from "@/components/featureRequests/FeatureRequestFormDialog"
+import { BugStatusBadge, FeatureRequestStatusBadge } from "@/components/shared/StatusBadge"
+import type { BugForm, FeatureRequestForm } from "@/lib/testMgmtValidation"
 import type { GuideCheck, GuideCheckMark, GuidePersona } from "@/types/testGuide.types"
 
 interface Props {
   guideId: string
+  guideTitle: string
+  projectId: string
   check: GuideCheck
   persona?: GuidePersona
   mark?: GuideCheckMark
@@ -20,8 +29,10 @@ interface Props {
 
 // One tickable unit of a guide ("1.2 Admin and co-owner"): who to log in as,
 // the numbered steps with what should happen, and the tester's Done / Issue.
-export function GuideCheckCard({ guideId, check, persona, mark, canTick, showSource }: Props) {
+export function GuideCheckCard({ guideId, guideTitle, projectId, check, persona, mark, canTick, showSource }: Props) {
   const setCheck = useSetGuideCheck(guideId)
+  const link = useLinkGuideCheck(guideId)
+  const [filing, setFiling] = useState<"bug" | "feature" | null>(null)
   const [reporting, setReporting] = useState(false)
   const [note, setNote] = useState(mark?.note ?? "")
 
@@ -39,6 +50,26 @@ export function GuideCheckCard({ guideId, check, persona, mark, canTick, showSou
 
   const isDone = mark?.status === "done"
   const hasIssue = mark?.status === "issue"
+
+  // What the tester already wrote, plus the guide's own steps, so filing a bug
+  // is a review-and-submit, not a retype.
+  const where = `Found while following the testing guide "${guideTitle}", step ${check.id} (${check.title}).`
+  const asPersona = persona ? ` Signed in as ${persona.name}${persona.login ? ` (${persona.login})` : ""}.` : ""
+  const bugInitial: Partial<BugForm> = {
+    title: `${check.title}: ${(mark?.note ?? "").split(/[.\n]/)[0].slice(0, 120)}`.slice(0, 200),
+    description: `${mark?.note ?? ""}\n\n${where}${asPersona}\n${window.location.href}`.slice(0, 3000),
+    stepsToReproduceText: check.items.map((i, n) => `${n + 1}. ${i.action}`.slice(0, 500)).join("\n"),
+    expectedBehavior: check.items
+      .filter((i) => i.expected)
+      .map((i) => i.expected)
+      .join(" ")
+      .slice(0, 2000),
+    actualBehavior: (mark?.note ?? "").slice(0, 2000),
+  }
+  const featureInitial: Partial<FeatureRequestForm> = {
+    title: check.title.slice(0, 200),
+    description: `${mark?.note ?? ""}\n\n${where}${asPersona}\n${window.location.href}`.slice(0, 3000),
+  }
 
   return (
     <div
@@ -97,6 +128,31 @@ export function GuideCheckCard({ guideId, check, persona, mark, canTick, showSou
           <span className="flex-1">{mark?.note}</span>
         </div>
       )}
+      {(mark?.bugId || mark?.featureRequestId) && (
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+          {mark.bugId && <LinkedBug projectId={projectId} id={mark.bugId} />}
+          {mark.featureRequestId && <LinkedFeatureRequest projectId={projectId} id={mark.featureRequestId} />}
+        </div>
+      )}
+
+      {filing === "bug" && (
+        <BugFormDialog
+          open
+          onOpenChange={(o) => !o && setFiling(null)}
+          projectId={projectId}
+          initial={bugInitial}
+          onCreated={(bug) => link.mutate({ checkId: check.id, bugId: bug.id })}
+        />
+      )}
+      {filing === "feature" && (
+        <FeatureRequestFormDialog
+          open
+          onOpenChange={(o) => !o && setFiling(null)}
+          projectId={projectId}
+          initial={featureInitial}
+          onCreated={(fr) => link.mutate({ checkId: check.id, featureRequestId: fr.id })}
+        />
+      )}
 
       {canTick && (
         <div className="mt-3 border-t pt-3">
@@ -153,10 +209,46 @@ export function GuideCheckCard({ guideId, check, persona, mark, canTick, showSou
                   Clear
                 </Button>
               )}
+              {hasIssue && !mark?.bugId && (
+                <Button size="sm" variant="outline" onClick={() => setFiling("bug")} data-cy="guide-file-bug">
+                  <BugIcon className="mr-1 size-4" /> File as bug
+                </Button>
+              )}
+              {hasIssue && !mark?.featureRequestId && (
+                <Button size="sm" variant="outline" onClick={() => setFiling("feature")} data-cy="guide-file-feature">
+                  <Lightbulb className="mr-1 size-4" /> Suggest a feature
+                </Button>
+              )}
             </div>
           )}
         </div>
       )}
     </div>
+  )
+}
+
+// The bug filed from this step: its code and where it stands, linking to it.
+// A bug that was deleted since answers 404 and quietly shows nothing.
+export function LinkedBug({ projectId, id }: { projectId: string; id: string }) {
+  const { data: bug } = useBug(id)
+  if (!bug) return null
+  return (
+    <Link to={`/projects/${projectId}/bugs/${id}`} className="inline-flex items-center gap-1.5 hover:underline" data-cy="guide-linked-bug">
+      <BugIcon className="size-4" /> {bug.referenceCode} <BugStatusBadge value={bug.status} />
+    </Link>
+  )
+}
+
+function LinkedFeatureRequest({ projectId, id }: { projectId: string; id: string }) {
+  const { data: fr } = useFeatureRequest(id)
+  if (!fr) return null
+  return (
+    <Link
+      to={`/projects/${projectId}/feature-requests/${id}`}
+      className="inline-flex items-center gap-1.5 hover:underline"
+      data-cy="guide-linked-feature"
+    >
+      <Lightbulb className="size-4" /> {fr.referenceCode} <FeatureRequestStatusBadge value={fr.status} />
+    </Link>
   )
 }

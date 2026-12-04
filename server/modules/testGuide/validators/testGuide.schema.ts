@@ -62,6 +62,14 @@ export const setCheckSchema = z.object({
     }),
 });
 
+// After the tester files a bug or feature request from an issue on a step.
+export const linkCheckSchema = z.object({
+  params: z.object({ id: uuid, checkId: z.string().trim().min(1).max(64) }),
+  body: z
+    .object({ bugId: uuid.optional(), featureRequestId: uuid.optional() })
+    .refine((b) => Boolean(b.bugId || b.featureRequestId), { message: "Give a bug or a feature request" }),
+});
+
 export const fetchProgressSchema = z.object({
   params: z.object({ id: uuid }),
   query: z.object({

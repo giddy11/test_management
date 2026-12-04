@@ -222,6 +222,8 @@ export default function TestGuidePage() {
             <GuideCheckCard
               key={check.id}
               guideId={guide.id}
+              guideTitle={guide.title}
+              projectId={guide.projectId}
               check={check}
               persona={check.persona ? personas.get(check.persona) : undefined}
               mark={marks.get(check.id)}

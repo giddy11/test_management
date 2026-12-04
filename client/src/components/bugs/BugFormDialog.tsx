@@ -48,9 +48,13 @@ interface Props {
   // Severity/priority (they drive SLA targets) and attachments aren't editable
   // here — those stay in the Manage dialog and the attachments section.
   bug?: Bug
+  // Filing a new bug: start the form with these values (e.g. from a testing guide step).
+  initial?: Partial<BugForm>
+  // Called with the new bug once it's filed.
+  onCreated?: (bug: Bug) => void
 }
 
-export function BugFormDialog({ open, onOpenChange, projectId, bug }: Props) {
+export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, onCreated }: Props) {
   const isEdit = Boolean(bug)
   const create = useCreateBug()
   const update = useManageBug()
@@ -94,6 +98,7 @@ export function BugFormDialog({ open, onOpenChange, projectId, bug }: Props) {
         testRunId: "",
         suiteId: "",
         testCaseId: bug?.testCaseId ?? "",
+        ...(bug ? {} : initial),
       })
       setFiles([])
       setPendingLinks([])
@@ -239,6 +244,7 @@ export function BugFormDialog({ open, onOpenChange, projectId, bug }: Props) {
       }
 
       toast.success("Bug reported")
+      onCreated?.(bug)
       onOpenChange(false)
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : "Failed")
