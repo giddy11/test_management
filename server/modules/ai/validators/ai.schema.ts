@@ -67,6 +67,18 @@ const followUpAnswers = z
 // "Describe it in your own words" — the assistant's main input.
 const roughDescription = optionalText(3000);
 
+// Screenshots for the AI to read: downscaled JPEG/PNG/WebP by the client, so
+// two fit well inside the API's 1 MB body limit.
+export const draftImages = z
+  .array(
+    z.object({
+      mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+      data: z.string().regex(/^[A-Za-z0-9+/=]+$/, "Not base64").max(450_000, "Screenshot too large"),
+    })
+  )
+  .max(2)
+  .optional();
+
 export const bugReportDraftSchema = z.object({
   body: z
     .object({
@@ -87,8 +99,9 @@ export const bugReportDraftSchema = z.object({
       testCaseId: z.string().uuid().optional(),
       suiteId: z.string().uuid().optional(),
       bugId: z.string().uuid().optional(),
+      images: draftImages,
     })
-    .refine((b) => Boolean(b.roughDescription || b.form.title || b.form.description), {
+    .refine((b) => Boolean(b.roughDescription || b.form.title || b.form.description || b.images?.length), {
       message: "Describe the problem first",
       path: ["roughDescription"],
     }),

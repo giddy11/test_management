@@ -13,7 +13,7 @@
 import { TestGuideRepository } from "../repositories/testGuide.repository";
 import type { GuideRow } from "../repositories/testGuide.repository";
 import type { TestGuideCheckStatus, TestGuideStatus } from "../entities/testGuide.entity";
-import { checkIds, countChecks } from "../validators/testGuideContent.schema";
+import { checkIds, countChecks, testGuideContentSchema } from "../validators/testGuideContent.schema";
 import type { TestGuideContent, TestGuideSource } from "../validators/testGuideContent.schema";
 import { toDetailDTO } from "../dto/testGuide.dto";
 import type { TestGuideDetailDTO } from "../dto/testGuide.dto";
@@ -22,6 +22,7 @@ import type { Actor } from "../../../shared/types/actor";
 
 const { AppError } = require("../../../shared/errors/AppError");
 const { BugRepository } = require("../../bug/repositories/bug.repository");
+const { formatReferenceCode } = require("../../../shared/utils/referenceCode");
 const { FeatureRequestRepository } = require("../../featureRequest/repositories/featureRequest.repository");
 const { ActivityService } = require("../../activity/services/activity.service");
 const { buildMetaFromTotal } = require("../../../shared/pagination/paginate");
@@ -203,6 +204,75 @@ export class TestGuideService {
     const row = await this.repo.linkCheck(id, actor.id, checkId, input);
     if (!row) throw new AppError("Report the issue on this step first", 409);
     return row;
+  }
+
+  // Guides with a step this bug was filed from — shown on the bug's page.
+  async guidesForBug(actor: Actor, projectId: string, bugId: string) {
+    await this.projects.getProject(actor, projectId);
+    const canManage = await this.projects.canManageProject(actor, projectId);
+    return this.repo.findGuidesForBug(projectId, bugId, canManage ? "all" : actor.id);
+  }
+
+  // Append "retest this fixed bug" to the guide's Regression checks section
+  // (created on first use): the bug's own steps, then the behaviour that
+  // should now be right. Built from the bug as written — no AI.
+  async addRegressionCheck(actor: Actor, id: string, bugId: string): Promise<TestGuideDetailDTO> {
+    const { guide, canManage } = await this.load(actor, id);
+    if (!this.canEdit(actor, guide, canManage)) throw new AppError(MANAGERS_ONLY, 403);
+    const bug = await this.bugs.findById(bugId);
+    if (!bug || bug.deletedAt || bug.projectId !== guide.projectId) throw new AppError("That bug isn't in this project", 404);
+
+    const code: string = formatReferenceCode("BF", bug.bugNumber, bug.createdAt);
+    const checkId = `rg-${bug.bugNumber}`;
+    const content = guide.content as TestGuideContent;
+    if (checkIds(content).has(checkId)) throw new AppError(`${code} already has a retest step in this guide`, 409);
+
+    const steps: string[] = (bug.stepsToReproduce ?? []).filter(Boolean).slice(0, 30);
+    const items = [
+      ...(steps.length ? steps : [`Go to where ${code} happened: ${bug.title}`]).map((action) => ({
+        action: action.slice(0, 2000),
+        kind: "info" as const,
+      })),
+      {
+        action: "Check the result.",
+        expected: (bug.expectedBehavior || `The problem described in ${code} no longer happens.`).slice(0, 2000),
+        kind: "pass" as const,
+      },
+    ];
+    const check = {
+      id: checkId,
+      title: `Retest ${code}: ${bug.title}`.slice(0, 200),
+      context: `This was reported as a bug and marked fixed. Make sure it stays fixed.${
+        bug.actualBehavior ? ` What used to happen: ${bug.actualBehavior}` : ""
+      }`.slice(0, 2000),
+      items,
+    };
+
+    const sections = [...content.sections];
+    const at = sections.findIndex((s) => s.id === "regression");
+    if (at >= 0) {
+      if (sections[at].checks.length >= 40) throw new AppError("The Regression checks section is full (40 steps)", 409);
+      sections[at] = { ...sections[at], checks: [...sections[at].checks, check] };
+    } else {
+      sections.push({
+        id: "regression",
+        title: "Regression checks: retest fixed bugs",
+        intro: "Each step here comes from a bug that was fixed. Follow it to make sure the bug hasn't come back.",
+        checks: [check],
+      } as TestGuideContent["sections"][number]);
+    }
+    const parsed = testGuideContentSchema.safeParse({ ...content, sections });
+    if (!parsed.success) throw new AppError("Couldn't add the retest step to this guide", 422);
+
+    await this.repo.update(id, { content: parsed.data, checkCount: countChecks(parsed.data), updatedById: actor.id });
+    this.activity.log(actor, {
+      action: "test_guide.updated",
+      summary: `Added a retest step for ${code} to testing guide "${guide.title}"`,
+      entityType: "test_guide",
+      entityId: id,
+      metadata: { projectId: guide.projectId, bugId },
+    });
+    return this.get(actor, id);
   }
 
   async progress(actor: Actor, id: string, page: number, limit: number) {

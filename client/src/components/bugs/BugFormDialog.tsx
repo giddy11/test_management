@@ -36,6 +36,7 @@ import type { Bug } from "@/types/bug.types"
 import type { PendingTicketLink } from "@/types/ticketLink.types"
 import type { BugReportDraft } from "@/types/ai.types"
 import { useBugReportDraft } from "@/hooks/useAi"
+import { draftImagesFrom } from "@/lib/screenshots"
 import { AiAssistantPanel } from "@/components/ai/AiAssistantPanel"
 import { AiFieldMark } from "@/components/ai/AiFieldMark"
 import { marksFor, NO_MARKS, shouldFill, type AssistantMarks } from "@/components/ai/assistantMarks"
@@ -50,11 +51,13 @@ interface Props {
   bug?: Bug
   // Filing a new bug: start the form with these values (e.g. from a testing guide step).
   initial?: Partial<BugForm>
+  // Filing a new bug: attach these (e.g. the screenshot taken on a guide step).
+  initialFiles?: File[]
   // Called with the new bug once it's filed.
   onCreated?: (bug: Bug) => void
 }
 
-export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, onCreated }: Props) {
+export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, initialFiles, onCreated }: Props) {
   const isEdit = Boolean(bug)
   const create = useCreateBug()
   const update = useManageBug()
@@ -100,7 +103,7 @@ export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, onC
         testCaseId: bug?.testCaseId ?? "",
         ...(bug ? {} : initial),
       })
-      setFiles([])
+      setFiles(bug ? [] : (initialFiles ?? []))
       setPendingLinks([])
       setAiMarks(NO_MARKS)
     }
@@ -129,8 +132,10 @@ export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, onC
   const hasBugContent = (v: BugForm) =>
     [v.title, v.description, v.stepsToReproduceText, v.expectedBehavior, v.actualBehavior, v.environment].some((s) => (s ?? "").trim())
 
-  const requestReport = ({ roughDescription, answers, base }: { roughDescription: string; answers: { question: string; answer: string }[]; base: BugForm }) =>
-    draftReport.mutateAsync({
+  const requestReport = async ({ roughDescription, answers, base }: { roughDescription: string; answers: { question: string; answer: string }[]; base: BugForm }) => {
+    // Attached screenshots go to the AI too, so it can read error messages and what's on screen.
+    const images = isEdit ? [] : await draftImagesFrom(files)
+    const draft = await draftReport.mutateAsync({
       projectId,
       roughDescription: roughDescription || undefined,
       answers: answers.length ? answers : undefined,
@@ -145,7 +150,11 @@ export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, onC
       testCaseId: base.testCaseId || undefined,
       suiteId: base.suiteId || undefined,
       bugId: bug?.id,
+      images: images.length ? images : undefined,
     })
+    if (draft.imagesIgnored) toast.info("This AI model can't read images, so the screenshots weren't used.")
+    return draft
+  }
 
   const applyReport = (draft: BugReportDraft) => {
     const v = getValues()
@@ -272,7 +281,7 @@ export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, onC
             intro="What happened? Write it however it comes to you; the AI organises it into the form below and asks about anything missing. Pick the related test case first if there is one."
             placeholder="e.g. When I upload a screenshot to a bug report, nothing happens after I click submit."
             disclosure={(provider) =>
-              `Sends what you write here, this form's text, the project and suite descriptions, the related test case and up to 3 similar bugs to ${provider}. Attachments, comments and names are not sent.`
+              `Sends what you write here, this form's text, the project and suite descriptions, the related test case and up to 3 similar bugs to ${provider}, plus up to 2 attached screenshots when filing a new bug. Other attachments, comments and names are not sent.`
             }
             reviewHint={isEdit ? "before you save" : "before you report the bug"}
             pending={draftReport.isPending}

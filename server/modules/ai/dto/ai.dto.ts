@@ -45,7 +45,8 @@ export interface AiModelListDTO {
 
 // The assistant's drafts: every field of the form, plus follow-up questions
 // and which fields are the AI's suggestion rather than the user's statement.
-export type BugReportDraftDTO = BugReportDraft & AiDraftMeta;
+// imagesIgnored: the model couldn't read the screenshots and answered without them.
+export type BugReportDraftDTO = BugReportDraft & AiDraftMeta & { imagesIgnored: boolean };
 export type FeatureRequestDraftDTO = FeatureRequestDraft & AiDraftMeta;
 
 export interface AiDraftMeta {

@@ -11,6 +11,10 @@ import {
   idParamSchema,
   setCheckSchema,
   linkCheckSchema,
+  addRegressionCheckSchema,
+  guidesForBugSchema,
+  readinessSchema,
+  readinessSummarySchema,
   setTestGuideStatusSchema,
   updateTestGuideSchema,
 } from "../validators/testGuide.schema";
@@ -20,7 +24,7 @@ const router = require("express").Router();
 const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
 const { requireProjectAccess, requirePermission } = require("../../../shared/access/can");
-const { buildLimiter } = require("../../../shared/middleware/rateLimiter.middleware");
+const { buildLimiter, aiRateLimiter } = require("../../../shared/middleware/rateLimiter.middleware");
 
 const access = requireProjectAccess("Testing guides — decided by role in the project");
 
@@ -45,12 +49,29 @@ router.post(
 );
 
 router.get("/", authMiddleware, access, validate(fetchTestGuidesSchema), TestGuideController.fetchAll);
+router.get("/readiness", authMiddleware, access, validate(readinessSchema), TestGuideController.readiness);
+router.post(
+  "/readiness/summary",
+  authMiddleware,
+  requirePermission("ai.use"),
+  aiRateLimiter,
+  validate(readinessSummarySchema),
+  TestGuideController.readinessSummary
+);
+router.get("/for-bug", authMiddleware, access, validate(guidesForBugSchema), TestGuideController.guidesForBug);
 router.post("/", authMiddleware, access, validate(createTestGuideSchema), TestGuideController.create);
 router.get("/:id", authMiddleware, access, validate(idParamSchema), TestGuideController.fetchById);
 router.patch("/:id", authMiddleware, access, validate(updateTestGuideSchema), TestGuideController.update);
 router.delete("/:id", authMiddleware, access, validate(idParamSchema), TestGuideController.remove);
 router.patch("/:id/status", authMiddleware, access, validate(setTestGuideStatusSchema), TestGuideController.setStatus);
 router.get("/:id/progress", authMiddleware, access, validate(fetchProgressSchema), TestGuideController.progress);
+router.post(
+  "/:id/regression-checks",
+  authMiddleware,
+  access,
+  validate(addRegressionCheckSchema),
+  TestGuideController.addRegressionCheck
+);
 router.put("/:id/checks/:checkId", authMiddleware, access, validate(setCheckSchema), TestGuideController.setCheck);
 router.put(
   "/:id/checks/:checkId/links",

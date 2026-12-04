@@ -39,6 +39,16 @@ export const AI_FEATURES = [
     description:
       "Reads a codebase from the ServiceDesk4u VS Code extension and writes a step-by-step testing guide. Priced per step — one guide takes many steps.",
   },
+  {
+    id: "test_guide_from_spec",
+    label: "Testing guides from a spec",
+    description: "Writes a testing guide from a written spec or PRD and design screenshots, in the web app.",
+  },
+  {
+    id: "release_readiness",
+    label: "Release readiness",
+    description: "Reads the project's testing-guide results and says whether the release is ready to ship, with the risks.",
+  },
 ] as const
 
 export type AiFeature = (typeof AI_FEATURES)[number]["id"]
@@ -123,6 +133,8 @@ export const BUG_SEVERITY_VALUES = ["Trivial", "Minor", "Major", "Critical"] as 
 export const BUG_PRIORITY_VALUES = ["Low", "Medium", "High", "Urgent"] as const
 
 export interface BugReportDraft extends AssistantDraftExtras {
+  // The model couldn't read the screenshots and answered without them.
+  imagesIgnored?: boolean
   title: string
   description: string
   stepsToReproduce: string[]
@@ -149,6 +161,8 @@ export interface BugReportDraftPayload {
   testCaseId?: string
   suiteId?: string
   bugId?: string
+  // Up to 2 screenshots for the AI to read (lib/screenshots.ts).
+  images?: { mimeType: "image/jpeg"; data: string }[]
 }
 
 export interface FeatureRequestDraft extends AssistantDraftExtras {

@@ -106,3 +106,44 @@ export interface CreateTestGuidePayload {
   content: unknown
   source?: unknown
 }
+
+// A guide with a step a bug was filed from.
+export interface GuideForBug {
+  guideId: string
+  title: string
+  status: TestGuideStatus
+  checkId: string
+}
+
+// Release readiness across the project's published guides.
+export type ReadinessVerdict = "ready" | "at_risk" | "not_ready" | "no_data"
+
+export interface Readiness {
+  verdict: ReadinessVerdict
+  reasons: string[]
+  totals: { checks: number; passed: number; failing: number; retest: number; untested: number }
+  guides: { id: string; title: string; checks: number; passed: number; failing: number; retest: number; untested: number }[]
+  problems: {
+    guideId: string
+    guideTitle: string
+    checkId: string
+    checkTitle: string
+    state: "failing" | "retest"
+    note: string | null
+    bug: { id: string; referenceCode: string; title: string; status: string; severity: string } | null
+  }[]
+  testers: { userId: string; name: string; marks: number; issues: number; lastAt: string | null }[]
+}
+
+export interface ReadinessSummary {
+  readiness: Readiness
+  summary: {
+    verdict: "ready" | "at_risk" | "not_ready"
+    headline: string
+    summary: string
+    risks: { title: string; detail: string }[]
+    nextSteps: string[]
+  } | null
+  model: string
+  creditsCharged: number
+}

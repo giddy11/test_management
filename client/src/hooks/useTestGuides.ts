@@ -105,6 +105,7 @@ export function useSetGuideCheck(id: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [GUIDES, "detail", id] })
       qc.invalidateQueries({ queryKey: [GUIDES, "progress", id] })
+      qc.invalidateQueries({ queryKey: [GUIDES, "readiness"] })
     },
   })
 }
@@ -122,6 +123,56 @@ export function useLinkGuideCheck(id: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [GUIDES, "detail", id] })
       qc.invalidateQueries({ queryKey: [GUIDES, "progress", id] })
+      qc.invalidateQueries({ queryKey: [GUIDES, "readiness"] })
+    },
+  })
+}
+
+export function useGuidesForBug(projectId: string, bugId: string) {
+  return useQuery({
+    queryKey: [GUIDES, "for-bug", projectId, bugId],
+    queryFn: async () => {
+      const res = await TestGuideEndpoints.guidesForBug(projectId, bugId)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      return res.data ?? []
+    },
+    enabled: Boolean(projectId && bugId),
+  })
+}
+
+export function useAddRegressionCheck() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { guideId: string; bugId: string }) => {
+      const res = await TestGuideEndpoints.addRegressionCheck(v.guideId, v.bugId)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: [GUIDES, "detail", v.guideId] })
+      qc.invalidateQueries({ queryKey: [GUIDES] })
+    },
+  })
+}
+
+export function useReadiness(projectId: string) {
+  return useQuery({
+    queryKey: [GUIDES, "readiness", projectId],
+    queryFn: async () => {
+      const res = await TestGuideEndpoints.readiness(projectId)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
+      return res.data
+    },
+    enabled: Boolean(projectId),
+  })
+}
+
+export function useReadinessSummary(projectId: string) {
+  return useMutation({
+    mutationFn: async () => {
+      const res = await TestGuideEndpoints.readinessSummary(projectId)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
     },
   })
 }

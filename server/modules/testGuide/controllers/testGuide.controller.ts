@@ -1,4 +1,5 @@
 // modules/testGuide/controllers/testGuide.controller.ts
+import { ReadinessService } from "../services/readiness.service";
 import { TestGuideService } from "../services/testGuide.service";
 import { GuideAgentService } from "../services/guideAgent.service";
 
@@ -77,6 +78,43 @@ export class TestGuideController {
       const { id, checkId } = req.validated.params;
       const data = await TestGuideService.Instance.linkCheck(req.user, id, checkId, req.validated.body);
       res.status(200).json(ApiResponse.ok("Linked", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async guidesForBug(req: any, res: any, next: any) {
+    try {
+      const { projectId, bugId } = req.validated.query;
+      const data = await TestGuideService.Instance.guidesForBug(req.user, projectId, bugId);
+      res.status(200).json(ApiResponse.ok("Testing guides for this bug", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async addRegressionCheck(req: any, res: any, next: any) {
+    try {
+      const data = await TestGuideService.Instance.addRegressionCheck(req.user, req.validated.params.id, req.validated.body.bugId);
+      res.status(200).json(ApiResponse.ok("Retest step added", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async readiness(req: any, res: any, next: any) {
+    try {
+      const data = await ReadinessService.Instance.get(req.user, req.validated.query.projectId);
+      res.status(200).json(ApiResponse.ok("Release readiness", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async readinessSummary(req: any, res: any, next: any) {
+    try {
+      const data = await ReadinessService.Instance.summary(req.user, req.validated.body.projectId);
+      res.status(200).json(ApiResponse.ok("Release readiness summary", data));
     } catch (err) {
       next(err);
     }

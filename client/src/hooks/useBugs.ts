@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { BugEndpoints } from "@/endpoints/bug.endpoints"
 import { ApiError } from "@/transport/http"
 import type { BugSearchField, CreateBugPayload, ManageBugPayload } from "@/types/bug.types"
@@ -43,6 +43,21 @@ export function useBug(id: string) {
     },
     enabled: Boolean(id),
   })
+}
+
+// Several bugs by id, sharing the cache with useBug (same key). Ones that
+// fail (deleted, no access) come back undefined.
+export function useBugsByIds(ids: string[]) {
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: [BUGS_KEY, "detail", id],
+      queryFn: async () => {
+        const res = await BugEndpoints.fetchById(id)
+        if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
+        return res.data
+      },
+    })),
+  }).map((q) => q.data)
 }
 
 // Every status the bug has entered, oldest first. Status changes invalidate

@@ -12,6 +12,7 @@ import { BugManageDialog } from "@/components/bugs/BugManageDialog"
 import { BugFormDialog } from "@/components/bugs/BugFormDialog"
 import { BugAttachmentsSection } from "@/components/bugs/BugAttachmentsSection"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
+import { BugGuidesPanel } from "@/components/testGuides/BugGuidesPanel"
 import { OccurrenceBadge } from "@/components/tickets/RepeatBadges"
 import { CommentThread } from "@/components/bugs/CommentThread"
 import { StatusTimeline } from "@/components/shared/StatusTimeline"
@@ -207,6 +208,8 @@ export default function BugDetailPage() {
       )}
 
       <BugAttachmentsSection bugId={bug.id} />
+
+      <BugGuidesPanel projectId={bug.projectId} bugId={bug.id} bugStatus={bug.status} />
 
       <RelatedTickets type="bug" ticketId={bug.id} projectId={bug.projectId} title={bug.title} />
 

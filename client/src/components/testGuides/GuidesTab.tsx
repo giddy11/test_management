@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { InlineLoader } from "@/components/shared/PageLoader"
 import { UploadGuideDialog } from "@/components/testGuides/UploadGuideDialog"
+import { ReadinessPanel } from "@/components/testGuides/ReadinessPanel"
 import { useTestGuides } from "@/hooks/useTestGuides"
 import type { TestGuideStatus } from "@/types/testGuide.types"
 
@@ -38,6 +39,8 @@ export function GuidesTab({ projectId }: { projectId: string }) {
           <Upload className="mr-1 size-4" /> Upload guide
         </Button>
       </div>
+
+      <ReadinessPanel projectId={projectId} />
 
       <div className="rounded-lg border">
         <Table>

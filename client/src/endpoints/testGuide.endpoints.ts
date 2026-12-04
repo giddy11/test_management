@@ -3,6 +3,9 @@ import { wrapCall } from "@/transport/http"
 import type {
   CreateTestGuidePayload,
   GuideCheckMark,
+  GuideForBug,
+  Readiness,
+  ReadinessSummary,
   GuideProgressRow,
   TestGuide,
   TestGuideCheckStatus,
@@ -31,6 +34,13 @@ export const TestGuideEndpoints = {
     ),
   linkCheck: (id: string, checkId: string, links: { bugId?: string; featureRequestId?: string }) =>
     wrapCall<GuideCheckMark>("PUT", `/api/v1/test-guides/${id}/checks/${encodeURIComponent(checkId)}/links`, links),
+  guidesForBug: (projectId: string, bugId: string) =>
+    wrapCall<GuideForBug[]>("GET", "/api/v1/test-guides/for-bug", { projectId, bugId }),
+  addRegressionCheck: (id: string, bugId: string) =>
+    wrapCall<TestGuide>("POST", `/api/v1/test-guides/${id}/regression-checks`, { bugId }),
+  readiness: (projectId: string) => wrapCall<Readiness>("GET", "/api/v1/test-guides/readiness", { projectId }),
+  readinessSummary: (projectId: string) =>
+    wrapCall<ReadinessSummary>("POST", "/api/v1/test-guides/readiness/summary", { projectId }, { timeoutMs: 120000 }),
   progress: (id: string, params: { page?: number; limit?: number } = {}) =>
     wrapCall<GuideProgressRow[]>("GET", `/api/v1/test-guides/${id}/progress`, obj(params)),
 }

@@ -1,6 +1,6 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { Ban, Bug as BugIcon, CheckCircle2, AlertTriangle, Code2, Lightbulb } from "lucide-react"
+import { Ban, Bug as BugIcon, CheckCircle2, AlertTriangle, Code2, ImagePlus, Lightbulb, RotateCcw, X } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -15,6 +15,10 @@ import { FeatureRequestFormDialog } from "@/components/featureRequests/FeatureRe
 import { BugStatusBadge, FeatureRequestStatusBadge } from "@/components/shared/StatusBadge"
 import type { BugForm, FeatureRequestForm } from "@/lib/testMgmtValidation"
 import type { GuideCheck, GuideCheckMark, GuidePersona } from "@/types/testGuide.types"
+import type { BugStatus } from "@/lib/enums"
+import { pastedImages } from "@/lib/screenshots"
+
+export const RETEST_STATUSES: BugStatus[] = ["Fixed", "Verified", "Closed"]
 
 interface Props {
   guideId: string
@@ -33,16 +37,22 @@ export function GuideCheckCard({ guideId, guideTitle, projectId, check, persona,
   const setCheck = useSetGuideCheck(guideId)
   const link = useLinkGuideCheck(guideId)
   const [filing, setFiling] = useState<"bug" | "feature" | null>(null)
+  // Screenshots taken while reporting: kept here until a bug is filed, where
+  // they're attached and read by the AI assistant.
+  const [shots, setShots] = useState<File[]>([])
+  const shotInput = useRef<HTMLInputElement>(null)
+  const addShots = (files: File[]) => setShots((s) => [...s, ...files.filter((f) => f.type.startsWith("image/"))].slice(0, 4))
   const [reporting, setReporting] = useState(false)
   const [note, setNote] = useState(mark?.note ?? "")
 
-  const save = (status: "done" | "issue" | null, n?: string) =>
+  const save = (status: "done" | "issue" | null, n?: string, then?: "file-bug") =>
     setCheck.mutate(
       { checkId: check.id, status, note: n ?? null },
       {
         onSuccess: () => {
           setReporting(false)
-          if (status === "issue") toast.success("Issue noted on this step")
+          if (status === "issue" && then === "file-bug") setFiling("bug")
+          else if (status === "issue") toast.success("Issue noted on this step")
         },
         onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
       }
@@ -50,25 +60,30 @@ export function GuideCheckCard({ guideId, guideTitle, projectId, check, persona,
 
   const isDone = mark?.status === "done"
   const hasIssue = mark?.status === "issue"
+  // The bug filed from this issue has been fixed: time to retest.
+  const { data: linkedBug } = useBug(mark?.bugId ?? "")
+  const needsRetest = hasIssue && Boolean(linkedBug && RETEST_STATUSES.includes(linkedBug.status))
 
   // What the tester already wrote, plus the guide's own steps, so filing a bug
   // is a review-and-submit, not a retype.
+  // What was just saved (the mark refetches a moment later) or the stored note.
+  const issueText = note.trim() || mark?.note || ""
   const where = `Found while following the testing guide "${guideTitle}", step ${check.id} (${check.title}).`
   const asPersona = persona ? ` Signed in as ${persona.name}${persona.login ? ` (${persona.login})` : ""}.` : ""
   const bugInitial: Partial<BugForm> = {
-    title: `${check.title}: ${(mark?.note ?? "").split(/[.\n]/)[0].slice(0, 120)}`.slice(0, 200),
-    description: `${mark?.note ?? ""}\n\n${where}${asPersona}\n${window.location.href}`.slice(0, 3000),
+    title: `${check.title}: ${(issueText).split(/[.\n]/)[0].slice(0, 120)}`.slice(0, 200),
+    description: `${issueText}\n\n${where}${asPersona}\n${window.location.href}`.slice(0, 3000),
     stepsToReproduceText: check.items.map((i, n) => `${n + 1}. ${i.action}`.slice(0, 500)).join("\n"),
     expectedBehavior: check.items
       .filter((i) => i.expected)
       .map((i) => i.expected)
       .join(" ")
       .slice(0, 2000),
-    actualBehavior: (mark?.note ?? "").slice(0, 2000),
+    actualBehavior: (issueText).slice(0, 2000),
   }
   const featureInitial: Partial<FeatureRequestForm> = {
     title: check.title.slice(0, 200),
-    description: `${mark?.note ?? ""}\n\n${where}${asPersona}\n${window.location.href}`.slice(0, 3000),
+    description: `${issueText}\n\n${where}${asPersona}\n${window.location.href}`.slice(0, 3000),
   }
 
   return (
@@ -128,6 +143,18 @@ export function GuideCheckCard({ guideId, guideTitle, projectId, check, persona,
           <span className="flex-1">{mark?.note}</span>
         </div>
       )}
+      {needsRetest && linkedBug && (
+        <div
+          className="mt-3 flex items-start gap-2 rounded-md border border-sky-500/40 bg-sky-500/10 p-2 text-sm"
+          data-cy="guide-retest"
+        >
+          <RotateCcw className="mt-0.5 size-4 shrink-0 text-sky-600" />
+          <span className="flex-1">
+            {linkedBug.referenceCode} is marked {linkedBug.status.toLowerCase()}. Follow this step again: if it works now,
+            tick Done. If not, edit the issue and comment on the bug.
+          </span>
+        </div>
+      )}
       {(mark?.bugId || mark?.featureRequestId) && (
         <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
           {mark.bugId && <LinkedBug projectId={projectId} id={mark.bugId} />}
@@ -141,7 +168,11 @@ export function GuideCheckCard({ guideId, guideTitle, projectId, check, persona,
           onOpenChange={(o) => !o && setFiling(null)}
           projectId={projectId}
           initial={bugInitial}
-          onCreated={(bug) => link.mutate({ checkId: check.id, bugId: bug.id })}
+          initialFiles={shots}
+          onCreated={(bug) => {
+            setShots([])
+            link.mutate({ checkId: check.id, bugId: bug.id })
+          }}
         />
       )}
       {filing === "feature" && (
@@ -162,14 +193,62 @@ export function GuideCheckCard({ guideId, guideTitle, projectId, check, persona,
                 value={note}
                 maxLength={2000}
                 rows={3}
-                placeholder="Which step, which account, which record, and what happened"
+                placeholder="Which step, which account, which record, and what happened. Paste a screenshot here too."
                 onChange={(e) => setNote(e.target.value)}
+                onPaste={(e) => {
+                  const imgs = pastedImages(e)
+                  if (imgs.length) {
+                    e.preventDefault()
+                    addShots(imgs)
+                  }
+                }}
                 data-cy="guide-issue-note"
               />
-              <div className="flex justify-end gap-2">
+              {shots.length > 0 && (
+                <ul className="flex flex-wrap gap-2 text-xs" data-cy="guide-issue-shots">
+                  {shots.map((f, i) => (
+                    <li key={i} className="flex items-center gap-1 rounded border px-2 py-1">
+                      {f.name}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${f.name}`}
+                        onClick={() => setShots((s) => s.filter((_, j) => j !== i))}
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <input
+                ref={shotInput}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                hidden
+                onChange={(e) => {
+                  addShots(Array.from(e.target.files ?? []))
+                  e.target.value = ""
+                }}
+              />
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button size="sm" variant="ghost" className="mr-auto" onClick={() => shotInput.current?.click()}>
+                  <ImagePlus className="mr-1 size-4" /> Add screenshot
+                </Button>
                 <Button size="sm" variant="ghost" onClick={() => setReporting(false)}>
                   Cancel
                 </Button>
+                {!mark?.bugId && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!note.trim() || setCheck.isPending}
+                    onClick={() => save("issue", note.trim(), "file-bug")}
+                    data-cy="guide-issue-save-file"
+                  >
+                    Save & file bug
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="destructive"

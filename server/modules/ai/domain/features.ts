@@ -14,6 +14,11 @@ export const AI_FEATURES = [
   // codebase from the ServiceDesk4u VS Code extension and writes a guide. A guide
   // takes many steps, and each step is one request.
   "test_guide_agent",
+  // A whole testing guide from a written spec (PRD) and design screenshots,
+  // in the web app — for people who don't open the code.
+  "test_guide_from_spec",
+  // "Ready to ship?" — a verdict and risks from the project's guide results.
+  "release_readiness",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

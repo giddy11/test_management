@@ -187,6 +187,24 @@ export class TestGuideRepository {
     return rows[0] ?? null;
   }
 
+  // Guides with a step a bug was filed from. includeDraftsFor: "all" for
+  // managers, else the caller's id (they see their own drafts).
+  async findGuidesForBug(
+    projectId: string,
+    bugId: string,
+    includeDraftsFor: "all" | string
+  ): Promise<{ guideId: string; title: string; status: string; checkId: string }[]> {
+    return AppDataSource.query(
+      `SELECT DISTINCT g."id" AS "guideId", g."title", g."status", c."check_id" AS "checkId"
+         FROM "test_guide_checks" c
+         JOIN "test_guides" g ON g."id" = c."guide_id" AND g."deleted_at" IS NULL
+        WHERE c."bug_id" = $1 AND g."project_id" = $2
+          AND ($3::text = 'all' OR g."status" = 'published' OR g."created_by_id"::text = $3)
+        LIMIT 50`,
+      [bugId, projectId, includeDraftsFor]
+    );
+  }
+
   async deleteCheck(guideId: string, userId: string, checkId: string): Promise<void> {
     await this.checks.delete({ guideId, userId, checkId });
   }

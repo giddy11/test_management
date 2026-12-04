@@ -69,7 +69,9 @@ export class TicketDraftService {
         suite,
         testCase,
         similar,
+        screenshots: body.images?.length ?? 0,
       }),
+      images: body.images,
       schema: bugReportReplySchema,
       schemaName: "bug_report",
       jsonSchema: bugReportJsonSchema as unknown as Record<string, unknown>,
@@ -82,7 +84,13 @@ export class TicketDraftService {
       ],
     });
 
-    return { ...finishBugReport(result.data), provider: result.provider, model: result.model, creditsCharged: result.creditsCharged };
+    return {
+      ...finishBugReport(result.data),
+      provider: result.provider,
+      model: result.model,
+      creditsCharged: result.creditsCharged,
+      imagesIgnored: result.imagesIgnored,
+    };
   }
 
   async featureRequest(actor: Actor, body: FeatureRequestDraftBody): Promise<FeatureRequestDraftDTO> {

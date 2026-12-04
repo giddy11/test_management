@@ -70,10 +70,29 @@ export const linkCheckSchema = z.object({
     .refine((b) => Boolean(b.bugId || b.featureRequestId), { message: "Give a bug or a feature request" }),
 });
 
+// Add a "retest this fixed bug" check to a guide.
+export const addRegressionCheckSchema = z.object({
+  params: z.object({ id: uuid }),
+  body: z.object({ bugId: uuid }),
+});
+
+// The guides whose steps a bug was filed from.
+export const guidesForBugSchema = z.object({
+  query: z.object({ projectId: uuid, bugId: uuid }),
+});
+
 export const fetchProgressSchema = z.object({
   params: z.object({ id: uuid }),
   query: z.object({
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   }),
+});
+
+export const readinessSchema = z.object({
+  query: z.object({ projectId: uuid }),
+});
+
+export const readinessSummarySchema = z.object({
+  body: z.object({ projectId: uuid }),
 });

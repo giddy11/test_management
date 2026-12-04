@@ -8,7 +8,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageLoader } from "@/components/shared/PageLoader"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { GuideStatusBadge } from "@/components/testGuides/GuidesTab"
-import { GuideCheckCard } from "@/components/testGuides/GuideCheckCard"
+import { GuideCheckCard, RETEST_STATUSES } from "@/components/testGuides/GuideCheckCard"
+import { useBugsByIds } from "@/hooks/useBugs"
 import {
   useDeleteTestGuide,
   useGuideProgress,
@@ -40,6 +41,14 @@ export default function TestGuidePage() {
     () => new Map((guide?.content.sections ?? []).flatMap((s) => s.checks.map((c) => [c.id, c.title] as const))),
     [guide]
   )
+
+  // My issues whose bug has since been fixed: steps to follow again.
+  const issueMarks = (guide?.myChecks ?? []).filter((m) => m.status === "issue" && m.bugId)
+  const issueBugs = useBugsByIds(issueMarks.map((m) => m.bugId as string))
+  const toRetest = issueMarks.filter((_, i) => {
+    const b = issueBugs[i]
+    return b && RETEST_STATUSES.includes(b.status)
+  })
 
   if (isLoading) return <PageLoader />
   if (!guide) {
@@ -143,6 +152,19 @@ export default function TestGuidePage() {
           <span className="font-medium">Your progress:</span>
           <span className="text-emerald-700 dark:text-emerald-400">{done} of {guide.checkCount} done</span>
           {issues > 0 && <span className="text-destructive">{issues} with issues</span>}
+          {toRetest.length > 0 && (
+            <span className="text-sky-700 dark:text-sky-400" data-cy="guide-retest-count">
+              {toRetest.length} fixed, retest:{" "}
+              {toRetest.map((m, i) => (
+                <span key={m.checkId}>
+                  {i > 0 && ", "}
+                  <a className="underline" href={`#check-${m.checkId}`}>
+                    {m.checkId}
+                  </a>
+                </span>
+              ))}
+            </span>
+          )}
         </div>
       )}
 
