@@ -122,6 +122,22 @@ export function useDeleteTestGuide(projectId: string) {
   })
 }
 
+// Deletes several guides at once; the server skips any the caller may not delete.
+export function useDeleteTestGuides(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      const res = await TestGuideEndpoints.removeMany(projectId, ids)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: [GUIDES, projectId] })
+      qc.invalidateQueries({ queryKey: [GUIDES, "readiness"] })
+    },
+  })
+}
+
 export function useSetGuideCheck(id: string) {
   const qc = useQueryClient()
   return useMutation({

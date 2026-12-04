@@ -139,6 +139,16 @@ export class TestGuideController {
     }
   }
 
+  static async removeMany(req: any, res: any, next: any) {
+    try {
+      const { projectId, ids } = req.validated.body;
+      const data = await TestGuideService.Instance.removeMany(req.user, projectId, ids);
+      res.status(200).json(ApiResponse.ok("Testing guides deleted", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async assign(req: any, res: any, next: any) {
     try {
       const data = await TestGuideService.Instance.assign(req.user, req.validated.params.id, req.validated.body);

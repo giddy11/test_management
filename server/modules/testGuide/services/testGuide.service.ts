@@ -141,7 +141,8 @@ export class TestGuideService {
               marks.filter((m) => m.guideId === r.id)
             )
           : null;
-      return { ...r, myProgress };
+      // canEdit: whether the caller may delete (or edit) this one, so the list can offer it.
+      return { ...r, myProgress, canEdit: this.canEdit(actor, r, canManage) };
     });
     return { data, meta: buildMetaFromTotal(params.page, params.limit, total) };
   }
@@ -285,6 +286,30 @@ export class TestGuideService {
       entityId: id,
       metadata: { projectId: guide.projectId },
     });
+  }
+
+  // Deletes several guides of one project. Each follows the single-delete rule
+  // (managers; the author while it's a draft); guides the caller may not delete,
+  // or that aren't in this project, are skipped and counted, not failed.
+  async removeMany(actor: Actor, projectId: string, ids: string[]): Promise<{ deleted: number; skipped: number }> {
+    await this.projects.getProject(actor, projectId);
+    const canManage = await this.projects.canManageProject(actor, projectId);
+    const found = await this.repo.findInProject(projectId, [...new Set(ids)]);
+    const allowed = found.filter((g) => this.canEdit(actor, g, canManage));
+    if (allowed.length) {
+      await this.repo.softDeleteMany(allowed.map((g) => g.id));
+      this.activity.log(actor, {
+        action: "test_guide.deleted",
+        summary:
+          allowed.length === 1
+            ? `Deleted testing guide "${allowed[0].title}"`
+            : `Deleted ${allowed.length} testing guides: ${allowed.map((g) => `"${g.title}"`).join(", ").slice(0, 300)}`,
+        entityType: "test_guide",
+        entityId: allowed[0].id,
+        metadata: { projectId, guideIds: allowed.map((g) => g.id) },
+      });
+    }
+    return { deleted: allowed.length, skipped: new Set(ids).size - allowed.length };
   }
 
   // A tester marks one check done, flags an issue with it, or clears their tick.
@@ -469,7 +494,7 @@ export class TestGuideService {
     return { guide, canManage };
   }
 
-  private canEdit(actor: Actor, guide: GuideRow, canManage: boolean): boolean {
+  private canEdit(actor: Actor, guide: Pick<GuideRow, "status" | "createdById">, canManage: boolean): boolean {
     return canManage || (guide.status === "draft" && guide.createdById === actor.id);
   }
 

@@ -103,6 +103,8 @@ export interface TestGuideListItem extends TestGuideSummary {
   // Set when the signed-in user was asked to test this guide.
   myAssignment: { sectionIds: string[] | null; dueDate: string | null } | null
   myProgress: AssigneeProgress | null
+  // Whether the signed-in user may edit or delete this guide.
+  canEdit: boolean
 }
 
 export interface GuideDrift {

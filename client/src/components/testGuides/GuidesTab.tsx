@@ -1,8 +1,11 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { BookOpenCheck, Sparkles, Upload } from "lucide-react"
+import { BookOpenCheck, Sparkles, Trash2, Upload } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { InlineLoader } from "@/components/shared/PageLoader"
 import { UploadGuideDialog } from "@/components/testGuides/UploadGuideDialog"
@@ -11,7 +14,8 @@ import { GuideFromSpecDialog } from "@/components/testGuides/GuideFromSpecDialog
 import { DueBadge } from "@/components/testGuides/assignment"
 import { cn } from "@/lib/utils"
 import { useAiStatus } from "@/hooks/useAi"
-import { useTestGuides } from "@/hooks/useTestGuides"
+import { useDeleteTestGuides, useTestGuides } from "@/hooks/useTestGuides"
+import { ApiError } from "@/transport/http"
 import type { TestGuideStatus } from "@/types/testGuide.types"
 
 export function GuideStatusBadge({ status }: { status: TestGuideStatus }) {
@@ -33,7 +37,45 @@ export function GuidesTab({ projectId }: { projectId: string }) {
   const { data: guides = [], isLoading } = useTestGuides(projectId, { assignedToMe: onlyMine })
   const [uploadOpen, setUploadOpen] = useState(false)
   const [specOpen, setSpecOpen] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const deleteMany = useDeleteTestGuides(projectId)
   const { data: specAi } = useAiStatus("test_guide_from_spec")
+
+  // Only guides the signed-in user may delete get a checkbox.
+  const deletable = guides.filter((g) => g.canEdit)
+  const allPicked = deletable.length > 0 && deletable.every((g) => selected.has(g.id))
+  const somePicked = deletable.some((g) => selected.has(g.id))
+
+  // Forget ticks on guides that left the list (filtered out, or deleted).
+  useEffect(() => {
+    setSelected((prev) => {
+      const still = new Set(guides.filter((g) => g.canEdit && prev.has(g.id)).map((g) => g.id))
+      return still.size === prev.size ? prev : still
+    })
+  }, [guides])
+
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+
+  const removeSelected = () =>
+    deleteMany.mutate([...selected], {
+      onSuccess: ({ deleted, skipped }) => {
+        toast.success(`Deleted ${deleted} guide${deleted === 1 ? "" : "s"}`)
+        if (skipped) toast.info(`${skipped} couldn't be deleted (not allowed, or already gone)`)
+        setSelected(new Set())
+        setConfirmDelete(false)
+      },
+      onError: (e) => {
+        toast.error(e instanceof ApiError ? e.message : "Couldn't delete the guides")
+        setConfirmDelete(false)
+      },
+    })
 
   return (
     <div className="space-y-4">
@@ -78,10 +120,32 @@ export function GuidesTab({ projectId }: { projectId: string }) {
         ))}
       </div>
 
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/50 px-3 py-2 text-sm" data-cy="guides-bulk-bar">
+          <span className="font-medium">{selected.size} selected</span>
+          <Button size="sm" variant="destructive" onClick={() => setConfirmDelete(true)} data-cy="guides-bulk-delete">
+            <Trash2 className="mr-1 size-4" /> Delete
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+            Clear
+          </Button>
+        </div>
+      )}
+
       <div className="rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
+              {deletable.length > 0 && (
+                <TableHead className="w-10">
+                  <Checkbox
+                    checked={allPicked ? true : somePicked ? "indeterminate" : false}
+                    onCheckedChange={() => setSelected(allPicked ? new Set() : new Set(deletable.map((g) => g.id)))}
+                    aria-label="Select all guides"
+                    data-cy="guides-select-all"
+                  />
+                </TableHead>
+              )}
               <TableHead>Guide</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Steps</TableHead>
@@ -93,14 +157,14 @@ export function GuidesTab({ projectId }: { projectId: string }) {
           <TableBody>
             {isLoading && (
               <TableRow>
-                <TableCell colSpan={6} className="h-24">
+                <TableCell colSpan={7} className="h-24">
                   <InlineLoader />
                 </TableCell>
               </TableRow>
             )}
             {!isLoading && guides.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="h-32">
+                <TableCell colSpan={7} className="h-32">
                   <div className="flex flex-col items-center gap-2 text-center">
                     <BookOpenCheck className="size-7 text-muted-foreground" />
                     <p className="text-sm text-muted-foreground">
@@ -117,6 +181,17 @@ export function GuidesTab({ projectId }: { projectId: string }) {
                 onClick={() => navigate(`/projects/${projectId}/guides/${g.id}`)}
                 data-cy="guide-row"
               >
+                {deletable.length > 0 && (
+                  <TableCell className="w-10" onClick={(e) => e.stopPropagation()}>
+                    {g.canEdit && (
+                      <Checkbox
+                        checked={selected.has(g.id)}
+                        onCheckedChange={() => toggle(g.id)}
+                        aria-label={`Select ${g.title}`}
+                      />
+                    )}
+                  </TableCell>
+                )}
                 <TableCell>
                   <div className="font-medium">{g.title}</div>
                   {g.feature && <div className="text-xs text-muted-foreground">{g.feature}</div>}
@@ -160,6 +235,16 @@ export function GuidesTab({ projectId }: { projectId: string }) {
       </div>
 
       <UploadGuideDialog open={uploadOpen} onOpenChange={setUploadOpen} projectId={projectId} />
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`Delete ${selected.size} testing guide${selected.size === 1 ? "" : "s"}?`}
+        description="Testers' progress on them is removed too. This can't be undone."
+        confirmLabel="Delete"
+        loading={deleteMany.isPending}
+        onConfirm={removeSelected}
+      />
     </div>
   )
 }

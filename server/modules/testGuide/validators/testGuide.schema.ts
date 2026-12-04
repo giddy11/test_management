@@ -25,6 +25,13 @@ export const fetchTestGuidesSchema = z.object({
   }),
 });
 
+export const bulkDeleteGuidesSchema = z.object({
+  body: z.object({
+    projectId: uuid,
+    ids: z.array(uuid).min(1).max(100),
+  }),
+});
+
 export const createTestGuideSchema = z.object({
   body: z.object({
     projectId: uuid,

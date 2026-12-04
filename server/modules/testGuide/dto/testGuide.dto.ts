@@ -18,7 +18,8 @@ export interface GuideAssigneeDTO {
 }
 
 // myProgress is set when the caller is one of the guide's testers.
-export type TestGuideListItemDTO = GuideListRow & { myProgress: AssigneeProgressDTO | null };
+// canEdit: whether the caller may edit or delete this guide.
+export type TestGuideListItemDTO = GuideListRow & { myProgress: AssigneeProgressDTO | null; canEdit: boolean };
 
 export interface TestGuidePermissionsDTO {
   canEdit: boolean; // change title/content, delete

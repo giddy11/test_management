@@ -198,6 +198,23 @@ export class TestGuideRepository {
     await this.guides.softDelete({ id });
   }
 
+  // Which of these guides are in the project (and not deleted).
+  findInProject(
+    projectId: string,
+    ids: string[]
+  ): Promise<{ id: string; title: string; status: TestGuideStatus; createdById: string }[]> {
+    return AppDataSource.query(
+      `SELECT "id", "title", "status", "created_by_id" AS "createdById"
+         FROM "test_guides"
+        WHERE "project_id" = $1 AND "id" = ANY($2::uuid[]) AND "deleted_at" IS NULL`,
+      [projectId, ids]
+    );
+  }
+
+  async softDeleteMany(ids: string[]): Promise<void> {
+    await AppDataSource.query(`UPDATE "test_guides" SET "deleted_at" = now() WHERE "id" = ANY($1::uuid[])`, [ids]);
+  }
+
   // One person's ticks on one guide. Bounded by the guide's check count.
   findChecksForUser(guideId: string, userId: string): Promise<CheckRow[]> {
     return AppDataSource.query(

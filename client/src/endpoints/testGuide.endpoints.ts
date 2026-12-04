@@ -36,6 +36,8 @@ export const TestGuideEndpoints = {
   setStatus: (id: string, status: TestGuideStatus) =>
     wrapCall<TestGuide>("PATCH", `/api/v1/test-guides/${id}/status`, { status }),
   remove: (id: string) => wrapCall<null>("DELETE", `/api/v1/test-guides/${id}`),
+  removeMany: (projectId: string, ids: string[]) =>
+    wrapCall<{ deleted: number; skipped: number }>("POST", "/api/v1/test-guides/bulk-delete", { projectId, ids }),
   setCheck: (id: string, checkId: string, status: TestGuideCheckStatus | null, note?: string | null) =>
     wrapCall<GuideCheckMark | null>(
       "PUT",
