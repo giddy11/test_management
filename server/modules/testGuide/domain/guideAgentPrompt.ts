@@ -61,8 +61,9 @@ export const agentStepJsonSchema: Record<string, unknown> = {
       description:
         "What you learned from the LAST output that you will need later: exact button labels, headings, " +
         "messages, rules, roles, with path:line. Old outputs are dropped from the history; your notes are kept. " +
-        "After mapping the feature, a note that starts with INVENTORY: and numbers every capability a tester can reach. " +
-        "While writing, a note that starts with COVERAGE: done I1 I2 | left I3 I4. " +
+        "After mapping the feature, a note that starts with INVENTORY: and lists every point the request names (R1, R2...), " +
+        "then numbers every capability a tester can reach (I1, I2...). " +
+        "While writing, a note that starts with COVERAGE: done R1 I1 I2 | left R2 I3 I4. " +
         "After write_overview, a note that starts with PERSONAS: and lists the persona keys exactly as you wrote them. '' if nothing new.",
     },
   },
@@ -104,7 +105,7 @@ const UPDATE_INSTRUCTIONS = `You are UPDATING an existing guide, not writing a n
 Then finish.`;
 
 const EXTEND_INSTRUCTIONS = `You are EXTENDING an existing guide, not writing a new one. The guide is in <current_guide>. The person wants more covered, as described in <request>; the guide does not cover it yet, or not well enough.
-1. Read <current_guide> first so you don't repeat what it already tests. Then map what <request> asks about the way you would for a new guide: grep to list every capability, read the code, and write an INVENTORY note of the capabilities that are NOT yet covered. Cover each as deeply as a new guide would (roles, validation, states, persistence, variants).
+1. Read <current_guide> first so you don't repeat what it already tests. Then map what <request> asks about the way you would for a new guide: grep to list every capability, read the code, and write an INVENTORY note of the request's points (R1, R2...) and the capabilities that are NOT yet covered. Cover each as deeply and as specifically as a new guide would (roles, validation, failure and edge cases, notifications for every recipient, states, persistence, variants).
 2. Add the missing coverage as NEW sections: write_section with a NEW section id (one that is not in the guide). Existing sections stay exactly as they are; never resend one unless you can see all of its checks in <current_guide> and are adding checks to it, keeping every existing check and id as they are.
 3. If the new areas bring in roles that aren't in the guide's personas, or setup the guide lacks, send write_overview with the existing overview plus the additions, never removing anything.
 4. New checks get ids that are not in the guide. Write sections in the order a tester would follow them.
@@ -188,8 +189,9 @@ export function buildGuideAgentPrompt(input: AgentPromptInput): string {
 // Added to the prompt when the agent says "finish" for the first time: the
 // guide is checked against the agent's own inventory before it is saved.
 export const REVIEW_INSTRUCTION = `You replied finish. Before the guide is saved, check it against your INVENTORY (above, if you wrote one; otherwise list the capabilities in scope now from your notes).
-For every inventory item, find the check in <guide_so_far> that covers it. An item is covered only if a check tests it and the depth questions that apply to it are answered: roles and who is blocked, validation rules, empty and error states, what persists after a reload, and every variant.
+For every inventory item, and every point the request names (R1, R2...), find the check in <guide_so_far> that covers it. An item is covered only if a check tests it and the depth questions that apply to it are answered: every role and who is blocked, validation rules, failure and edge cases (doing it twice, acting on something cancelled, expired or already used), notifications for every recipient, empty and error states, what persists after a reload, and every variant.
 - If something is missing or shallow, reply with the next write_section for it (a new section id, or the same id to replace one with more checks).
+- If a section has vague lines ("verify it works", "fill in the form", "an error is shown"), checks that don't start by saying who logs in and where to go, or expected results that don't say exactly what appears, rewrite it with the same id.
 - If part of the code in scope was never opened, reply with the read_file or grep that opens it.
 - Reply finish only if everything is covered.
 Begin your thought with "All covered:" or "Missing:" and name the items.`;
