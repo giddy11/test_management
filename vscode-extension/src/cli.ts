@@ -5,6 +5,9 @@
 //   npm run guide -- --project <projectId> --root ../my-app \
 //     --request "Testing guide for community contacts, from login to the end"
 //
+//   npm run guide -- --project <projectId> --root ../my-app --check-drift
+//   npm run guide -- --project <projectId> --root ../my-app --refresh <guideId>
+//
 // Sign-in, either:
 //   SERVICEDESK4U_TOKEN (+ optional SERVICEDESK4U_REFRESH_TOKEN), or
 //   SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSWORD
@@ -12,6 +15,7 @@
 import { parseArgs } from "node:util";
 import { ServiceDesk4uClient, ServiceDesk4uApiError, type Tokens } from "./api/servicedesk4uClient";
 import { runGuideAgent } from "./agent/loop";
+import { checkDrift } from "./agent/drift";
 
 const VERSION = "cli 0.1.0";
 
@@ -23,12 +27,18 @@ async function main() {
       root: { type: "string", default: "." },
       request: { type: "string" },
       "max-steps": { type: "string", default: "40" },
+      "check-drift": { type: "boolean" },
+      refresh: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
 
-  if (values.help || !values.project || !values.request) {
-    console.log(`Usage: npm run guide -- --project <projectId> --request "<what the guide should cover>" [--root <repo>] [--max-steps 40] [--api <url>]
+  const mode = values["check-drift"] ? "drift" : values.refresh ? "refresh" : "generate";
+  if (values.help || !values.project || (mode === "generate" && !values.request)) {
+    console.log(`Usage:
+  npm run guide -- --project <projectId> --request "<what the guide should cover>" [--root <repo>] [--max-steps 40] [--api <url>]
+  npm run guide -- --project <projectId> --check-drift [--root <repo>]      which guides the code has moved past
+  npm run guide -- --project <projectId> --refresh <guideId> [--root <repo>] update a guide for the code changes
 
 Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSWORD.`);
     process.exit(values.help ? 0 : 1);
@@ -52,11 +62,42 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
     controller.abort();
   });
 
+  if (mode === "drift") {
+    const results = await checkDrift(client, values.root!, values.project);
+    if (!results.length) console.log("No guides in this project were generated from this folder.");
+    for (const r of results) {
+      if (r.error) console.log(`✗ ${r.guide.title} (${r.guide.id}): ${r.error}`);
+      else if (!r.changedFiles.length && !r.affectedChecks.length) console.log(`✓ ${r.guide.title}: up to date`);
+      else
+        console.log(
+          `! ${r.guide.title} (${r.guide.id}): ${r.affectedChecks.length} steps may be outdated` +
+            (r.affectedChecks.length ? ` [${r.affectedChecks.join(", ")}]` : "") +
+            `\n  changed: ${r.changedFiles.join(", ")}`
+        );
+    }
+    return;
+  }
+
+  let refresh: Parameters<typeof runGuideAgent>[0]["refresh"];
+  let request = values.request ?? "";
+  if (mode === "refresh") {
+    // Check first, so the guide's list of changed files is current.
+    const results = await checkDrift(client, values.root!, values.project);
+    const found = results.find((r) => r.guide.id === values.refresh);
+    if (!found) throw new ServiceDesk4uApiError("That guide wasn't generated from this folder, or isn't in this project.", 404);
+    if (found.error) throw new ServiceDesk4uApiError(found.error, 0);
+    const guide = await client.getGuide(values.refresh!);
+    refresh = { guide, changedFiles: found.changedFiles };
+    request = request || `Update the testing guide "${guide.title}" for the code changes since it was written.`;
+    console.log(`Refreshing "${guide.title}": ${found.changedFiles.length} changed files, ${found.affectedChecks.length} steps may be outdated.`);
+  }
+
   const result = await runGuideAgent({
     client,
     root: values.root!,
     projectId: values.project,
-    request: values.request,
+    request,
+    refresh,
     maxSteps: Number(values["max-steps"]),
     clientName: VERSION,
     signal: controller.signal,
@@ -83,7 +124,11 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
     },
   });
 
-  console.log(`\nSaved "${result.title}" as a draft (guide ${result.guideId}) in ${result.steps} steps.`);
+  console.log(
+    result.updatedExisting
+      ? `\nUpdated "${result.title}" (guide ${result.guideId}) in ${result.steps} steps.`
+      : `\nSaved "${result.title}" as a draft (guide ${result.guideId}) in ${result.steps} steps.`
+  );
   if (result.creditsCharged) console.log(`Credits used: ${result.creditsCharged}`);
   console.log(`\nFiles sent to ServiceDesk4u (${result.filesSent.length}):\n${result.filesSent.map((f) => `  ${f}`).join("\n")}`);
   console.log("\nOpen the project's Testing Guides tab to review and publish it.");

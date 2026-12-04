@@ -15,6 +15,10 @@ export interface GuideRow {
   status: TestGuideStatus;
   content: object;
   source: object | null;
+  drift: GuideDrift | null;
+  // From source: the commit and repository a generated guide was written from.
+  sourceCommit: string | null;
+  sourceRepository: string | null;
   checkCount: number;
   createdById: string;
   createdByName: string | null;
@@ -49,10 +53,23 @@ export interface NewGuide {
   createdById: string;
 }
 
+// The last check for code changes since the guide was written (see
+// TestGuideService.reportDrift).
+export interface GuideDrift {
+  checkedAt: string;
+  baseCommit: string | null; // the commit the guide was written from
+  headCommit: string; // the commit that was checked
+  branch: string | null;
+  changedFiles: string[]; // changed files the guide was written from or points at
+  affectedChecks: string[]; // check ids whose code references changed
+}
+
 export interface GuidePatch {
   title?: string;
   feature?: string | null;
   content?: object;
+  source?: object | null;
+  drift?: GuideDrift | null;
   checkCount?: number;
   status?: TestGuideStatus;
   publishedAt?: Date | null;
@@ -63,7 +80,8 @@ const LIST_COLUMNS = `
   g."id", g."project_id" AS "projectId", g."title", g."feature", g."status",
   g."check_count" AS "checkCount", g."created_by_id" AS "createdById",
   TRIM(CONCAT(u."first_name", ' ', u."last_name")) AS "createdByName",
-  g."published_at" AS "publishedAt", g."created_at" AS "createdAt", g."updated_at" AS "updatedAt"`;
+  g."published_at" AS "publishedAt", g."created_at" AS "createdAt", g."updated_at" AS "updatedAt",
+  g."drift", g."source"->>'commitHash' AS "sourceCommit", g."source"->>'repository' AS "sourceRepository"`;
 
 export class TestGuideRepository {
   static Instance = new TestGuideRepository();
@@ -127,7 +145,7 @@ export class TestGuideRepository {
   }
 
   async update(id: string, patch: GuidePatch): Promise<void> {
-    const fields: Partial<TestGuideFields> = patch;
+    const fields = patch as Partial<TestGuideFields>;
     await this.guides.update({ id }, fields);
   }
 

@@ -1,5 +1,6 @@
 // modules/testGuide/controllers/testGuide.controller.ts
 import { ReadinessService } from "../services/readiness.service";
+import { GuideFromSpecService } from "../services/guideFromSpec.service";
 import { TestGuideService } from "../services/testGuide.service";
 import { GuideAgentService } from "../services/guideAgent.service";
 
@@ -115,6 +116,24 @@ export class TestGuideController {
     try {
       const data = await ReadinessService.Instance.summary(req.user, req.validated.body.projectId);
       res.status(200).json(ApiResponse.ok("Release readiness summary", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async fromSpec(req: any, res: any, next: any) {
+    try {
+      const data = await GuideFromSpecService.Instance.generate(req.user, req.validated.body);
+      res.status(201).json(ApiResponse.created("Testing guide written as a draft", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async reportDrift(req: any, res: any, next: any) {
+    try {
+      const data = await TestGuideService.Instance.reportDrift(req.user, req.validated.params.id, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Code changes recorded", data));
     } catch (err) {
       next(err);
     }

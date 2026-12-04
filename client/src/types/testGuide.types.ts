@@ -74,6 +74,19 @@ export interface TestGuideListItem {
   publishedAt: string | null
   createdAt: string
   updatedAt: string
+  // The last check for code changes (from the VS Code extension), if any.
+  drift: GuideDrift | null
+  sourceCommit: string | null
+  sourceRepository: string | null
+}
+
+export interface GuideDrift {
+  checkedAt: string
+  baseCommit: string | null
+  headCommit: string
+  branch: string | null
+  changedFiles: string[]
+  affectedChecks: string[]
 }
 
 export interface GuideCheckMark {
@@ -146,4 +159,12 @@ export interface ReadinessSummary {
   } | null
   model: string
   creditsCharged: number
+}
+
+export interface GuideFromSpecPayload {
+  projectId: string
+  request?: string
+  spec: string
+  specName?: string
+  images?: { mimeType: "image/jpeg"; data: string }[]
 }

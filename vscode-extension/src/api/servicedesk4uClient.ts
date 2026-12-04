@@ -53,6 +53,35 @@ export interface AgentStepBody {
   history: AgentHistoryEntry[];
   outline: { overviewWritten: boolean; sections: { id: string; title: string; checks: string[] }[] };
   maxSteps: number;
+  // Refreshing an existing guide after the code changed.
+  update?: { changedFiles: string[]; currentGuide: string };
+}
+
+export interface GuideDrift {
+  checkedAt: string;
+  baseCommit: string | null;
+  headCommit: string;
+  branch: string | null;
+  changedFiles: string[];
+  affectedChecks: string[];
+}
+
+export interface GuideListItem {
+  id: string;
+  projectId: string;
+  title: string;
+  status: "draft" | "published";
+  checkCount: number;
+  drift: GuideDrift | null;
+  sourceCommit: string | null;
+  sourceRepository: string | null;
+}
+
+export interface GuideDetail extends GuideListItem {
+  feature: string | null;
+  content: { sections: { id: string; title: string; checks: { id: string; title: string }[] }[]; [key: string]: unknown };
+  source: Record<string, unknown> | null;
+  permissions: { canEdit: boolean; canManage: boolean; canTick: boolean };
 }
 
 export interface AgentStepReply {
@@ -102,6 +131,22 @@ export class ServiceDesk4uClient {
 
   createGuide(body: CreateGuideBody): Promise<{ id: string; projectId: string; title: string }> {
     return this.call("POST", "/api/v1/test-guides", body);
+  }
+
+  updateGuide(id: string, body: { content: unknown; source?: unknown }): Promise<{ id: string; title: string }> {
+    return this.call("PATCH", `/api/v1/test-guides/${id}`, body);
+  }
+
+  listGuides(projectId: string): Promise<GuideListItem[]> {
+    return this.call("GET", `/api/v1/test-guides?projectId=${encodeURIComponent(projectId)}&limit=100`);
+  }
+
+  getGuide(id: string): Promise<GuideDetail> {
+    return this.call("GET", `/api/v1/test-guides/${id}`);
+  }
+
+  reportDrift(id: string, body: { headCommit: string; branch?: string; changedFiles: string[] }): Promise<GuideDetail> {
+    return this.call("PUT", `/api/v1/test-guides/${id}/drift`, body);
   }
 
   listProjects(): Promise<{ id: string; name: string }[]> {

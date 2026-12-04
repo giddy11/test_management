@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { TestGuideEndpoints } from "@/endpoints/testGuide.endpoints"
 import { ApiError } from "@/transport/http"
-import type { CreateTestGuidePayload, TestGuideCheckStatus, TestGuideStatus } from "@/types/testGuide.types"
+import type { CreateTestGuidePayload, GuideFromSpecPayload, TestGuideCheckStatus, TestGuideStatus } from "@/types/testGuide.types"
 
 const GUIDES = "test-guides"
 
@@ -174,5 +174,18 @@ export function useReadinessSummary(projectId: string) {
       if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
       return res.data
     },
+  })
+}
+
+// One AI request writes the whole guide; it's saved as a draft.
+export function useGuideFromSpec() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: GuideFromSpecPayload) => {
+      const res = await TestGuideEndpoints.fromSpec(payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: (r) => qc.invalidateQueries({ queryKey: [GUIDES, r.guide.projectId] }),
   })
 }

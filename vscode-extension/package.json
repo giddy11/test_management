@@ -65,6 +65,11 @@
         "category": "ServiceDesk4u"
       },
       {
+        "command": "servicedesk4u.checkDrift",
+        "title": "Check guides for code changes",
+        "category": "ServiceDesk4u"
+      },
+      {
         "command": "servicedesk4u.cancel",
         "title": "Stop generating",
         "category": "ServiceDesk4u"

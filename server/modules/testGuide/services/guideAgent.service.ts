@@ -66,6 +66,7 @@ export class GuideAgentService {
         history: body.history,
         outline: body.outline,
         maxSteps: body.maxSteps,
+        update: body.update,
       }),
       schema: agentStepSchema,
       schemaName: "guide_agent_step",

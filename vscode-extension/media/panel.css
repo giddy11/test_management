@@ -64,3 +64,5 @@ progress { width: 100%; height: 4px; accent-color: var(--vscode-progressBar-back
 
 .files { margin: 6px 0 0; padding-left: 16px; font-family: var(--vscode-editor-font-family); font-size: 0.9em; }
 details summary { cursor: pointer; }
+.card.warning { border-color: var(--vscode-editorWarning-foreground, #cca700); }
+hr { border: none; border-top: 1px solid var(--vscode-panel-border); margin: 4px 0; width: 100%; }

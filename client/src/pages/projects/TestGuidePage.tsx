@@ -50,6 +50,8 @@ export default function TestGuidePage() {
     return b && RETEST_STATUSES.includes(b.status)
   })
 
+  const outdatedChecks = useMemo(() => new Set(guide?.drift?.affectedChecks ?? []), [guide])
+
   if (isLoading) return <PageLoader />
   if (!guide) {
     return (
@@ -107,7 +109,7 @@ export default function TestGuidePage() {
             <p className="mt-1 text-sm text-muted-foreground">
               {guide.feature && <>{guide.feature} · </>}
               {guide.checkCount} steps · added by {guide.createdByName || "—"}
-              {guide.source?.tool && <> · generated with {guide.source.tool}</>}
+              {guide.source?.tool && <> · generated {guide.source.tool === "web-spec" ? "from a spec" : `with ${guide.source.tool}`}</>}
               {guide.source?.commitHash && <> at commit {guide.source.commitHash.slice(0, 8)}</>}
             </p>
           </div>
@@ -142,8 +144,34 @@ export default function TestGuidePage() {
           <Info className="mt-0.5 size-4 shrink-0 text-amber-600" />
           <span>
             <strong>Draft.</strong> Testers can't see this yet.
-            {guide.source && " It was generated from the code — check the expected results against the running app before publishing."}
+            {guide.source &&
+              (guide.source.tool === "web-spec"
+                ? " It was written by AI from a spec — check the steps and button labels against the running app before publishing."
+                : " It was generated from the code — check the expected results against the running app before publishing.")}
           </span>
+        </div>
+      )}
+
+      {guide.drift && (guide.drift.changedFiles.length > 0 || guide.drift.affectedChecks.length > 0) && (
+        <div
+          className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+          data-cy="guide-drift"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+          <div className="space-y-1">
+            <p>
+              <span className="font-medium">The code changed since this guide was written.</span>{" "}
+              {guide.drift.affectedChecks.length > 0
+                ? `${guide.drift.affectedChecks.length} step${guide.drift.affectedChecks.length === 1 ? "" : "s"} may be outdated (marked below).`
+                : `${guide.drift.changedFiles.length} file${guide.drift.changedFiles.length === 1 ? "" : "s"} it was written from changed.`}{" "}
+              Checked {new Date(guide.drift.checkedAt).toLocaleString()} at commit {guide.drift.headCommit.slice(0, 8)}
+              {guide.drift.branch ? ` on ${guide.drift.branch}` : ""}.
+            </p>
+            <p className="text-muted-foreground">
+              To update it, open the ServiceDesk4u panel in VS Code, click "Check guides for code changes", then "Refresh this
+              guide".
+            </p>
+          </div>
         </div>
       )}
 
@@ -251,6 +279,7 @@ export default function TestGuidePage() {
               mark={marks.get(check.id)}
               canTick={permissions.canTick}
               showSource={showSource}
+              outdated={outdatedChecks.has(check.id)}
             />
           ))}
         </section>

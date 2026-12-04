@@ -132,7 +132,15 @@ export interface AgentPromptInput {
   history: HistoryEntry[];
   outline: GuideOutline;
   maxSteps: number;
+  update?: { changedFiles: string[]; currentGuide: string };
 }
+
+const UPDATE_INSTRUCTIONS = `You are UPDATING an existing guide, not writing a new one. The guide is in <current_guide>; the code changed since it was written, and <changed_files> lists the files that matter.
+1. Read the changed files (and what they call) to find what changed for a tester: new or renamed buttons, messages, rules, roles, steps.
+2. Rewrite only the sections whose steps no longer match the code, with write_section and the SAME section id. Keep the id of every check that still exists so testers' ticks stay attached; give new checks new ids.
+3. A new flow gets a new section. Send write_overview only if personas, setup or warnings changed.
+4. If nothing a tester would notice changed, finish without writing anything.
+Then finish.`;
 
 function describeAction(h: HistoryEntry): string {
   switch (h.action) {
@@ -176,9 +184,14 @@ export function buildGuideAgentPrompt(input: AgentPromptInput): string {
       : `This is step ${used + 1} of at most ${input.maxSteps}.`;
 
   return joinSections(
+    input.update ? UPDATE_INSTRUCTIONS : "",
     section("request", inert(input.request)),
     section("project", `ServiceDesk4u project: ${inert(input.projectName)}`),
     section("repository", `Repository: ${inert(input.repository.name)}\nTop-level layout:\n${inert(input.repository.tree)}`),
+    input.update
+      ? section("changed_files", input.update.changedFiles.map((f) => inert(f)).join("\n") || "(none listed)")
+      : "",
+    input.update ? section("current_guide", inert(input.update.currentGuide)) : "",
     section("guide_so_far", renderOutline(input.outline)),
     section("history", renderHistory(input.history) || "No steps yet. Start exploring."),
     `${budget}\nReply with your next action as the JSON object.`

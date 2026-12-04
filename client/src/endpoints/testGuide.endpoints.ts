@@ -4,6 +4,7 @@ import type {
   CreateTestGuidePayload,
   GuideCheckMark,
   GuideForBug,
+  GuideFromSpecPayload,
   Readiness,
   ReadinessSummary,
   GuideProgressRow,
@@ -41,6 +42,13 @@ export const TestGuideEndpoints = {
   readiness: (projectId: string) => wrapCall<Readiness>("GET", "/api/v1/test-guides/readiness", { projectId }),
   readinessSummary: (projectId: string) =>
     wrapCall<ReadinessSummary>("POST", "/api/v1/test-guides/readiness/summary", { projectId }, { timeoutMs: 120000 }),
+  fromSpec: (payload: GuideFromSpecPayload) =>
+    wrapCall<{ guide: TestGuide; imagesIgnored: boolean; creditsCharged: number }>(
+      "POST",
+      "/api/v1/test-guides/from-spec",
+      obj(payload),
+      { timeoutMs: 300000 }
+    ),
   progress: (id: string, params: { page?: number; limit?: number } = {}) =>
     wrapCall<GuideProgressRow[]>("GET", `/api/v1/test-guides/${id}/progress`, obj(params)),
 }

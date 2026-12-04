@@ -11,7 +11,7 @@
 //   - tick a check done / issue ....... anyone taking part, on published guides
 //   - see everyone's progress ......... managers
 import { TestGuideRepository } from "../repositories/testGuide.repository";
-import type { GuideRow } from "../repositories/testGuide.repository";
+import type { GuideDrift, GuideRow } from "../repositories/testGuide.repository";
 import type { TestGuideCheckStatus, TestGuideStatus } from "../entities/testGuide.entity";
 import { checkIds, countChecks, testGuideContentSchema } from "../validators/testGuideContent.schema";
 import type { TestGuideContent, TestGuideSource } from "../validators/testGuideContent.schema";
@@ -45,6 +45,16 @@ export interface UpdateGuideInput {
   title?: string;
   feature?: string | null;
   content?: TestGuideContent;
+  source?: TestGuideSource;
+}
+
+// "server/x.ts:42", "server/x.ts:42-50", "spec: AC-1" → the file path, or null
+// when the reference isn't a file in the repository.
+function refPath(ref: string | undefined): string | null {
+  if (!ref) return null;
+  const path = ref.trim().replace(/:\d+(?:[-–]\d+)?$/, "").replace(/^\.\//, "");
+  if (!path || /^(spec|design)\s*:/i.test(path) || /\s/.test(path)) return null;
+  return path;
 }
 
 const NOT_FOUND = "Testing guide not found";
@@ -107,7 +117,9 @@ export class TestGuideService {
     await this.repo.update(id, {
       ...(input.title !== undefined && { title: input.title }),
       ...(input.feature !== undefined && { feature: input.feature }),
-      ...(input.content !== undefined && { content: input.content, checkCount: countChecks(input.content) }),
+      // New content answers any earlier "the code changed" check.
+      ...(input.content !== undefined && { content: input.content, checkCount: countChecks(input.content), drift: null }),
+      ...(input.source !== undefined && { source: input.source }),
       updatedById: actor.id,
     });
     this.activity.log(actor, {
@@ -204,6 +216,44 @@ export class TestGuideService {
     const row = await this.repo.linkCheck(id, actor.id, checkId, input);
     if (!row) throw new AppError("Report the issue on this step first", 409);
     return row;
+  }
+
+  // The extension compared the guide's commit with the code now and sends the
+  // changed files. Kept: the ones the guide was written from or points at,
+  // and the checks whose code references changed — "these steps may be outdated".
+  async reportDrift(
+    actor: Actor,
+    id: string,
+    input: { headCommit: string; branch?: string; changedFiles: string[] }
+  ): Promise<TestGuideDetailDTO> {
+    const { guide } = await this.load(actor, id);
+    await this.projects.assertCanContribute(actor, guide.projectId);
+    const source = (guide.source ?? {}) as Partial<TestGuideSource>;
+    const changed = new Set(input.changedFiles.map((f) => f.replace(/^\.\//, "")));
+    const content = guide.content as TestGuideContent;
+
+    const affectedChecks: string[] = [];
+    const referenced = new Set<string>();
+    for (const s of content.sections) {
+      for (const c of s.checks) {
+        const paths = [...c.items.map((i) => refPath(i.sourceRef)), ...(c.sourceRefs ?? []).map(refPath)].filter(
+          (p): p is string => Boolean(p)
+        );
+        paths.forEach((p) => referenced.add(p));
+        if (paths.some((p) => changed.has(p))) affectedChecks.push(c.id as string);
+      }
+    }
+    const relevant = new Set([...(source.files ?? []), ...referenced]);
+    const drift: GuideDrift = {
+      checkedAt: new Date().toISOString(),
+      baseCommit: source.commitHash ?? null,
+      headCommit: input.headCommit,
+      branch: input.branch ?? null,
+      changedFiles: [...changed].filter((f) => relevant.has(f)).sort().slice(0, 500),
+      affectedChecks,
+    };
+    await this.repo.update(id, { drift, updatedById: actor.id });
+    return this.get(actor, id);
   }
 
   // Guides with a step this bug was filed from — shown on the bug's page.

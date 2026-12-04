@@ -15,6 +15,8 @@ import {
   guidesForBugSchema,
   readinessSchema,
   readinessSummarySchema,
+  guideFromSpecSchema,
+  reportDriftSchema,
   setTestGuideStatusSchema,
   updateTestGuideSchema,
 } from "../validators/testGuide.schema";
@@ -48,6 +50,16 @@ router.post(
   TestGuideController.agentStep
 );
 
+// A whole guide from a spec: one large AI request, through the shared AI limiter.
+router.post(
+  "/from-spec",
+  authMiddleware,
+  requirePermission("ai.use"),
+  aiRateLimiter,
+  validate(guideFromSpecSchema),
+  TestGuideController.fromSpec
+);
+
 router.get("/", authMiddleware, access, validate(fetchTestGuidesSchema), TestGuideController.fetchAll);
 router.get("/readiness", authMiddleware, access, validate(readinessSchema), TestGuideController.readiness);
 router.post(
@@ -65,6 +77,7 @@ router.patch("/:id", authMiddleware, access, validate(updateTestGuideSchema), Te
 router.delete("/:id", authMiddleware, access, validate(idParamSchema), TestGuideController.remove);
 router.patch("/:id/status", authMiddleware, access, validate(setTestGuideStatusSchema), TestGuideController.setStatus);
 router.get("/:id/progress", authMiddleware, access, validate(fetchProgressSchema), TestGuideController.progress);
+router.put("/:id/drift", authMiddleware, access, validate(reportDriftSchema), TestGuideController.reportDrift);
 router.post(
   "/:id/regression-checks",
   authMiddleware,

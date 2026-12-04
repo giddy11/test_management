@@ -16,6 +16,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand("servicedesk4u.generateGuide", () => panel.focus()),
     vscode.commands.registerCommand("servicedesk4u.cancel", () => panel.cancel()),
+    vscode.commands.registerCommand("servicedesk4u.checkDrift", () => panel.checkDriftCommand()),
     vscode.commands.registerCommand("servicedesk4u.signIn", () => auth.signIn()),
     vscode.commands.registerCommand("servicedesk4u.signOut", () => auth.signOut()),
     vscode.commands.registerCommand("servicedesk4u.showLog", () => log.show())

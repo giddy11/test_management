@@ -108,7 +108,86 @@
         "p",
         { className: "muted small" },
         "The guide is saved to ServiceDesk4u as a draft for your project lead to review. Each step is one AI request."
+      ),
+      h("hr", null),
+      h(
+        "button",
+        {
+          className: "secondary",
+          disabled: !(form.projectId && form.folder),
+          title: "Compare each generated guide's commit with your code now",
+          onclick: () => send({ type: "checkDrift", projectId: form.projectId, folder: form.folder }),
+        },
+        "Check guides for code changes"
       )
+    );
+  }
+
+  function driftView(drift) {
+    if (drift.status === "checking") {
+      return h("div", { className: "stack" }, h("strong", null, "Checking guides against your code…"), h("progress", null));
+    }
+    if (drift.status === "error") {
+      return h(
+        "div",
+        { className: "stack" },
+        h("div", { className: "card failure" }, h("strong", null, "Couldn't check the guides"), h("div", null, drift.message)),
+        h("button", { className: "secondary", onclick: () => send({ type: "closeDrift" }) }, "Back")
+      );
+    }
+    const results = drift.results || [];
+    const outdated = results.filter((r) => !r.error && (r.affectedChecks.length || r.changedFiles.length));
+    return h(
+      "div",
+      { className: "stack" },
+      h(
+        "strong",
+        null,
+        !results.length
+          ? "No guides in this project were generated from this folder."
+          : outdated.length
+            ? `${outdated.length} of ${results.length} guides may be outdated`
+            : `All ${results.length} guides match your code`
+      ),
+      results.map((r) =>
+        h(
+          "div",
+          { className: "card" + (r.error ? " failure" : r.affectedChecks.length || r.changedFiles.length ? " warning" : " success") },
+          h("strong", null, r.guide.title),
+          r.error
+            ? h("div", { className: "small" }, r.error)
+            : r.affectedChecks.length || r.changedFiles.length
+              ? [
+                  h(
+                    "div",
+                    { className: "small" },
+                    r.affectedChecks.length
+                      ? `${r.affectedChecks.length} step${r.affectedChecks.length === 1 ? "" : "s"} may be outdated: ${r.affectedChecks.slice(0, 8).join(", ")}${r.affectedChecks.length > 8 ? "…" : ""}`
+                      : "Files it was written from changed; no step points at them directly."
+                  ),
+                  h(
+                    "details",
+                    null,
+                    h("summary", { className: "small" }, `${r.changedFiles.length} changed file${r.changedFiles.length === 1 ? "" : "s"}`),
+                    h(
+                      "ul",
+                      { className: "files" },
+                      r.changedFiles.slice(0, 50).map((f) =>
+                        h("li", null, h("a", { href: "#", onclick: (e) => (e.preventDefault(), send({ type: "openFile", path: f })) }, f))
+                      )
+                    )
+                  ),
+                  h("button", { onclick: () => send({ type: "refreshGuide", guideId: r.guide.id }) }, "Refresh this guide"),
+                ]
+              : h("div", { className: "small muted" }, "Up to date.")
+        )
+      ),
+      h(
+        "p",
+        { className: "muted small" },
+        "Refreshing reads the changed files and rewrites only the sections that changed. Testers' ticks stay on steps that still exist."
+      ),
+      h("button", { className: "secondary", onclick: () => send({ type: "closeDrift" }) }, "Back")
     );
   }
 
@@ -166,7 +245,7 @@
     return h(
       "div",
       { className: "stack" },
-      h("div", { className: "card success" }, h("strong", null, "Saved as a draft"), h("div", null, r.title)),
+      h("div", { className: "card success" }, h("strong", null, r.updatedExisting ? "Guide updated" : "Saved as a draft"), h("div", null, r.title)),
       h("button", { onclick: () => send({ type: "openGuide" }) }, "Open in ServiceDesk4u"),
       h(
         "p",
@@ -206,6 +285,7 @@
     else if (state.run.status === "running") body = progressView(state.run);
     else if (state.run.status === "done") body = doneView(state.run);
     else if (state.run.status === "error") body = errorView(state.run);
+    else if (state.drift && state.drift.status !== "idle") body = driftView(state.drift);
     else body = formView();
 
     const header = state.signedIn

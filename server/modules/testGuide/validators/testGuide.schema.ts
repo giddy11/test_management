@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { TEST_GUIDE_CHECK_STATUSES, TEST_GUIDE_STATUSES } from "../entities/testGuide.entity";
 import { testGuideContentSchema, testGuideSourceSchema } from "./testGuideContent.schema";
+import { draftImages } from "../../ai/validators/ai.schema";
 
 const uuid = z.string().uuid();
 const title = z.string().trim().min(1, "Give the guide a title").max(200);
@@ -39,6 +40,9 @@ export const updateTestGuideSchema = z.object({
       title: title.optional(),
       feature,
       content: testGuideContentSchema.optional(),
+      // Replacing a generated guide's content from a newer commit (the
+      // extension's refresh) also replaces where it came from.
+      source: testGuideSourceSchema.optional(),
     })
     .refine((b) => Object.keys(b).length > 0, { message: "At least one field must be provided" }),
 });
@@ -95,4 +99,26 @@ export const readinessSchema = z.object({
 
 export const readinessSummarySchema = z.object({
   body: z.object({ projectId: uuid }),
+});
+
+// A guide from a written spec and design screenshots. The spec is capped so
+// it and two screenshots fit inside the 1 MB body limit.
+export const guideFromSpecSchema = z.object({
+  body: z.object({
+    projectId: uuid,
+    request: z.string().trim().max(2000).optional(),
+    spec: z.string().trim().min(50, "Paste the spec: at least a few sentences").max(50_000, "The spec is too long (50,000 characters at most)"),
+    specName: z.string().trim().max(300).optional(),
+    images: draftImages,
+  }),
+});
+
+// The extension reports what changed in the code since the guide's commit.
+export const reportDriftSchema = z.object({
+  params: z.object({ id: uuid }),
+  body: z.object({
+    headCommit: z.string().trim().regex(/^[0-9a-f]{7,64}$/i, "Not a commit hash"),
+    branch: z.string().trim().max(200).optional(),
+    changedFiles: z.array(z.string().trim().min(1).max(300)).max(5000),
+  }),
 });

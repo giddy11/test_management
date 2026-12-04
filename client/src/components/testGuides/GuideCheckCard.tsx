@@ -29,11 +29,13 @@ interface Props {
   mark?: GuideCheckMark
   canTick: boolean
   showSource: boolean
+  // The code this step points at changed since the guide was written.
+  outdated?: boolean
 }
 
 // One tickable unit of a guide ("1.2 Admin and co-owner"): who to log in as,
 // the numbered steps with what should happen, and the tester's Done / Issue.
-export function GuideCheckCard({ guideId, guideTitle, projectId, check, persona, mark, canTick, showSource }: Props) {
+export function GuideCheckCard({ guideId, guideTitle, projectId, check, persona, mark, canTick, showSource, outdated }: Props) {
   const setCheck = useSetGuideCheck(guideId)
   const link = useLinkGuideCheck(guideId)
   const [filing, setFiling] = useState<"bug" | "feature" | null>(null)
@@ -98,6 +100,11 @@ export function GuideCheckCard({ guideId, guideTitle, projectId, check, persona,
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h4 className="font-semibold">{check.title}</h4>
+        {outdated && (
+          <Badge variant="outline" className="border-amber-500/60 font-normal text-amber-700 dark:text-amber-400" data-cy="guide-check-outdated">
+            Code changed: may be outdated
+          </Badge>
+        )}
         {persona && (
           <Badge variant="outline" className="font-normal">
             Log in as {persona.name}

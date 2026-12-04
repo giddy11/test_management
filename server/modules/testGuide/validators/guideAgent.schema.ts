@@ -42,6 +42,14 @@ export const agentStepRequestSchema = z.object({
       })
       .default({}),
     maxSteps: z.number().int().min(5).max(MAX_AGENT_STEPS).default(40),
+    // Refreshing an existing guide after the code changed: the files that
+    // changed since it was written, and the guide as it is now (JSON).
+    update: z
+      .object({
+        changedFiles: z.array(z.string().trim().min(1).max(300)).max(500),
+        currentGuide: z.string().max(80_000),
+      })
+      .optional(),
   }),
 });
 

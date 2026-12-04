@@ -8,6 +8,7 @@ import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
 import { runGuideAgent, type AgentEvent, type GuideAgentResult } from "../agent/loop";
 import { ServiceDesk4uApiError } from "../api/servicedesk4uClient";
+import { checkDrift, type DriftResult } from "../agent/drift";
 import { ServiceDesk4uAuth } from "./auth";
 
 const CONSENT_KEY = "servicedesk4u.consentedFolders";
@@ -29,7 +30,16 @@ type FromWebview =
   | { type: "cancel" }
   | { type: "reset" }
   | { type: "openGuide" }
-  | { type: "openFile"; path: string };
+  | { type: "openFile"; path: string }
+  | { type: "checkDrift"; projectId: string; folder: string }
+  | { type: "refreshGuide"; guideId: string }
+  | { type: "closeDrift" };
+
+type DriftState =
+  | { status: "idle" }
+  | { status: "checking"; projectId: string; folder: string }
+  | { status: "done"; projectId: string; folder: string; results: DriftResult[] }
+  | { status: "error"; projectId: string; folder: string; message: string };
 
 export class GuidePanel implements vscode.WebviewViewProvider {
   static readonly viewId = "servicedesk4u.guidePanel";
@@ -39,6 +49,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
   private abort?: AbortController;
   private projects: { id: string; name: string }[] = [];
   private projectsError = "";
+  private drift: DriftState = { status: "idle" };
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -99,8 +110,19 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       case "openGuide":
         if (this.run.status === "done") await vscode.env.openExternal(vscode.Uri.parse(this.run.url));
         return;
+      case "checkDrift":
+        await this.checkDrift(m.projectId, m.folder);
+        return;
+      case "refreshGuide":
+        await this.refreshGuide(m.guideId);
+        return;
+      case "closeDrift":
+        this.drift = { status: "idle" };
+        await this.postState();
+        return;
       case "openFile": {
-        const folder = this.run.status === "idle" ? this.folders()[0]?.path : this.run.folder;
+        const folder =
+          this.run.status !== "idle" ? this.run.folder : this.drift.status !== "idle" ? this.drift.folder : this.folders()[0]?.path;
         if (folder) await vscode.window.showTextDocument(vscode.Uri.joinPath(vscode.Uri.file(folder), m.path));
         return;
       }
@@ -139,6 +161,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       lastProjectId: this.context.workspaceState.get<string>(LAST_PROJECT_KEY) ?? "",
       folders: this.folders(),
       run: this.run,
+      drift: this.drift,
     });
   }
 
@@ -168,7 +191,65 @@ export class GuidePanel implements vscode.WebviewViewProvider {
     return choice === "Continue" || choice === always;
   }
 
-  private async generate(projectId: string, folder: string, request: string): Promise<void> {
+  // From the command palette: check the current folder against the last project used.
+  async checkDriftCommand(): Promise<void> {
+    await this.focus();
+    const projectId = this.context.workspaceState.get<string>(LAST_PROJECT_KEY) ?? this.projects[0]?.id;
+    const folder = this.folders()[0]?.path;
+    if (!projectId || !folder) {
+      vscode.window.showInformationMessage("Pick a project and open your code folder in the ServiceDesk4u panel first.");
+      return;
+    }
+    await this.checkDrift(projectId, folder);
+  }
+
+  private async checkDrift(projectId: string, folder: string): Promise<void> {
+    const client = await this.auth.client();
+    if (!client) {
+      await this.auth.signIn();
+      return;
+    }
+    if (!projectId || !folder || this.drift.status === "checking") return;
+    await this.context.workspaceState.update(LAST_PROJECT_KEY, projectId);
+    this.drift = { status: "checking", projectId, folder };
+    await this.postState();
+    try {
+      const results = await checkDrift(client, folder, projectId);
+      this.drift = { status: "done", projectId, folder, results };
+      const outdated = results.filter((r) => r.affectedChecks.length || r.changedFiles.length).length;
+      this.log.appendLine(`Checked ${results.length} guides for code changes: ${outdated} may be outdated.`);
+    } catch (e) {
+      this.drift = { status: "error", projectId, folder, message: e instanceof Error ? e.message : String(e) };
+    }
+    await this.postState();
+  }
+
+  private async refreshGuide(guideId: string): Promise<void> {
+    if (this.drift.status !== "done") return;
+    const found = this.drift.results.find((r) => r.guide.id === guideId);
+    if (!found) return;
+    const client = await this.auth.client();
+    if (!client) return;
+    try {
+      const guide = await client.getGuide(guideId);
+      const changed = guide.drift?.changedFiles ?? found.changedFiles;
+      await this.generate(
+        this.drift.projectId,
+        this.drift.folder,
+        `Update the testing guide "${guide.title}" for the code changes since it was written.`,
+        { guide, changedFiles: changed }
+      );
+    } catch (e) {
+      vscode.window.showErrorMessage(`Couldn't load the guide: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  private async generate(
+    projectId: string,
+    folder: string,
+    request: string,
+    refresh?: Parameters<typeof runGuideAgent>[0]["refresh"]
+  ): Promise<void> {
     if (this.run.status === "running") return;
     const client = await this.auth.client();
     if (!client) {
@@ -196,6 +277,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
         maxSteps,
         clientName: `vscode-extension ${this.version}`,
         signal: this.abort.signal,
+        refresh,
         onEvent: (e) => {
           events.push(e);
           this.logEvent(e);
@@ -203,10 +285,14 @@ export class GuidePanel implements vscode.WebviewViewProvider {
         },
       });
       const url = `${appUrl}/projects/${projectId}/guides/${result.guideId}`;
+      if (refresh) this.drift = { status: "idle" };
       this.setRun({ status: "done", events, folder, result, url });
       const open = "Open in ServiceDesk4u";
       vscode.window
-        .showInformationMessage(`Testing guide "${result.title}" saved as a draft.`, open)
+        .showInformationMessage(
+          result.updatedExisting ? `Testing guide "${result.title}" updated.` : `Testing guide "${result.title}" saved as a draft.`,
+          open
+        )
         .then((c) => c === open && vscode.env.openExternal(vscode.Uri.parse(url)));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);

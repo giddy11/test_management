@@ -8,7 +8,7 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { RepoTools, ToolError } from "./tools";
-import type { AgentHistoryEntry, AgentStepReply, ServiceDesk4uClient } from "../api/servicedesk4uClient";
+import type { AgentHistoryEntry, AgentStepReply, GuideDetail, ServiceDesk4uClient } from "../api/servicedesk4uClient";
 import { ServiceDesk4uApiError } from "../api/servicedesk4uClient";
 
 // Outputs kept in full for the most recent steps; older ones are dropped
@@ -19,6 +19,8 @@ const MAX_OUTPUT_CHARS = 12_000;
 const MAX_REQUEST_CHARS = 850_000;
 // A save the API refuses goes back to the agent to fix, this many times.
 const MAX_SAVE_ATTEMPTS = 3;
+// The existing guide sent with every step of a refresh.
+const MAX_CURRENT_GUIDE_CHARS = 75_000;
 
 export interface GuideAgentOptions {
   client: ServiceDesk4uClient;
@@ -29,6 +31,10 @@ export interface GuideAgentOptions {
   clientName?: string; // e.g. "vscode-extension 0.1.0"
   signal?: AbortSignal;
   onEvent?: (event: AgentEvent) => void;
+  // Update this guide for the code changes instead of writing a new one. The
+  // agent rewrites only what changed; the result replaces the guide's content
+  // (or, without the right to edit it, is saved as a new draft).
+  refresh?: { guide: GuideDetail; changedFiles: string[] };
 }
 
 export type AgentEvent =
@@ -37,11 +43,12 @@ export type AgentEvent =
   | { type: "part"; kind: "overview" | "section"; title: string; ok: boolean; problems?: string[] }
   | { type: "saving" }
   | { type: "save-refused"; problems: string[] }
-  | { type: "done"; guideId: string; title: string; filesSent: string[]; steps: number; creditsCharged: number };
+  | { type: "done"; guideId: string; title: string; filesSent: string[]; steps: number; creditsCharged: number; updatedExisting?: boolean };
 
 export interface GuideAgentResult {
   guideId: string;
   title: string;
+  updatedExisting?: boolean; // a refresh that replaced the guide's content
   filesSent: string[];
   steps: number;
   creditsCharged: number;
@@ -87,6 +94,15 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
   const history: AgentHistoryEntry[] = [];
   let overview: Overview | null = null;
   const sections: Section[] = [];
+  let update: { changedFiles: string[]; currentGuide: string } | undefined;
+  if (opts.refresh) {
+    // Start from the guide as it is; the agent replaces what changed.
+    const g = opts.refresh.guide;
+    const { sections: existing, ...frame } = g.content;
+    overview = { title: g.title, ...(g.feature ? { feature: g.feature } : {}), ...frame };
+    sections.push(...(existing as Section[]));
+    update = { changedFiles: opts.refresh.changedFiles.slice(0, 500), currentGuide: currentGuideText(g) };
+  }
   let creditsCharged = 0;
   let saveAttempts = 0;
   let model = "";
@@ -101,7 +117,7 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
 
     // Drop more old outputs if the request would be too large.
     let keep = KEEP_FULL_OUTPUTS;
-    let body = { projectId: opts.projectId, request: opts.request, repository: { name: repoName, tree }, history: compact(history, keep), outline: outline(), maxSteps };
+    let body = { projectId: opts.projectId, request: opts.request, repository: { name: repoName, tree }, history: compact(history, keep), outline: outline(), maxSteps, update };
     while (JSON.stringify(body).length > MAX_REQUEST_CHARS && keep > 0) {
       keep--;
       body = { ...body, history: compact(history, keep) };
@@ -157,7 +173,7 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
           opts.onEvent?.({ type: "saving" });
           const saved = await save(opts, overview, sections, tools);
           if (saved.ok) {
-            const result = { guideId: saved.id, title: overview.title, filesSent: [...tools.filesSent].sort(), steps: n, creditsCharged };
+            const result = { guideId: saved.id, title: overview.title, filesSent: [...tools.filesSent].sort(), steps: n, creditsCharged, updatedExisting: saved.updatedExisting };
             opts.onEvent?.({ type: "done", ...result });
             return result;
           }
@@ -191,7 +207,7 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
     opts.onEvent?.({ type: "saving" });
     const saved = await save(opts, overview, sections, tools);
     if (saved.ok) {
-      const result = { guideId: saved.id, title: overview.title, filesSent: [...tools.filesSent].sort(), steps: maxSteps, creditsCharged };
+      const result = { guideId: saved.id, title: overview.title, filesSent: [...tools.filesSent].sort(), steps: maxSteps, creditsCharged, updatedExisting: saved.updatedExisting };
       opts.onEvent?.({ type: "done", ...result });
       return result;
     }
@@ -205,25 +221,41 @@ async function save(
   overview: Overview,
   sections: Section[],
   tools: RepoTools
-): Promise<{ ok: true; id: string } | { ok: false; problems: string[] }> {
+): Promise<{ ok: true; id: string; updatedExisting: boolean } | { ok: false; problems: string[] }> {
   const { title, feature, ...frame } = overview;
   const git = await gitInfo(tools.root);
+  const previous = opts.refresh?.guide.source ?? {};
+  const previousFiles = Array.isArray(previous.files) ? (previous.files as string[]) : [];
+  const source = {
+    tool: "vscode-extension",
+    toolVersion: opts.clientName?.slice(0, 40),
+    repository: path.basename(tools.root),
+    ...git,
+    prompt: opts.request.slice(0, 4000),
+    // A refresh keeps the files the guide was first written from.
+    files: [...new Set([...previousFiles, ...tools.filesSent])].sort().slice(0, 500),
+  };
+  const content = { ...frame, sections };
   try {
-    const guide = await opts.client.createGuide({
-      projectId: opts.projectId,
-      title,
-      feature: feature ?? null,
-      content: { ...frame, sections },
-      source: {
-        tool: "vscode-extension",
-        toolVersion: opts.clientName?.slice(0, 40),
-        repository: path.basename(tools.root),
-        ...git,
-        prompt: opts.request.slice(0, 4000),
-        files: [...tools.filesSent].sort().slice(0, 500),
-      },
-    });
-    return { ok: true, id: guide.id };
+    if (opts.refresh) {
+      try {
+        const g = await opts.client.updateGuide(opts.refresh.guide.id, { content, source });
+        return { ok: true, id: g.id, updatedExisting: true };
+      } catch (e) {
+        // Not allowed to edit this guide: keep the work as a new draft instead.
+        if (!(e instanceof ServiceDesk4uApiError && e.statusCode === 403)) throw e;
+        const guide = await opts.client.createGuide({
+          projectId: opts.projectId,
+          title: `${title} (updated)`.slice(0, 200),
+          feature: feature ?? null,
+          content,
+          source,
+        });
+        return { ok: true, id: guide.id, updatedExisting: false };
+      }
+    }
+    const guide = await opts.client.createGuide({ projectId: opts.projectId, title, feature: feature ?? null, content, source });
+    return { ok: true, id: guide.id, updatedExisting: false };
   } catch (e) {
     if (e instanceof ServiceDesk4uApiError && e.statusCode === 422) {
       const problems = e.errors.length
@@ -233,6 +265,24 @@ async function save(
     }
     throw e;
   }
+}
+
+// The guide as it is now, for the agent to update. A large guide is cut down
+// to the sections with steps that may be outdated (and the outline of the rest).
+function currentGuideText(g: GuideDetail): string {
+  const full = JSON.stringify(g.content);
+  if (full.length <= MAX_CURRENT_GUIDE_CHARS) return full;
+  const affected = new Set(g.drift?.affectedChecks ?? []);
+  const { sections, ...frame } = g.content;
+  const cut = {
+    ...frame,
+    sections: sections.map((s) =>
+      s.checks.some((c) => affected.has(c.id))
+        ? s
+        : { id: s.id, title: s.title, checks: s.checks.map((c) => ({ id: c.id, title: c.title })), note: "unchanged section, steps omitted" }
+    ),
+  };
+  return JSON.stringify(cut).slice(0, MAX_CURRENT_GUIDE_CHARS);
 }
 
 // The branch and commit the guide was written from, read straight from .git

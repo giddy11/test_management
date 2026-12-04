@@ -42,6 +42,28 @@ Settings (**Settings → ServiceDesk4u**):
 
 Commands: *ServiceDesk4u: Generate testing guide*, *Stop generating*, *Sign in*, *Sign out*, *Show log* (every step is also written to the **ServiceDesk4u** output channel).
 
+## Keeping guides up to date
+
+Every generated guide remembers the commit it was written from. In the panel,
+**Check guides for code changes** (also in the command palette) compares that
+commit with your code now (`git diff`, read-only) and sends ServiceDesk4u the
+list of changed file paths, never their contents. ServiceDesk4u marks the
+steps that point at those files as "may be outdated".
+
+**Refresh this guide** then reads the changed files and rewrites only the
+sections that changed, keeping the ids of steps that still exist so testers'
+ticks stay. If you can't edit that guide (it's published and you aren't the
+project lead), the refreshed version is saved as a new draft instead.
+
+From a terminal:
+
+```bash
+npm run guide -- --project <projectId> --root ../my-app --check-drift
+npm run guide -- --project <projectId> --root ../my-app --refresh <guideId>
+```
+
+Needs `git` on your PATH and the guide's commit in your clone.
+
 ## Develop and install
 
 ```bash

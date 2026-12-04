@@ -27,6 +27,7 @@ export interface TestGuide {
   status: TestGuideStatus;
   content: object; // TestGuideContent, typed in the validator
   source: object | null; // TestGuideSource: where a generated guide came from
+  drift: object | null; // GuideDrift: the last check for code changes since it was written
   checkCount: number;
   createdById: string;
   updatedById: string | null;
@@ -62,6 +63,7 @@ const TestGuide = new EntitySchema<TestGuide>({
     status: { type: "varchar", length: 20, default: "draft" },
     content: { type: "jsonb" },
     source: { type: "jsonb", nullable: true },
+    drift: { type: "jsonb", nullable: true },
     checkCount: { name: "check_count", type: "int", default: 0 },
     createdById: { name: "created_by_id", type: "uuid" },
     updatedById: { name: "updated_by_id", type: "uuid", nullable: true },
