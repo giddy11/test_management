@@ -10,6 +10,7 @@ import { runGuideAgent, type AgentEvent, type GuideAgentResult } from "../agent/
 import { ServiceDesk4uApiError, type GuideListItem } from "../api/servicedesk4uClient";
 import { checkDrift, type DriftResult } from "../agent/drift";
 import { ServiceDesk4uAuth } from "./auth";
+import { endpoints } from "./environment";
 
 const CONSENT_KEY = "servicedesk4u.consentedFolders";
 const LAST_PROJECT_KEY = "servicedesk4u.lastProject";
@@ -170,7 +171,8 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       type: "state",
       signedIn: await this.auth.isSignedIn(),
       email: this.auth.email() ?? "",
-      apiUrl: vscode.workspace.getConfiguration("servicedesk4u").get<string>("apiUrl"),
+      apiUrl: endpoints().apiUrl,
+      environment: endpoints().environment,
       projects: this.projects,
       projectsError: this.projectsError,
       lastProjectId: this.context.workspaceState.get<string>(LAST_PROJECT_KEY) ?? "",
@@ -208,7 +210,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
   }
 
   private appUrl(): string {
-    return (vscode.workspace.getConfiguration("servicedesk4u").get<string>("appUrl") ?? "").replace(/\/+$/, "");
+    return endpoints().appUrl;
   }
 
   private async loadGuides(projectId: string): Promise<void> {
@@ -310,7 +312,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
 
     const config = vscode.workspace.getConfiguration("servicedesk4u");
     const maxSteps = config.get<number>("maxSteps") ?? 40;
-    const appUrl = (config.get<string>("appUrl") ?? "").replace(/\/+$/, "");
+    const appUrl = endpoints().appUrl;
     const events: AgentEvent[] = [];
     this.abort = new AbortController();
     this.setRun({ status: "running", events, folder });

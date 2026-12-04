@@ -2,7 +2,7 @@
   "name": "servicedesk4u-vscode",
   "displayName": "ServiceDesk4u",
   "description": "Generate step-by-step testing guides from your code and send them to ServiceDesk4u.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
@@ -88,20 +88,48 @@
         "command": "servicedesk4u.showLog",
         "title": "Show log",
         "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.switchEnvironment",
+        "title": "Switch environment (production / test)",
+        "category": "ServiceDesk4u"
       }
     ],
     "configuration": {
       "title": "ServiceDesk4u",
       "properties": {
+        "servicedesk4u.environment": {
+          "type": "string",
+          "enum": [
+            "production",
+            "test"
+          ],
+          "enumDescriptions": [
+            "The live ServiceDesk4u (`apiUrl` and `appUrl` below).",
+            "A test environment (`test.apiUrl` and `test.appUrl` below), by default a server and web app on this machine."
+          ],
+          "default": "production",
+          "markdownDescription": "Which ServiceDesk4u the extension talks to. Sign-in is kept separately for each, so switching never sends a production sign-in to the test server. The command **ServiceDesk4u: Switch environment** changes this too. Starting VS Code with `SERVICEDESK4U_ENV=test` overrides it."
+        },
         "servicedesk4u.apiUrl": {
           "type": "string",
           "default": "https://testmate-api-drd1.onrender.com",
-          "markdownDescription": "Address of the ServiceDesk4u API, without `/api/v1`."
+          "markdownDescription": "**Production** address of the ServiceDesk4u API, without `/api/v1`."
         },
         "servicedesk4u.appUrl": {
           "type": "string",
           "default": "https://www.servicedesk4u.com",
-          "markdownDescription": "Address of the ServiceDesk4u web app, used for **Open in ServiceDesk4u**."
+          "markdownDescription": "**Production** address of the ServiceDesk4u web app, used for **Open in ServiceDesk4u**."
+        },
+        "servicedesk4u.test.apiUrl": {
+          "type": "string",
+          "default": "http://localhost:4000",
+          "markdownDescription": "**Test environment**: address of the ServiceDesk4u API, without `/api/v1`. Used when `environment` is `test`."
+        },
+        "servicedesk4u.test.appUrl": {
+          "type": "string",
+          "default": "http://localhost:5173",
+          "markdownDescription": "**Test environment**: address of the ServiceDesk4u web app, used for **Open in ServiceDesk4u**."
         },
         "servicedesk4u.maxSteps": {
           "type": "number",

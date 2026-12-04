@@ -11,6 +11,16 @@ body {
 .header { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--vscode-panel-border); }
 .muted { color: var(--vscode-descriptionForeground); }
 .small { font-size: 0.9em; }
+.env-test {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 0.8em;
+  font-weight: 700;
+  color: var(--vscode-statusBarItem-warningForeground, #fff);
+  background: var(--vscode-statusBarItem-warningBackground, #b45309);
+}
 .error { color: var(--vscode-errorForeground); }
 label { font-weight: 600; margin-top: 4px; }
 p { margin: 0; line-height: 1.45; }

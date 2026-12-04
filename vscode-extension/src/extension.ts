@@ -2,6 +2,7 @@
 import * as vscode from "vscode";
 import { ServiceDesk4uAuth } from "./vscode/auth";
 import { GuidePanel } from "./vscode/guidePanel";
+import { createEnvironmentStatusBar, switchEnvironment } from "./vscode/environment";
 
 export function activate(context: vscode.ExtensionContext): void {
   const version = String(context.extension.packageJSON.version ?? "0.0.0");
@@ -19,8 +20,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("servicedesk4u.checkDrift", () => panel.checkDriftCommand()),
     vscode.commands.registerCommand("servicedesk4u.signIn", () => auth.signIn()),
     vscode.commands.registerCommand("servicedesk4u.signOut", () => auth.signOut()),
-    vscode.commands.registerCommand("servicedesk4u.showLog", () => log.show())
+    vscode.commands.registerCommand("servicedesk4u.showLog", () => log.show()),
+    vscode.commands.registerCommand("servicedesk4u.switchEnvironment", () => switchEnvironment())
   );
+  createEnvironmentStatusBar(context);
 }
 
 export function deactivate(): void {}

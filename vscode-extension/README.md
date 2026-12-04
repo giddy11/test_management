@@ -36,11 +36,24 @@ Settings (**Settings → ServiceDesk4u**):
 
 | Setting | Default | |
 |---|---|---|
-| `servicedesk4u.apiUrl` | `https://testmate-api-drd1.onrender.com` | ServiceDesk4u API address |
-| `servicedesk4u.appUrl` | `https://www.servicedesk4u.com` | ServiceDesk4u web app, for **Open in ServiceDesk4u** |
+| `servicedesk4u.environment` | `production` | `production` or `test` (see below) |
+| `servicedesk4u.apiUrl` | `https://testmate-api-drd1.onrender.com` | Production API address |
+| `servicedesk4u.appUrl` | `https://www.servicedesk4u.com` | Production web app, for **Open in ServiceDesk4u** |
+| `servicedesk4u.test.apiUrl` | `http://localhost:4000` | Test environment API address |
+| `servicedesk4u.test.appUrl` | `http://localhost:5173` | Test environment web app |
 | `servicedesk4u.maxSteps` | `40` | Most steps per guide (5–80) |
 
-Commands: *ServiceDesk4u: Generate testing guide*, *Stop generating*, *Sign in*, *Sign out*, *Show log* (every step is also written to the **ServiceDesk4u** output channel).
+Commands: *ServiceDesk4u: Generate testing guide*, *Stop generating*, *Sign in*, *Sign out*, *Switch environment*, *Show log* (every step is also written to the **ServiceDesk4u** output channel).
+
+## Using a test environment
+
+To try the extension against a test server instead of production:
+
+- Run **ServiceDesk4u: Switch environment** and choose **Test**, or set `servicedesk4u.environment` to `test`. Point `servicedesk4u.test.apiUrl` and `servicedesk4u.test.appUrl` at your test server and web app (they default to `http://localhost:4000` and `http://localhost:5173`).
+- While the test environment is in use, the status bar shows **ServiceDesk4u: TEST** and the panel shows a TEST badge with the server address.
+- Sign-in is kept separately for each address: sign in again after switching, and a production sign-in is never sent to the test server.
+- When developing the extension, press F5 on **Run ServiceDesk4u extension (test environment)**. It sets `SERVICEDESK4U_ENV=test` for that window, which overrides the setting.
+- A VSIX is not tied to either: it uses whichever environment is chosen in the settings.
 
 ## Keeping guides up to date
 

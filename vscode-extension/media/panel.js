@@ -37,6 +37,10 @@
     finish: "Finishing",
   };
 
+  // Shown whenever the extension points at the test environment, so a guide is
+  // never generated against the wrong server by accident.
+  const envBadge = () => (state && state.environment === "test" ? h("span", { className: "env-test", title: "Using the test environment" }, "TEST") : null);
+
   function signedOut() {
     return h(
       "div",
@@ -47,6 +51,7 @@
         "p",
         { className: "muted small" },
         "Server: ",
+        envBadge(),
         h("code", null, state.apiUrl || ""),
         " · ",
         h("a", { href: "#", onclick: (e) => (e.preventDefault(), send({ type: "openSettings" })) }, "change")
@@ -406,7 +411,7 @@
       ? h(
           "div",
           { className: "row between muted small header" },
-          h("span", null, state.email ? `Signed in as ${state.email}` : "Signed in"),
+          h("span", null, envBadge(), state.email ? `Signed in as ${state.email}` : "Signed in", state.environment === "test" ? ` · ${state.apiUrl}` : ""),
           h("a", { href: "#", onclick: (e) => (e.preventDefault(), send({ type: "signOut" })) }, "Sign out")
         )
       : null;

@@ -7,12 +7,14 @@
 // in the web app that hands a token back through a vscode:// link).
 import * as vscode from "vscode";
 import { ServiceDesk4uClient, type Tokens } from "../api/servicedesk4uClient";
+import { affectsEndpoints, endpoints } from "./environment";
 
 const secretKey = (apiUrl: string) => `servicedesk4u.tokens:${apiUrl}`;
 const emailKey = (apiUrl: string) => `servicedesk4u.email:${apiUrl}`;
 
+// The API address in use: production or the test environment (see environment.ts).
 export function apiUrl(): string {
-  return (vscode.workspace.getConfiguration("servicedesk4u").get<string>("apiUrl") ?? "https://testmate-api-drd1.onrender.com").replace(/\/+$/, "");
+  return endpoints().apiUrl;
 }
 
 export class ServiceDesk4uAuth {
@@ -29,7 +31,7 @@ export class ServiceDesk4uAuth {
         if (e.key === secretKey(apiUrl())) this.changed.fire();
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration("servicedesk4u.apiUrl")) this.changed.fire();
+        if (affectsEndpoints(e)) this.changed.fire();
       })
     );
   }
