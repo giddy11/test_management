@@ -2,7 +2,7 @@
   "name": "servicedesk4u-vscode",
   "displayName": "ServiceDesk4u",
   "description": "Generate step-by-step testing guides from your code and send them to ServiceDesk4u.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
@@ -25,7 +25,7 @@
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   },
-  "publisher": "servicedesk4u",
+  "publisher": "ServiceDeck4u",
   "main": "./dist/extension.js",
   "categories": [
     "Testing",
@@ -95,12 +95,12 @@
       "properties": {
         "servicedesk4u.apiUrl": {
           "type": "string",
-          "default": "http://localhost:4000",
+          "default": "https://testmate-api-drd1.onrender.com",
           "markdownDescription": "Address of the ServiceDesk4u API, without `/api/v1`."
         },
         "servicedesk4u.appUrl": {
           "type": "string",
-          "default": "http://localhost:5173",
+          "default": "https://www.servicedesk4u.com",
           "markdownDescription": "Address of the ServiceDesk4u web app, used for **Open in ServiceDesk4u**."
         },
         "servicedesk4u.maxSteps": {

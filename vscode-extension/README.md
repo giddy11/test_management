@@ -36,8 +36,8 @@ Settings (**Settings → ServiceDesk4u**):
 
 | Setting | Default | |
 |---|---|---|
-| `servicedesk4u.apiUrl` | `http://localhost:4000` | ServiceDesk4u API address |
-| `servicedesk4u.appUrl` | `http://localhost:5173` | ServiceDesk4u web app, for **Open in ServiceDesk4u** |
+| `servicedesk4u.apiUrl` | `https://testmate-api-drd1.onrender.com` | ServiceDesk4u API address |
+| `servicedesk4u.appUrl` | `https://www.servicedesk4u.com` | ServiceDesk4u web app, for **Open in ServiceDesk4u** |
 | `servicedesk4u.maxSteps` | `40` | Most steps per guide (5–80) |
 
 Commands: *ServiceDesk4u: Generate testing guide*, *Stop generating*, *Sign in*, *Sign out*, *Show log* (every step is also written to the **ServiceDesk4u** output channel).

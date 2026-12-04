@@ -12,7 +12,7 @@ const secretKey = (apiUrl: string) => `servicedesk4u.tokens:${apiUrl}`;
 const emailKey = (apiUrl: string) => `servicedesk4u.email:${apiUrl}`;
 
 export function apiUrl(): string {
-  return (vscode.workspace.getConfiguration("servicedesk4u").get<string>("apiUrl") ?? "http://localhost:4000").replace(/\/+$/, "");
+  return (vscode.workspace.getConfiguration("servicedesk4u").get<string>("apiUrl") ?? "https://testmate-api-drd1.onrender.com").replace(/\/+$/, "");
 }
 
 export class ServiceDesk4uAuth {
