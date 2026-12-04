@@ -17,7 +17,7 @@ export const LIMIT_NAMES: Record<LimitKey, string> = {
   test_cases: "Test cases",
   client_companies: "Client companies",
   storage_gb: "Storage",
-  ai_credits_monthly: "AI credits",
+  ai_credits_monthly: "AI tokens",
   activity_log_days: "Activity history",
 }
 
@@ -27,7 +27,7 @@ export type PlanValues = Record<PlanKey, PlanEntitlements> | null
 const SINGULAR: Record<string, string> = {
   projects: "project",
   cases: "case",
-  credits: "credit",
+  tokens: "token",
   days: "day",
   seats: "seat",
   companies: "company",
@@ -70,7 +70,7 @@ export function limitLine(benefit: PricingBenefit, value: number | null): string
     line = `${num} ${rest}`
   }
   if (duration) return line.replace(/\bdays?\b/i, duration.count === 1 ? duration.unit : `${duration.unit}s`)
-  return value === 1 ? line.replace(/\b(projects|cases|credits|days|seats|companies)\b/gi, (w) => SINGULAR[w.toLowerCase()] ?? w) : line
+  return value === 1 ? line.replace(/\b(projects|cases|tokens|days|seats|companies)\b/gi, (w) => SINGULAR[w.toLowerCase()] ?? w) : line
 }
 
 /** Whether the benefit's checkbox is ticked for this card. */

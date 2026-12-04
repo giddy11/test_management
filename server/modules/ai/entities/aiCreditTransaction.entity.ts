@@ -1,5 +1,5 @@
 // modules/ai/entities/aiCreditTransaction.entity.ts
-// The credit ledger. Append-only: every balance change writes exactly one row
+// The token ledger. Append-only: every balance change writes exactly one row
 // in the same transaction, with the balance it left behind. "Clearing history"
 // only sets hidden_at on the holder's view — the ledger stays as the record.
 import { EntitySchema } from "typeorm";
@@ -38,8 +38,8 @@ const AiCreditTransaction = new EntitySchema<AiCreditTransaction>({
     userId: { name: "user_id", type: "uuid" },
     organizationId: { name: "organization_id", type: "uuid" },
     type: { type: "varchar", length: 20 },
-    amount: { type: "int" },
-    balanceAfter: { name: "balance_after", type: "int" },
+    amount: { type: "bigint" },
+    balanceAfter: { name: "balance_after", type: "bigint" },
     feature: { type: "varchar", length: 50, nullable: true },
     note: { type: "varchar", length: 300, nullable: true },
     usedById: { name: "used_by_id", type: "uuid", nullable: true },

@@ -343,7 +343,7 @@
       h(
         "p",
         { className: "muted small" },
-        `${r.steps} steps` + (r.updatedExisting && r.sectionsWritten !== undefined ? ` · ${r.sectionsWritten} section${r.sectionsWritten === 1 ? "" : "s"} written or changed` : "") + (r.creditsCharged ? ` · ${r.creditsCharged} credits` : "") + ". Check each expected result against the running app before publishing — items marked [VERIFY] are the agent's best guess."
+        `${r.steps} steps` + (r.updatedExisting && r.sectionsWritten !== undefined ? ` · ${r.sectionsWritten} section${r.sectionsWritten === 1 ? "" : "s"} written or changed` : "") + (r.creditsCharged ? ` · ${r.creditsCharged.toLocaleString("en-US")} tokens` : "") + ". Check each expected result against the running app before publishing — items marked [VERIFY] are the agent's best guess."
       ),
       h(
         "details",

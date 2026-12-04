@@ -8,7 +8,7 @@ automation was built and then **removed on 2026-10-21** (not needed for now).
 - **Identity check** (BR 1.5 / 2.5): an item can require one. IT records how identity was
   confirmed (method and note) before work can start. Requesters never see the note. The starter
   "Password reset" item requires it.
-- **AI** (advisory only, on the existing AI layer, with its keys, credits, usage log and rate
+- **AI** (advisory only, on the existing AI layer, with its keys, tokens, usage log and rate
   limit):
   - `service_request_intake`: a "Describe what you need" box on the portal suggests the catalog
     item and pre-fills its form. The person still reviews and submits.
@@ -44,7 +44,7 @@ job?"). It is built as **its own module** that shares only the platform undernea
 | Roles and permissions (`modules/access`) | Its permissions: `servicerequest.create`, `servicedesk.work`, `servicedesk.manage` |
 | Notifications and email | Its catalog setup page (inside the module, not in Settings) |
 | Activity / audit log | |
-| (later) AI keys and credits | |
+| (later) AI keys and tokens | |
 
 **The one rule:** `modules/serviceDesk` imports only shared code (`shared/`, `infrastructure/`,
 `modules/access`, `modules/activity`, `modules/notification`, `modules/auth` for users). It never
@@ -442,7 +442,7 @@ to existing roles (precedent: `AddAiPermissions`).
 | `service_request_triage` | Shown to the approver: risk summary, similar past requests and how they were decided, and anything missing from the justification. | Display only. Logged as a recommendation on the request. Has no write path to approvals. |
 | *Later:* `knowledge_article_draft` | Drafts a knowledge-base article from a cluster of similar fulfilled requests (ALVAO's AI knowledge base). | A person publishes. |
 
-These use the existing `modules/ai` plumbing: keys, credits, usage log, rate limiter and the
+These use the existing `modules/ai` plumbing: keys, tokens, usage log, rate limiter and the
 `AI_FEATURES` tuple. AC 2.1 ("analyse submitted requests against… contextual information") is met
 by the **rules engine**. AI adds context, but the system's decision never depends on it.
 

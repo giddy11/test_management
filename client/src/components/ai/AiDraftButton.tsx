@@ -3,14 +3,14 @@
 //   - nothing for people without ai.use, and nothing until the status loads;
 //   - when AI isn't set up: a link to Settings → AI for those who can set it
 //     up, nothing for everyone else;
-//   - the price on the button when it runs on the organisation's metered key,
-//     and disabled (with the reason) when the balance can't cover it.
+//   - when it runs on the organisation's metered key: how many tokens the
+//     person has left, and disabled (with the reason) once there are none.
 import { Link } from "react-router-dom"
 import { Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/contexts/AuthContext"
 import { useAiStatus } from "@/hooks/useAi"
-import { credits, type AiFeature } from "@/types/ai.types"
+import { formatTokens, type AiFeature } from "@/types/ai.types"
 
 interface AiDraftButtonProps {
   feature: AiFeature
@@ -38,14 +38,15 @@ export function AiDraftButton({ feature, label, loading, disabled, disabledReaso
     ) : null
   }
 
-  const price = status.source === "organization" ? (status.credits?.price ?? 0) : 0
-  const short = price > 0 && (status.credits?.balance ?? 0) < price
+  // Only the organisation's key is metered, and only when it is switched on.
+  const metered = status.source === "organization" && status.credits !== null
+  const short = metered && (status.credits?.balance ?? 0) <= 0
 
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       {short ? (
         <span className="text-xs text-muted-foreground">
-          Not enough AI credits ({credits(status.credits?.balance ?? 0)} left).
+          You have no AI tokens left.
           {can("ai.ownkey") && (
             <>
               {" "}
@@ -67,8 +68,12 @@ export function AiDraftButton({ feature, label, loading, disabled, disabledReaso
       >
         <Sparkles className="size-3.5" />
         {loading ? "Writing…" : label}
-        {price > 0 && !loading && <span className="text-muted-foreground">· {credits(price)}</span>}
       </Button>
+      {metered && !short && !loading && (
+        <span className="text-xs text-muted-foreground" data-cy={`ai-tokens-left-${feature}`}>
+          {formatTokens(status.credits?.balance ?? 0)} left
+        </span>
+      )}
     </span>
   )
 }

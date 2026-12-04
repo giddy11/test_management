@@ -1,7 +1,7 @@
 // modules/ai/domain/features.ts
 // THE list of AI features. A feature's id is its key in the usage log, the
-// per-feature model map (ai_credentials.feature_models) and the credit price
-// list. The client mirrors this tuple in client/src/types/ai.types.ts — keep
+// per-feature model map (ai_credentials.feature_models). The client mirrors
+// this tuple in client/src/types/ai.types.ts — keep
 // the two in step.
 export const AI_FEATURES = [
   "bug_report_draft",

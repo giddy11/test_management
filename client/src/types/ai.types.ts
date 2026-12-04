@@ -102,12 +102,14 @@ export interface AiStatus {
   providerLabel: string | null
   model: string | null
   storageReady: boolean
-  credits: { balance: number; price: number } | null
+  // The person's token balance; null = the organisation doesn't meter AI use.
+  credits: { balance: number } | null
 }
 
 // ── Drafts ────────────────────────────────────────────────────────────────────
 
-// Common to every draft: which model wrote it and what it cost.
+// Common to every draft: which model wrote it and how many tokens it used
+// (creditsCharged keeps its name so older VS Code extensions keep working).
 export interface AiDraftMeta {
   provider: AiProviderId
   model: string
@@ -219,7 +221,7 @@ export interface AiUsageReport {
   errors: { errorKind: string; count: number }[]
 }
 
-// ── Credits ───────────────────────────────────────────────────────────────────
+// ── Tokens ───────────────────────────────────────────────────────────────────
 
 export type AiCreditTransactionType = "grant" | "adjustment" | "usage" | "refund" | "purchase"
 
@@ -236,10 +238,9 @@ export interface AiCreditHistoryEntry {
 }
 
 export interface AiCreditsSummary {
-  // false = the organisation hasn't priced anything; AI on its key is free.
+  // false = the organisation doesn't meter AI use; AI on its key is free.
   metered: boolean
   balance: number
-  prices: Record<AiFeature, number>
   history: AiCreditHistoryEntry[]
 }
 
@@ -250,13 +251,23 @@ export interface AiCreditAccount {
   balance: number
 }
 
+// The organisation at a glance (ai.managecredits).
+export interface AiCreditsOrgSummary {
+  metered: boolean
+  // Tokens still held by everyone on the team, added up.
+  totalBalance: number
+  // This calendar month.
+  usedThisMonth: number
+  givenThisMonth: number
+}
+
 export interface GrantAiCreditsPayload {
   userId: string
   amount: number
   note?: string | null
 }
 
-export const credits = (n: number) => `${n} credit${Math.abs(n) === 1 ? "" : "s"}`
+export const formatTokens = (n: number) => `${n.toLocaleString("en-US")} token${Math.abs(n) === 1 ? "" : "s"}`
 
 export const featureLabel = (id: string | null) =>
   AI_FEATURES.find((f) => f.id === id)?.label ?? id ?? ""

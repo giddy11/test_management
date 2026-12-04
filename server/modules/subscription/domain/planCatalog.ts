@@ -53,7 +53,7 @@ export const LIMITS = [
   { key: "test_cases", label: "Test cases", unit: "cases" },
   { key: "client_companies", label: "Client companies", unit: "companies" },
   { key: "storage_gb", label: "Attachment storage", unit: "GB" },
-  { key: "ai_credits_monthly", label: "AI credits each month", unit: "credits" },
+  { key: "ai_credits_monthly", label: "AI tokens each month", unit: "tokens" },
   { key: "activity_log_days", label: "Activity log history", unit: "days" },
 ] as const;
 export type LimitKey = (typeof LIMITS)[number]["key"];
@@ -88,7 +88,7 @@ export const DEFAULT_ENTITLEMENTS: Record<PlanKey, PlanEntitlements> = {
       test_cases: null,
       client_companies: 10,
       storage_gb: 5,
-      ai_credits_monthly: 100,
+      ai_credits_monthly: 1_000_000,
       activity_log_days: 365,
     },
   },
@@ -100,7 +100,7 @@ export const DEFAULT_ENTITLEMENTS: Record<PlanKey, PlanEntitlements> = {
       test_cases: null,
       client_companies: null,
       storage_gb: 25,
-      ai_credits_monthly: 500,
+      ai_credits_monthly: 5_000_000,
       activity_log_days: null,
     },
   },

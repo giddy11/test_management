@@ -3,7 +3,7 @@
 // an addition that would take it past what its plan includes.
 //
 // What happens at a limit: nothing is deleted or hidden. Adding more (a
-// person, a project, test cases, a client company, an upload, AI credits) is
+// person, a project, test cases, a client company, an upload, AI tokens) is
 // refused with a clear message until the organisation upgrades or removes
 // something. The one exception is the activity log, where older entries drop
 // out of view (they are kept, and come back on a plan with longer history).
@@ -37,7 +37,7 @@ const NOUNS: Record<CountedLimit, [string, string]> = {
   test_cases: ["test case", "test cases"],
   client_companies: ["client company", "client companies"],
   storage_gb: ["GB of attachment storage", "GB of attachment storage"],
-  ai_credits_monthly: ["AI credit a month", "AI credits a month"],
+  ai_credits_monthly: ["AI token a month", "AI tokens a month"],
 };
 
 const ADVICE: Record<CountedLimit, string> = {
@@ -125,9 +125,9 @@ export class PlanLimitsService {
           [organizationId]
         );
       case "ai_credits_monthly":
-        // Credits given out (granted) since the start of this calendar month.
+        // Tokens given out (granted) since the start of this calendar month.
         return this.one(
-          `SELECT COALESCE(SUM("amount"), 0)::int AS n
+          `SELECT COALESCE(SUM("amount"), 0)::bigint AS n
              FROM "ai_credit_transactions"
             WHERE "organization_id" = $1 AND "type" = 'grant' AND "amount" > 0
               AND "created_at" >= date_trunc('month', now())`,
@@ -208,7 +208,7 @@ export class PlanLimitsService {
     if (key === "ai_credits_monthly") {
       message =
         max === 0
-          ? `Your ${plan.planName} plan doesn't include AI credits to give out. People can still use AI with their own key.`
+          ? `Your ${plan.planName} plan doesn't include AI tokens to give out. People can still use AI with their own key.`
           : `Your ${plan.planName} plan includes ${fmt(max)} ${noun(max)}, and ${fmt(used)} have been given out this month. You can give up to ${fmt(Math.max(0, max - used))} more until next month.`;
     } else if (key === "storage_gb") {
       message = `Your ${plan.planName} plan includes ${fmt(max)} ${noun(max)}, and ${fmt(used)} GB is used. This upload (${fmt(adding)} GB) won't fit.`;

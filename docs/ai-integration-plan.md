@@ -105,22 +105,25 @@ server/
 ```
 
 Phase 2 (credits) adds `entities/aiCreditAccount.entity.ts`, `aiCreditTransaction.entity.ts`,
-`aiSettings.entity.ts` (per-org `credit_prices`), `repositories/aiCredit.repository.ts` (the atomic
+`aiSettings.entity.ts` (per-org `metered` switch — originally per-feature `credit_prices`), `repositories/aiCredit.repository.ts` (the atomic
 `UPDATE … WHERE balance + $2 >= 0 RETURNING` + ledger row in one transaction), `services/aiCredit.service.ts`
 (the real `AiCreditCharger`, now `AiService`'s default), `domain/credits.ts`, and migration
 `1783520000000-AddAiCredits.ts` (tables + `ai.managecredits` grant).
 
-Credit routes (under `/api/v1/ai`):
+**Update — token balances.** A balance is now a number of model *tokens* (input + output, as the provider reports them), not credits priced per feature. `AiService` checks the balance before a request (402 `no_credits` when empty) and, after it succeeds, `charge.settle(tokens)` takes what it actually used — never below zero. A failed request costs nothing, so there is no refund step. Migration `1783790000000-AiTokenBalances.ts` adds `ai_settings.metered` and scales saved plan allowances ×10,000; `1783800000000-ScaleAiBalances.ts` applies the same ×10,000 to existing balances and the ledger (and widens them to `bigint`). The tables, routes, the `ai.managecredits` permission and the `creditsCharged` response field keep their original names.
+
+Token routes (under `/api/v1/ai`):
 
 | Method | Path | Guard |
 |---|---|---|
-| GET | `/me/credits?page&limit` — balance, prices, visible history | `ai.use` |
+| GET | `/me/credits?page&limit` — balance, visible history | `ai.use` |
 | POST | `/me/credits/clear-history` `{ dryRun? }` — hides, never deletes | `ai.use` |
+| GET | `/org/credits/summary` — tokens left across the team, used and given this month | `ai.managecredits` |
 | GET | `/org/credits/accounts?search&page&limit` | `ai.managecredits` |
 | POST | `/org/credits/grants` `{ userId, amount, note? }` — negative corrects, never below 0 | `ai.managecredits` |
-| GET / PUT | `/org/credits/prices` `{ prices: { feature: n } }` — 0 / absent = free | `ai.managecredits` |
+| GET / PUT | `/org/credits/metering` `{ metered: boolean }` — off = AI on the org key is free | `ai.managecredits` |
 
-"Credits off" is simply an organisation with no prices set: `/ai/status` then reports `credits: null`.
+"Metering off" is the default: `/ai/status` then reports `credits: null`.
 
 ### 3.2 Client
 

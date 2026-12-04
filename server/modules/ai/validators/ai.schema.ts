@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { AI_PROVIDERS } from "../../../infrastructure/ai/aiProvider";
 import { AI_FEATURES } from "../domain/features";
-import { MAX_CREDIT_GRANT, MAX_CREDIT_PRICE } from "../domain/credits";
+import { MAX_CREDIT_GRANT } from "../domain/credits";
 
 const provider = z.enum(AI_PROVIDERS);
 const feature = z.enum(AI_FEATURES);
@@ -146,7 +146,7 @@ export const usageReportSchema = z.object({
   }),
 });
 
-// ── Credits ───────────────────────────────────────────────────────────────────
+// ── Tokens ───────────────────────────────────────────────────────────────────
 
 const pageQuery = {
   page: z.coerce.number().int().min(1).default(1),
@@ -170,18 +170,16 @@ export const grantCreditsSchema = z.object({
     userId: z.string().uuid(),
     amount: z
       .number()
-      .int("Use a whole number of credits")
+      .int("Use a whole number of tokens")
       .min(-MAX_CREDIT_GRANT)
       .max(MAX_CREDIT_GRANT)
-      .refine((n) => n !== 0, "Enter a number of credits other than 0"),
+      .refine((n) => n !== 0, "Enter a number of tokens other than 0"),
     note: z.string().trim().max(300).nullable().optional(),
   }),
 });
 
-export const creditPricesSchema = z.object({
-  body: z.object({
-    prices: z.record(feature, z.number().int().min(0).max(MAX_CREDIT_PRICE)),
-  }),
+export const creditMeteringSchema = z.object({
+  body: z.object({ metered: z.boolean() }),
 });
 
 export type SaveCredentialBody = z.infer<typeof saveCredentialSchema>["body"];

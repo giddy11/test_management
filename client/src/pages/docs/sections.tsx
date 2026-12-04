@@ -335,7 +335,7 @@ const ALL_SECTIONS: DocSection[] = [
         <UL>
           <li>
             <Strong>Organisation administrator</Strong> — everything inside your organisation:
-            people, roles, every project, reporting, AI keys and credits, and setting up IT requests.
+            people, roles, every project, reporting, AI keys and tokens, and setting up IT requests.
           </li>
           <li>
             <Strong>Test lead</Strong>, <Strong>QA engineer</Strong>, <Strong>Tester</Strong> — work
@@ -1863,8 +1863,8 @@ const ALL_SECTIONS: DocSection[] = [
           </li>
           <li>
             <Strong>AI</Strong> — whether AI is set up for you and which key and model it uses; your
-            own AI key (if allowed); your AI credits. Administrators also manage the organisation’s
-            keys, the model for each feature, credit prices and a usage report. See{" "}
+            own AI key (if allowed); your AI tokens. Administrators also manage the organisation’s
+            keys, the model for each feature, token balances and a usage report. See{" "}
             <a href="#ai-assistant" className="font-medium text-primary hover:underline">AI assistance</a>.
           </li>
           <li>
@@ -1973,8 +1973,9 @@ const ALL_SECTIONS: DocSection[] = [
           <H3>Who pays for AI?</H3>
           <P>
             Your organisation brings its own key from an AI provider and is billed by that provider.
-            Administrators can price AI features in credits so usage stays fair; people with their
-            own key use it at their own cost and spend no credits.
+            Administrators can count AI use in tokens, giving each person a balance that every request
+            draws down by what it actually uses, so usage stays fair; people with their own key use it
+            at their own cost and spend no tokens.
           </P>
         </div>
         <div>
@@ -2041,14 +2042,15 @@ const ALL_SECTIONS: DocSection[] = [
           </li>
           <li>Optionally choose a <Strong>model for each feature</Strong> — a faster one for drafts, a stronger one for triage.</li>
           <li>
-            Optionally set <Strong>credit prices</Strong> per feature and give people credits. With
-            no prices set, AI is simply free to use on the organisation’s key.
+            Optionally turn on <Strong>token metering</Strong> and give people tokens. Each request then
+            takes the tokens the model used (what it read plus what it wrote). With metering off, AI is
+            simply free to use on the organisation’s key.
           </li>
           <li>Check the <Strong>usage report</Strong> for requests, failures and who’s using it.</li>
         </OL>
         <P>
           People allowed their own key can add one under <Strong>Settings → AI → My own AI key</Strong>
-          ; it’s used instead of the organisation’s, billed to them, and never costs credits. Your
+          ; it’s used instead of the organisation’s, billed to them, and never costs tokens. Your
           server needs <Code>AI_KEYS_SECRET</Code> set before any key can be saved.
         </P>
 
@@ -2124,7 +2126,7 @@ const ALL_SECTIONS: DocSection[] = [
         <H3>If it doesn’t work</H3>
         <UL>
           <li><Strong>“AI isn’t set up yet”</Strong> — no key has been added. Use the <Strong>Set up AI to get suggestions</Strong> link, or ask an administrator.</li>
-          <li><Strong>Not enough credits</Strong> — your balance doesn’t cover the feature’s price. An administrator can give you more.</li>
+          <li><Strong>Out of tokens</Strong> — your balance has run out. An administrator can give you more.</li>
           <li><Strong>Too many requests</Strong> — there’s a limit of about 30 AI requests per person every 15 minutes.</li>
           <li>Whatever happens, the form still works by hand — the AI is a shortcut, never a requirement.</li>
         </UL>

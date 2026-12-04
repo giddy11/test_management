@@ -62,6 +62,6 @@ export interface AiStatusDTO {
   providerLabel: string | null;
   model: string | null;
   storageReady: boolean;
-  // Phase 2 (credits) fills this in; null = no metering.
-  credits: { balance: number; price: number } | null;
+  // The person's token balance; null = no metering in this organisation.
+  credits: { balance: number } | null;
 }

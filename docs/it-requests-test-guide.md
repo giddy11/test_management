@@ -721,7 +721,7 @@ each form: **AI assistant — describe … in your own words**.
 
 #### R-04 AI isn't available
 - [ ] ✅ With no AI key saved: the panel shows **Set up AI to get suggestions** (linking to Settings → AI); the form works normally
-- [ ] ✅ With credit prices set and Tess at 0 credits: a clear *not enough credits* message; the form still works
+- [ ] ✅ With token metering on and Tess at 0 tokens: a clear *out of tokens* message; the form still works
 - [ ] ✅ After about 30 AI requests in 15 minutes: a "please wait" message; it works again later
 - [ ] ✅ Admin → **Settings → AI → usage report** shows the requests by feature (bug drafts, feature request drafts, IT request suggestions, IT request triage), with failures and the people using it
 

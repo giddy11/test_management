@@ -11,7 +11,7 @@ Generates step-by-step testing guides from your code and saves them to ServiceDe
 3. The agent writes the guide in parts (overview, then one section at a time). ServiceDesk4u checks each part as it arrives.
 4. When the agent finishes, the guide is saved to your ServiceDesk4u project as a **draft**.
 
-The model calls go through your ServiceDesk4u server, so the organisation's AI keys, credit prices and usage log apply. Admins can price the feature and pin a model to it under **Settings → AI** (*Testing guide generator*). It is priced per step, and one guide takes many steps.
+The model calls go through your ServiceDesk4u server, so the organisation's AI keys, token balances and usage log apply. Admins can pin a model to the feature under **Settings → AI** (*Testing guide generator*). Every step uses tokens, and one guide takes many steps, so give the people who use it a healthy balance.
 
 ## What leaves your machine
 

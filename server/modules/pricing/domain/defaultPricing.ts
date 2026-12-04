@@ -116,7 +116,7 @@ const DEFAULT_BENEFITS: DefaultBenefit[] = [
   { id: "reports-api", label: "Full service reports and provisioning API", plans: ["enterprise"] },
   { id: "storage", label: "GB attachment storage", limit: "storage_gb", unlimitedLabel: "Unlimited attachment storage", plans: ALL },
   { id: "ai", label: "AI drafting with your own key", plans: ALL },
-  { id: "ai-credits", label: "AI credits each month", limit: "ai_credits_monthly", unlimitedLabel: "Unlimited AI credits", plans: ALL },
+  { id: "ai-credits", label: "AI tokens each month", limit: "ai_credits_monthly", unlimitedLabel: "Unlimited AI tokens", plans: ALL },
   { id: "activity-log", label: "Days of activity history", limit: "activity_log_days", unlimitedLabel: "Unlimited activity history", plans: ALL },
   { id: "email-support", label: "Email support", plans: ["standard"] },
   { id: "priority-support", label: "Priority support and onboarding", plans: ["enterprise"] },
@@ -341,7 +341,7 @@ export function normalisePricing(stored: StoredContent): PricingContent {
 const SINGULAR: Record<string, string> = {
   projects: "project",
   cases: "case",
-  credits: "credit",
+  tokens: "token",
   days: "day",
   seats: "seat",
   companies: "company",
@@ -377,7 +377,7 @@ export function durationOf(days: number): { count: number; unit: "day" | "month"
 /** "Projects" (or "{n} projects") with 1000 → "1,000 projects", with 1 → "1 project"; no limit → the unlimited wording. */
 export function limitLine(benefit: PricingBenefit, value: number | null): string | null {
   if (value === null) return benefit.unlimitedLabel.trim() || null;
-  // Nothing to boast about: "0 AI credits each month" stays off the card.
+  // Nothing to boast about: "0 AI tokens each month" stays off the card.
   if (value <= 0) return null;
   // The activity history limit is stored in days. When the wording says "days",
   // show it as years or months instead: "1 year of activity history".
@@ -395,7 +395,7 @@ export function limitLine(benefit: PricingBenefit, value: number | null): string
     line = `${num} ${rest}`;
   }
   if (duration) return line.replace(/\bdays?\b/i, duration.count === 1 ? duration.unit : `${duration.unit}s`);
-  return value === 1 ? line.replace(/\b(projects|cases|credits|days|seats|companies)\b/gi, (w) => SINGULAR[w.toLowerCase()] ?? w) : line;
+  return value === 1 ? line.replace(/\b(projects|cases|tokens|days|seats|companies)\b/gi, (w) => SINGULAR[w.toLowerCase()] ?? w) : line;
 }
 
 /**

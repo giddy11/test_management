@@ -26,7 +26,7 @@ const LIMIT_LABELS: Record<LimitKey, string> = {
   test_cases: "Test cases",
   client_companies: "Client companies",
   storage_gb: "Attachment storage (GB)",
-  ai_credits_monthly: "AI credits each month",
+  ai_credits_monthly: "AI tokens each month",
   activity_log_days: "Activity log history",
 }
 

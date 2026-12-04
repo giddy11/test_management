@@ -1,8 +1,9 @@
 // modules/ai/tests/ai.service.spec.ts
 // AiService with everything faked: provider (via the resolver), credentials,
-// usage log and credits. Covers charging only on the organisation's key,
-// refunds on every failure path, the one validation retry, the no-vision
-// retry, and the provider-error → user-message mapping.
+// usage log and token balances. Covers charging only on the organisation's
+// key, taking the tokens a request really used (and nothing when it fails),
+// the one validation retry, the no-vision retry, and the provider-error →
+// user-message mapping.
 import { z } from "zod";
 import { AiProviderError, type AiErrorKind, type AiProvider } from "../../../infrastructure/ai/aiProvider";
 import { AiService, type AiCreditCharger } from "../services/ai.service";
@@ -41,13 +42,14 @@ function setup(cred: ResolvedCredential | null = credential()) {
     statusFor: jest.fn(),
   };
   const usage = { create: jest.fn().mockResolvedValue(undefined) };
-  const refund = jest.fn().mockResolvedValue(undefined);
+  // settle reports back what it took: the tokens it was asked for.
+  const settle = jest.fn().mockImplementation(async (tokens: number) => tokens);
   const credits: jest.Mocked<AiCreditCharger> = {
-    charge: jest.fn().mockResolvedValue({ amount: 2, refund }),
+    charge: jest.fn().mockResolvedValue({ settle }),
     statusFor: jest.fn().mockResolvedValue(null),
   };
   const service = new AiService(credentials as any, usage as any, () => provider, credits);
-  return { service, provider, credentials, usage, credits, refund };
+  return { service, provider, credentials, usage, credits, settle };
 }
 
 const request = (extra: object = {}) => ({
@@ -76,7 +78,7 @@ describe("AiService.generateJson — happy path and billing", () => {
       provider: "anthropic",
       model: "claude-opus-5-5",
       source: "organization",
-      creditsCharged: 2,
+      creditsCharged: 140, // 100 in + 40 out, as the provider reported them
     });
     expect(provider.generate).toHaveBeenCalledWith(
       "sk-test-key-123456",
@@ -98,19 +100,37 @@ describe("AiService.generateJson — happy path and billing", () => {
     expect(JSON.stringify(row)).not.toContain("Draft a login test");
   });
 
-  it("charges credits on the organisation's key", async () => {
-    const { service, provider, credits } = setup(credential({ source: "organization" }));
-    provider.generate.mockResolvedValue(reply(GOOD));
-    await service.generateJson(actor, request());
+  it("checks the balance first, then takes the tokens the request used, on the organisation's key", async () => {
+    const { service, provider, credits, settle } = setup(credential({ source: "organization" }));
+    provider.generate.mockResolvedValue(reply(GOOD, 1200, 300));
+    const result = await service.generateJson(actor, request());
     expect(credits.charge).toHaveBeenCalledWith(actor, "feature_request_draft", { projectId: "project-1" });
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(settle).toHaveBeenCalledWith(1500);
+    expect(result.creditsCharged).toBe(1500);
+  });
+
+  it("takes only what was left when the request used more than the balance", async () => {
+    const { service, provider, settle } = setup();
+    settle.mockResolvedValue(40);
+    provider.generate.mockResolvedValue(reply(GOOD, 1200, 300));
+    expect((await service.generateJson(actor, request())).creditsCharged).toBe(40);
   });
 
   it("never charges a user's own key", async () => {
-    const { service, provider, credits } = setup(credential({ source: "user" }));
+    const { service, provider, credits, settle } = setup(credential({ source: "user" }));
     provider.generate.mockResolvedValue(reply(GOOD));
     const result = await service.generateJson(actor, request());
     expect(credits.charge).not.toHaveBeenCalled();
+    expect(settle).not.toHaveBeenCalled();
     expect(result.creditsCharged).toBe(0);
+  });
+
+  it("charges nothing when the organisation doesn't meter AI use", async () => {
+    const { service, provider, credits } = setup();
+    credits.charge.mockResolvedValue(null);
+    provider.generate.mockResolvedValue(reply(GOOD));
+    expect((await service.generateJson(actor, request())).creditsCharged).toBe(0);
   });
 
   it("still succeeds when the usage log write fails", async () => {
@@ -150,15 +170,15 @@ describe("AiService.generateJson — unusable replies", () => {
     expect(usage.create.mock.calls[0][0]).toMatchObject({ inputTokens: 22, outputTokens: 11, status: "ok" });
   });
 
-  it("fails with bad_output after two unusable replies, refunds, and logs the tokens", async () => {
-    const { service, provider, usage, refund } = setup();
+  it("fails with bad_output after two unusable replies, takes no tokens, and logs them", async () => {
+    const { service, provider, usage, settle } = setup();
     provider.generate.mockResolvedValue(reply("not json at all", 10, 5));
 
     const err = await service.generateJson(actor, request()).catch((e) => e);
 
     expect(err).toMatchObject({ statusCode: 502, reason: "bad_output" });
     expect(err.message).toContain("unexpected format");
-    expect(refund).toHaveBeenCalledTimes(1);
+    expect(settle).not.toHaveBeenCalled();
     expect(usage.create.mock.calls[0][0]).toMatchObject({
       status: "error",
       errorKind: "invalid_output",
@@ -214,7 +234,7 @@ describe("AiService — provider failures become actionable messages", () => {
     ["truncated", 502, "bad_output", "cut off"],
     ["unavailable", 502, "unreachable", "did not respond"],
   ])("%s → %d %s", async (kind, status, reason, text) => {
-    const { service, provider, refund, usage } = setup();
+    const { service, provider, settle, usage } = setup();
     provider.generate.mockRejectedValue(new AiProviderError(kind, "raw vendor detail sk-secret", 400));
 
     const err = await service.generateJson(actor, request()).catch((e) => e);
@@ -223,7 +243,8 @@ describe("AiService — provider failures become actionable messages", () => {
     expect(err.message).toContain(text);
     // The vendor's own words stay in the logs.
     expect(err.message).not.toContain("raw vendor detail");
-    expect(refund).toHaveBeenCalledTimes(1);
+    // A failed request costs the person nothing.
+    expect(settle).not.toHaveBeenCalled();
     expect(usage.create.mock.calls[0][0]).toMatchObject({ status: "error", errorKind: kind });
   });
 
@@ -231,14 +252,6 @@ describe("AiService — provider failures become actionable messages", () => {
     const { service, provider } = setup(credential({ source: "user" }));
     provider.generate.mockRejectedValue(new AiProviderError("auth", "bad key", 401));
     await expect(service.generateJson(actor, request())).rejects.toThrow("Anthropic rejected your API key");
-  });
-
-  it("still throws the mapped error when the refund itself fails", async () => {
-    const { service, provider, refund } = setup();
-    jest.spyOn(console, "error").mockImplementation(() => undefined);
-    refund.mockRejectedValue(new Error("db down"));
-    provider.generate.mockRejectedValue(new AiProviderError("rate_limit", "429"));
-    await expect(service.generateJson(actor, request())).rejects.toMatchObject({ reason: "busy" });
   });
 });
 
