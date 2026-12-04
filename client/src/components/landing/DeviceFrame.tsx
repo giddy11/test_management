@@ -35,7 +35,7 @@ export function BrowserFrame({ path, children, className }: BrowserFrameProps) {
           className="flex h-6 min-w-0 flex-1 items-center rounded-md bg-background px-2.5 text-[11px] text-muted-foreground"
           aria-hidden
         >
-          <span className="truncate">testmate.app{path}</span>
+          <span className="truncate">servicedesk4u.com{path}</span>
         </div>
       </div>
       {children}
