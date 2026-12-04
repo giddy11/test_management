@@ -34,6 +34,15 @@ async function bootstrap() {
     SubscriptionReminderService.Instance.start();
   } catch (err) {
     console.error("[Startup] Failed to start server:", err);
+    // The usual cause is the database being unreachable, which the raw error
+    // doesn't make obvious. Say which host, and what to check.
+    if (["ENOTFOUND", "ECONNREFUSED", "ETIMEDOUT", "EAI_AGAIN"].includes(err && err.code)) {
+      console.error(
+        `[Startup] The database at ${env.db.host}:${env.db.port} can't be reached (${err.code}). ` +
+          "Check: this machine is online (and any VPN), DB_HOST/DB_PORT in your .env, and that the database service is running " +
+          "(hosted free databases are powered off when idle)."
+      );
+    }
     process.exit(1);
   }
 }
