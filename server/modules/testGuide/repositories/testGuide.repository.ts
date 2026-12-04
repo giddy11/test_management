@@ -27,7 +27,37 @@ export interface GuideRow {
   updatedAt: Date;
 }
 
-export type GuideListRow = Omit<GuideRow, "content" | "source">;
+// What a person was asked to test: the whole guide (sectionIds null) or some sections.
+export interface MyAssignmentRow {
+  sectionIds: string[] | null;
+  dueDate: string | null; // YYYY-MM-DD
+}
+
+export type GuideListRow = Omit<GuideRow, "content" | "source"> & {
+  assigneeCount: number;
+  // Set when the caller is one of the guide's testers.
+  myAssignment: MyAssignmentRow | null;
+};
+
+export interface AssigneeRow {
+  userId: string;
+  name: string;
+  sectionIds: string[] | null;
+  dueDate: string | null;
+}
+
+export interface NewAssignee {
+  userId: string;
+  sectionIds: string[] | null;
+  dueDate: string | null;
+}
+
+export interface MarkRow {
+  guideId: string;
+  userId: string;
+  checkId: string;
+  status: TestGuideCheckStatus;
+}
 
 export interface CheckRow {
   checkId: string;
@@ -107,10 +137,14 @@ export class TestGuideRepository {
 
   // Published guides, plus drafts when `includeDraftsFor` says whose:
   // "all" for the project's managers, a user id for everyone else (their own).
+  // `viewerId` is the caller: it fills in myAssignment, and assignedToMe keeps
+  // only the guides they were asked to test.
   async list(params: {
     projectId: string;
     status?: TestGuideStatus;
     includeDraftsFor: "all" | string;
+    viewerId: string;
+    assignedToMe?: boolean;
     page: number;
     limit: number;
   }): Promise<{ rows: GuideListRow[]; total: number }> {
@@ -124,17 +158,28 @@ export class TestGuideRepository {
       args.push(params.includeDraftsFor);
       filter += ` AND (g."status" = 'published' OR g."created_by_id" = $${args.length})`;
     }
+    // The viewer is a parameter only where the SQL uses it: Postgres refuses a
+    // parameter that nothing references.
+    const withViewer = [...args, params.viewerId];
+    const viewer = `$${withViewer.length}`;
+    if (params.assignedToMe) {
+      filter += ` AND EXISTS (SELECT 1 FROM "test_guide_assignees" m WHERE m."guide_id" = g."id" AND m."user_id" = ${viewer})`;
+    }
+    const countArgs = params.assignedToMe ? withViewer : args;
     const [rows, count] = await Promise.all([
       AppDataSource.query(
-        `SELECT ${LIST_COLUMNS}
+        `SELECT ${LIST_COLUMNS},
+                (SELECT COUNT(*)::int FROM "test_guide_assignees" n WHERE n."guide_id" = g."id") AS "assigneeCount",
+                (SELECT json_build_object('sectionIds', a."section_ids", 'dueDate', a."due_date"::text)
+                   FROM "test_guide_assignees" a WHERE a."guide_id" = g."id" AND a."user_id" = ${viewer}) AS "myAssignment"
            FROM "test_guides" g
            LEFT JOIN "users" u ON u."id" = g."created_by_id"
           WHERE ${filter}
           ORDER BY g."created_at" DESC
-          LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
-        [...args, params.limit, getOffset(params.page, params.limit)]
+          LIMIT $${withViewer.length + 1} OFFSET $${withViewer.length + 2}`,
+        [...withViewer, params.limit, getOffset(params.page, params.limit)]
       ),
-      AppDataSource.query(`SELECT COUNT(*)::int AS n FROM "test_guides" g WHERE ${filter}`, args),
+      AppDataSource.query(`SELECT COUNT(*)::int AS n FROM "test_guides" g WHERE ${filter}`, countArgs),
     ]);
     return { rows, total: Number(count[0]?.n ?? 0) };
   }
@@ -220,6 +265,74 @@ export class TestGuideRepository {
           AND ($3::text = 'all' OR g."status" = 'published' OR g."created_by_id"::text = $3)
         LIMIT 50`,
       [bugId, projectId, includeDraftsFor]
+    );
+  }
+
+  // The guide's testers, oldest assignment first. A guide has at most 50.
+  findAssignees(guideId: string): Promise<AssigneeRow[]> {
+    return AppDataSource.query(
+      `SELECT a."user_id" AS "userId", TRIM(CONCAT(u."first_name", ' ', u."last_name")) AS "name",
+              a."section_ids" AS "sectionIds", a."due_date"::text AS "dueDate"
+         FROM "test_guide_assignees" a
+         JOIN "users" u ON u."id" = a."user_id"
+        WHERE a."guide_id" = $1
+        ORDER BY a."created_at", a."user_id"
+        LIMIT 50`,
+      [guideId]
+    );
+  }
+
+  // Makes `rows` the guide's whole set of testers: drops everyone else, keeps
+  // (and updates) the rest, adds the new ones. One transaction.
+  async replaceAssignees(guideId: string, rows: NewAssignee[], assignedById: string): Promise<void> {
+    await AppDataSource.transaction(async (m) => {
+      await m.query(`DELETE FROM "test_guide_assignees" WHERE "guide_id" = $1 AND NOT ("user_id" = ANY($2::uuid[]))`, [
+        guideId,
+        rows.map((r) => r.userId),
+      ]);
+      for (const r of rows) {
+        await m.query(
+          `INSERT INTO "test_guide_assignees" ("guide_id", "user_id", "section_ids", "due_date", "assigned_by_id")
+           VALUES ($1, $2, $3::jsonb, $4::date, $5)
+           ON CONFLICT ("guide_id", "user_id")
+             DO UPDATE SET "section_ids" = EXCLUDED."section_ids", "due_date" = EXCLUDED."due_date", "updated_at" = now()`,
+          [guideId, r.userId, r.sectionIds ? JSON.stringify(r.sectionIds) : null, r.dueDate, assignedById]
+        );
+      }
+    });
+  }
+
+  // These people's ticks on one guide: progress per tester. Bounded by
+  // testers × the guide's check count.
+  marksForUsers(guideId: string, userIds: string[]): Promise<MarkRow[]> {
+    if (!userIds.length) return Promise.resolve([]);
+    return AppDataSource.query(
+      `SELECT "guide_id" AS "guideId", "user_id" AS "userId", "check_id" AS "checkId", "status"
+         FROM "test_guide_checks"
+        WHERE "guide_id" = $1 AND "user_id" = ANY($2::uuid[])
+        LIMIT 20000`,
+      [guideId, userIds]
+    );
+  }
+
+  // One person's ticks across several guides: their "assigned to me" progress.
+  marksForGuides(guideIds: string[], userId: string): Promise<MarkRow[]> {
+    if (!guideIds.length) return Promise.resolve([]);
+    return AppDataSource.query(
+      `SELECT "guide_id" AS "guideId", "user_id" AS "userId", "check_id" AS "checkId", "status"
+         FROM "test_guide_checks"
+        WHERE "guide_id" = ANY($1::uuid[]) AND "user_id" = $2
+        LIMIT 20000`,
+      [guideIds, userId]
+    );
+  }
+
+  // Just the bodies of some guides, to work out progress on a list page.
+  contentsByIds(ids: string[]): Promise<{ id: string; content: object }[]> {
+    if (!ids.length) return Promise.resolve([]);
+    return AppDataSource.query(
+      `SELECT "id", "content" FROM "test_guides" WHERE "id" = ANY($1::uuid[]) AND "deleted_at" IS NULL`,
+      [ids]
     );
   }
 

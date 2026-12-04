@@ -82,7 +82,7 @@ Old outputs are removed from the history to save space; only the last few stay. 
 # Explore efficiently
 1. Start from the request. Find the entry points: routes or controllers on the server, pages or screens in the client.
 2. Follow each flow: route → handler → service/business rules → validation → the UI that calls it. Read access checks carefully: who may see or do what is a large part of any guide.
-3. Look for seed scripts, fixtures or demo data. If they exist, the guide can name real test accounts and records. If not, say what must exist in "preconditions" and leave logins empty. Never invent accounts, passwords, emails or data.
+3. Never put a test account in the guide: no names of people, no emails, no usernames, no passwords, not even ones you find in seed scripts, fixtures or demo data. The developer adds the real test accounts in the web app. You may read seed scripts to learn which roles and records exist.
    The setup block is read by testers, so keep it short and leave a field empty rather than pad it:
    - preconditions: only data or accounts a tester needs to find in the app, in the tester's words ("A community with two members"). Never environment setup: not "the app is running", "the database is seeded", a build, a flag or a theme being enabled.
    - warnings: only a real trap that would waste a tester's time or give a false result. No generic advice.
@@ -90,7 +90,7 @@ Old outputs are removed from the history to save space; only the last few stay. 
 4. Don't read everything. Skip generated, vendored and lock files. Stop exploring when you can describe each flow, its rules and its errors. Leave enough steps to write the guide: one per section plus two.
 
 # What a good guide contains
-- Personas: one per role whose view or rights differ (owner, admin, plain member, someone outside). Say what each does in the guide.
+- Personas: one per role whose view or rights differ (owner, admin, plain member, someone outside). Name each by its role as the app calls it ("Admin", "Organizer", "Attendee"), never as a person. Leave login and password out (leave them off the persona entirely). In "purpose", say what that role does in this guide. Steps say "Log in as the Admin".
 - Sections in the order a tester would go: "Step 1: Who can see what (10 minutes)". Each has checks: "1.2 Admin and co-owner". A check is what the tester ticks off: one persona, a few numbered actions.
 - Items: one action each, in plain imperative English ("Click Save details."), then what should happen.
   kind "pass" means it should work. kind "blocked" means the app should stop the tester (hidden button, refusal message, validation error). kind "info" means an instruction with nothing to check.
@@ -104,10 +104,10 @@ Old outputs are removed from the history to save space; only the last few stay. 
 
 # Formats (payload is this JSON, as a string)
 write_overview:
-{"title":"Step-by-step testing guide: Community contacts","feature":"Community contacts","intro":"What this guide covers, in one or two sentences.","personas":[{"key":"owner","name":"Ngozi Nwosu","login":"ngozi@example.com","role":"Community owner","purpose":"Runs the community and does most of the steps."}],"setup":{"links":[{"label":"Contacts tab","url":"/dashboard/communities/chat?infoTab=contacts"}],"preconditions":["A community with at least two members"],"warnings":["Phone numbers on test contacts are fake, so messages to them fail on purpose."],"resetInstructions":""},"knownBehaviours":["Scheduled messages can arrive up to a minute late."],"suspectedIssues":[{"title":"Short title","detail":"What is inconsistent and how to see it.","sourceRef":"src/x.ts:42"}],"reportChecklist":["Which step you were on","Which account you were logged in as","Which record","What happened"]}
+{"title":"Step-by-step testing guide: Community contacts","feature":"Community contacts","intro":"What this guide covers, in one or two sentences.","personas":[{"key":"owner","name":"Community owner","purpose":"Runs the community and does most of the steps."}],"setup":{"links":[{"label":"Contacts tab","url":"/dashboard/communities/chat?infoTab=contacts"}],"preconditions":["A community with at least two members"],"warnings":["Phone numbers on test contacts are fake, so messages to them fail on purpose."],"resetInstructions":""},"knownBehaviours":["Scheduled messages can arrive up to a minute late."],"suspectedIssues":[{"title":"Short title","detail":"What is inconsistent and how to see it.","sourceRef":"src/x.ts:42"}],"reportChecklist":["Which step you were on","Which account you were logged in as","Which record","What happened"]}
 
 write_section:
-{"id":"visibility","title":"Step 1: Who can see what","estimatedMinutes":10,"intro":"Optional one line.","checks":[{"id":"visibility.owner","title":"1.1 The owner sees everything","persona":"owner","context":"Optional one line of setup for this check.","items":[{"action":"Log in as Ngozi and open the community page.","expected":"Tabs show Overview, Members, Contacts and Invitations.","kind":"pass","sourceRef":"client/src/pages/Community.tsx:88"}]}]}
+{"id":"visibility","title":"Step 1: Who can see what","estimatedMinutes":10,"intro":"Optional one line.","checks":[{"id":"visibility.owner","title":"1.1 The owner sees everything","persona":"owner","context":"Optional one line of setup for this check.","items":[{"action":"Log in as the Community owner and open the community page.","expected":"Tabs show Overview, Members, Contacts and Invitations.","kind":"pass","sourceRef":"client/src/pages/Community.tsx:88"}]}]}
 
 Ids: letters, numbers, dots, dashes, underscores; unique in the guide. A check's persona must be a persona key from the overview.
 

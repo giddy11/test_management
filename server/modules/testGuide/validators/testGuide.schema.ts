@@ -18,6 +18,8 @@ export const fetchTestGuidesSchema = z.object({
   query: z.object({
     projectId: uuid,
     status: z.enum(TEST_GUIDE_STATUSES).optional(),
+    // "me": only the guides assigned to the caller.
+    assignedTo: z.enum(["me"]).optional(),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(20),
   }),
@@ -45,6 +47,36 @@ export const updateTestGuideSchema = z.object({
       source: testGuideSourceSchema.optional(),
     })
     .refine((b) => Object.keys(b).length > 0, { message: "At least one field must be provided" }),
+});
+
+const calendarDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-03-31")
+  .refine((d) => {
+    const t = new Date(`${d}T00:00:00Z`);
+    return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
+  }, "That date doesn't exist");
+
+// Replaces the whole set of testers on a guide. sectionIds null or left out:
+// the whole guide; a list: only those sections.
+export const assignGuideSchema = z.object({
+  params: z.object({ id: uuid }),
+  body: z.object({
+    assignees: z
+      .array(
+        z.object({
+          userId: uuid,
+          sectionIds: z
+            .array(z.string().trim().min(1).max(64))
+            .min(1, "Pick at least one section, or leave it as the whole guide")
+            .max(100)
+            .nullable()
+            .optional(),
+          dueDate: calendarDate.nullable().optional(),
+        })
+      )
+      .max(50),
+  }),
 });
 
 export const setTestGuideStatusSchema = z.object({

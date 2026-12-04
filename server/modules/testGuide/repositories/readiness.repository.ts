@@ -73,6 +73,18 @@ export class ReadinessRepository {
     );
   }
 
+  // How many of these guides each person was asked to test.
+  assignedCounts(guideIds: string[]): Promise<{ userId: string; guides: number }[]> {
+    if (!guideIds.length) return Promise.resolve([]);
+    return AppDataSource.query(
+      `SELECT "user_id" AS "userId", COUNT(*)::int AS "guides"
+         FROM "test_guide_assignees"
+        WHERE "guide_id" = ANY($1::uuid[])
+        GROUP BY "user_id"`,
+      [guideIds]
+    );
+  }
+
   testerActivity(guideIds: string[]): Promise<TesterActivityRow[]> {
     if (!guideIds.length) return Promise.resolve([]);
     return AppDataSource.query(

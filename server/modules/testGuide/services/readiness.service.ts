@@ -61,7 +61,14 @@ export interface ReadinessDTO {
     note: string | null;
     bug: { id: string; referenceCode: string; title: string; status: string; severity: string } | null;
   }[];
-  testers: { userId: string; name: string; marks: number; issues: number; lastAt: string | null }[];
+  testers: {
+    userId: string;
+    name: string;
+    marks: number;
+    issues: number;
+    lastAt: string | null;
+    assignedGuides: number; // published guides they were asked to test
+  }[];
 }
 
 const aiReplySchema = z.object({
@@ -141,11 +148,13 @@ export class ReadinessService {
   private async build(projectId: string): Promise<{ dto: ReadinessDTO; states: CheckState[] }> {
     const guides = await this.repo.publishedGuides(projectId);
     const ids = guides.map((g) => g.id);
-    const [marks, activity, memberRows] = await Promise.all([
+    const [marks, activity, memberRows, assigned] = await Promise.all([
       this.repo.latestMarks(ids),
       this.repo.testerActivity(ids),
       this.members.findByProject(projectId),
+      this.repo.assignedCounts(ids),
     ]);
+    const assignedTo = new Map(assigned.map((a) => [a.userId, a.guides]));
     const bugRows = await this.repo.bugs([...new Set(marks.map((m) => m.bugId).filter((x): x is string => Boolean(x)))]);
     const bugs = new Map(
       bugRows.map((b) => [b.id, { ...b, referenceCode: formatReferenceCode("BF", b.bugNumber, b.createdAt) as string }])
@@ -245,10 +254,18 @@ export class ReadinessService {
         marks: a?.marks ?? 0,
         issues: a?.issues ?? 0,
         lastAt: a?.lastAt ? new Date(a.lastAt).toISOString() : null,
+        assignedGuides: assignedTo.get(u.id) ?? 0,
       });
     }
     for (const a of byUser.values()) {
-      testers.push({ userId: a.userId, name: a.name, marks: a.marks, issues: a.issues, lastAt: new Date(a.lastAt).toISOString() });
+      testers.push({
+        userId: a.userId,
+        name: a.name,
+        marks: a.marks,
+        issues: a.issues,
+        lastAt: new Date(a.lastAt).toISOString(),
+        assignedGuides: assignedTo.get(a.userId) ?? 0,
+      });
     }
     testers.sort((a, b) => b.marks - a.marks);
 
@@ -291,6 +308,7 @@ export class ReadinessService {
         [
           `Steps: ${dto.totals.checks}. Passed ${dto.totals.passed}, failing ${dto.totals.failing}, fixed and awaiting retest ${dto.totals.retest}, untested ${dto.totals.untested}.`,
           `Testers: ${started} of ${dto.testers.length} have started.`,
+          `Assigned but not started: ${dto.testers.filter((t) => t.assignedGuides > 0 && t.marks === 0).length}.`,
           "Guides:",
           ...dto.guides.map(
             (g) => `- ${inert(g.title)}: ${g.passed}/${g.checks} passed, ${g.failing} failing, ${g.retest} retest, ${g.untested} untested`

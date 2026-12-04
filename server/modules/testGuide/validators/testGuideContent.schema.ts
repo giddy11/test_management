@@ -36,6 +36,9 @@ const personaSchema = z.object({
   key: idString,
   name: text(120),
   login: optionalText(200),
+  // A test account's password. Filled in by the developer in the web app,
+  // never by the AI.
+  password: optionalText(200),
   role: optionalText(120),
   purpose: optionalText(500),
 });

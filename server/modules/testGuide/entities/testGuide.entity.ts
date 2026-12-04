@@ -4,10 +4,11 @@
 // not be able to…"). Written by people or generated from the codebase by the
 // ServiceDesk4u VS Code extension, then reviewed and published by the project lead.
 //
-// Two tables:
+// Three tables:
 //   - test_guides: the guide itself. `content` is the structured body
 //     (personas, setup, sections → checks → items), validated on the way in by
 //     validators/testGuideContent.schema.ts.
+//   - test_guide_assignees: who was asked to test it (whole guide or some sections).
 //   - test_guide_checks: each tester's own progress, one row per check they
 //     marked "done" or "issue". A check is the unit a tester ticks off
 //     (e.g. "1.2 Admin and co-owner").
@@ -47,6 +48,19 @@ export interface TestGuideCheck {
   note: string | null;
   bugId: string | null; // the bug filed from this issue
   featureRequestId: string | null; // the feature request filed from this step
+  updatedAt: Date;
+  guide?: object;
+  user?: object;
+}
+
+// Someone asked to test a guide: all of it (sectionIds null) or some sections.
+export interface TestGuideAssignee {
+  guideId: string;
+  userId: string;
+  sectionIds: string[] | null;
+  dueDate: string | null; // YYYY-MM-DD
+  assignedById: string | null;
+  createdAt: Date;
   updatedAt: Date;
   guide?: object;
   user?: object;
@@ -101,4 +115,23 @@ const TestGuideCheck = new EntitySchema<TestGuideCheck>({
   indices: [{ name: "idx_test_guide_checks_guide_updated", columns: ["guideId", "updatedAt"] }],
 });
 
-export { TestGuide, TestGuideCheck };
+const TestGuideAssignee = new EntitySchema<TestGuideAssignee>({
+  name: "TestGuideAssignee",
+  tableName: "test_guide_assignees",
+  columns: {
+    guideId: { name: "guide_id", type: "uuid", primary: true },
+    userId: { name: "user_id", type: "uuid", primary: true },
+    sectionIds: { name: "section_ids", type: "jsonb", nullable: true },
+    dueDate: { name: "due_date", type: "date", nullable: true },
+    assignedById: { name: "assigned_by_id", type: "uuid", nullable: true },
+    createdAt: { name: "created_at", type: "timestamptz", createDate: true },
+    updatedAt: { name: "updated_at", type: "timestamptz", updateDate: true },
+  },
+  relations: {
+    guide: { type: "many-to-one", target: "TestGuide", joinColumn: { name: "guide_id" }, onDelete: "CASCADE" },
+    user: { type: "many-to-one", target: "User", joinColumn: { name: "user_id" }, onDelete: "CASCADE" },
+  },
+  indices: [{ name: "idx_test_guide_assignees_user", columns: ["userId"] }],
+});
+
+export { TestGuide, TestGuideCheck, TestGuideAssignee };

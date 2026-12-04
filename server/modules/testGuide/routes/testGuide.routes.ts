@@ -5,6 +5,7 @@
 // (see TestGuideService).
 import { TestGuideController } from "../controllers/testGuide.controller";
 import {
+  assignGuideSchema,
   createTestGuideSchema,
   fetchProgressSchema,
   fetchTestGuidesSchema,
@@ -76,6 +77,7 @@ router.get("/:id", authMiddleware, access, validate(idParamSchema), TestGuideCon
 router.patch("/:id", authMiddleware, access, validate(updateTestGuideSchema), TestGuideController.update);
 router.delete("/:id", authMiddleware, access, validate(idParamSchema), TestGuideController.remove);
 router.patch("/:id/status", authMiddleware, access, validate(setTestGuideStatusSchema), TestGuideController.setStatus);
+router.put("/:id/assignees", authMiddleware, access, validate(assignGuideSchema), TestGuideController.assign);
 router.get("/:id/progress", authMiddleware, access, validate(fetchProgressSchema), TestGuideController.progress);
 router.put("/:id/drift", authMiddleware, access, validate(reportDriftSchema), TestGuideController.reportDrift);
 router.post(

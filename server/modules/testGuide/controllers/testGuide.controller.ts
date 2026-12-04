@@ -139,6 +139,15 @@ export class TestGuideController {
     }
   }
 
+  static async assign(req: any, res: any, next: any) {
+    try {
+      const data = await TestGuideService.Instance.assign(req.user, req.validated.params.id, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Testers updated", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async progress(req: any, res: any, next: any) {
     try {
       const { page, limit } = req.validated.query;

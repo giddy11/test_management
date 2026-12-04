@@ -188,6 +188,24 @@ async function sendTestAssignedEmail(to, firstName, caseTitle, assignedByName, u
   });
 }
 
+// A tester was asked to test a testing guide. `scope` is e.g. "Sections: Login, Billing, due 2026-03-31".
+async function sendTestGuideAssignedEmail(to, firstName, guideTitle, assignedByName, url, scope, organizationId) {
+  const safe = (s) => escapeAndLineBreak(s);
+  const body = `
+    <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">You've been asked to test a guide</h1>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${safe(firstName)}, ${safe(assignedByName)} asked you to test the guide <strong>${safe(guideTitle)}</strong>.</p>
+    ${scope ? `<p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">${safe(scope)}</p>` : ""}
+    ${ctaButton(url, "Open the guide")}`;
+  return send({
+    to,
+    kind: "test_assigned",
+    organizationId,
+    subject: "You've been asked to test a guide — ServiceDesk4u",
+    html: emailLayout(body, await resolveFooterEmail(organizationId)),
+    text: `${assignedByName} asked you to test the guide "${guideTitle}".${scope ? ` ${scope}.` : ""} ${url}`,
+  });
+}
+
 // ── External feedback (public form submitters — not ServiceDesk4u users) ───────────
 async function sendFeedbackReceivedEmail(to, name, projectName, title, organizationId) {
   const body = `
@@ -532,6 +550,7 @@ module.exports = {
   sendTicketLookupCodeEmail,
   sendWelcomeEmail,
   sendTestAssignedEmail,
+  sendTestGuideAssignedEmail,
   sendProjectMemberAddedEmail,
   sendFeedbackReceivedEmail,
   sendFeedbackStatusEmail,

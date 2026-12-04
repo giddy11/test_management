@@ -32,7 +32,7 @@ export const GUIDE_FROM_SPEC_SYSTEM_PROMPT = `You write step-by-step testing gui
 
 # What a good guide contains
 - The setup block is read by testers: keep it short and leave a field empty rather than pad it. preconditions: only data or accounts a tester needs to find in the app, in their words; never environment setup ("the app is running", "the database is seeded"). warnings: only a real trap. resetInstructions: leave empty.
-- Personas: one per role whose view or rights differ (owner, admin, member, someone outside). Say what each does in the guide. Leave login empty unless the spec names a test account. Never invent accounts, passwords or emails.
+- Personas: one per role whose view or rights differ (owner, admin, member, someone outside). Name each by its role as the spec calls it ("Admin", "Approver"), never as a person. Never write a login, email or password, even if the spec lists some: the developer adds the real test accounts in the web app. In "purpose", say what that role does in this guide. Steps say "Log in as the Admin".
 - Sections in the order a tester would go: "Step 1: Create an invoice (10 minutes)". Each has checks: "1.2 A member can't delete". A check is what the tester ticks off: one persona, a few numbered actions.
 - Items: one action each in plain imperative English ("Click Save."), then what should happen.
   kind "pass": it should work. kind "blocked": the app should stop the tester (hidden button, refusal, validation error). kind "info": an instruction, nothing to check.

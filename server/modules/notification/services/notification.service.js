@@ -7,6 +7,7 @@ const { NotificationType } = require("../../../config/constants");
 const { env } = require("../../../config/env");
 const {
   sendTestAssignedEmail,
+  sendTestGuideAssignedEmail,
   sendRunCompletedEmail,
   sendProjectMemberAddedEmail,
   sendNewFeedbackAlertEmail,
@@ -99,6 +100,34 @@ class NotificationService {
       sendTestAssignedEmail(u.email, u.firstName, ctx.caseTitle, ctx.assignedByName, url, ctx.organizationId).catch(
         (e) => console.error("[notify] assignment email failed:", e.message)
       );
+    }
+  }
+
+  // One tester asked to test a testing guide (all of it, or some sections).
+  // Reuses the test_assigned type; `data.link` takes the bell to the guide.
+  async notifyGuideAssigned(user, ctx) {
+    const path = `/projects/${ctx.projectId}/guides/${ctx.guideId}`;
+    const { inApp, email } = await this.audience([user], Category.TESTING);
+    const scope = [ctx.scopeLabel, ctx.dueDate ? `due ${ctx.dueDate}` : null].filter(Boolean).join(", ");
+    await this.repo.createMany(
+      inApp.map((u) => ({
+        userId: u.id,
+        type: NotificationType.TEST_ASSIGNED,
+        title: `Guide assigned: ${ctx.guideTitle}`,
+        body: `${ctx.assignedByName} asked you to test this guide${scope ? ` (${scope})` : ""}`,
+        data: { projectId: ctx.projectId, guideId: ctx.guideId, link: path },
+      }))
+    );
+    for (const u of email) {
+      sendTestGuideAssignedEmail(
+        u.email,
+        u.firstName,
+        ctx.guideTitle,
+        ctx.assignedByName,
+        `${env.appUrl}${path}`,
+        scope,
+        ctx.organizationId
+      ).catch((e) => console.error("[notify] guide assignment email failed:", e.message));
     }
   }
 
