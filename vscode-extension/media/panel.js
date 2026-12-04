@@ -364,6 +364,15 @@
             h("div", { className: "small muted" }, "It's in ServiceDesk4u as a draft. To cover the rest, click Extend next to it in the guide list and say what is missing.")
           )
         : h("div", { className: "card success" }, h("strong", null, r.updatedExisting ? "Guide updated" : "Saved as a draft"), h("div", null, r.title)),
+      r.repairs && r.repairs.length
+        ? h(
+            "div",
+            { className: "card warning" },
+            h("strong", null, "Fixed automatically. Check the draft"),
+            h("div", { className: "small" }, "ServiceDesk4u kept refusing these parts, so they were shortened or removed to save the rest:"),
+            h("ul", { className: "parts" }, r.repairs.map((t) => h("li", { className: "small" }, t)))
+          )
+        : null,
       h("button", { onclick: () => send({ type: "openGuide" }) }, "Open in ServiceDesk4u"),
       h(
         "p",
@@ -391,6 +400,16 @@
       "div",
       { className: "stack" },
       h("div", { className: "card failure" }, h("strong", null, run.message === "Cancelled" ? "Stopped" : "Couldn't finish the guide"), h("div", null, run.message)),
+      run.savedTo
+        ? h(
+            "div",
+            { className: "card" },
+            h("strong", null, "Your guide wasn't thrown away"),
+            h("div", { className: "small muted" }, "It's saved on this computer, so the work isn't lost:"),
+            h("div", { className: "small" }, run.savedTo),
+            h("button", { className: "secondary", onclick: () => send({ type: "openDraft" }) }, "Open saved guide")
+          )
+        : null,
       h("button", { onclick: () => send({ type: "reset" }) }, "Try again"),
       progressView(run)
     );

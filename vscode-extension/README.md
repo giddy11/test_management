@@ -32,6 +32,8 @@ The rules are enforced in `src/agent/tools.ts`, not in the prompt:
 5. Watch the steps. **Stop** cancels after the current step.
 6. When it's saved, click **Open in ServiceDesk4u** to review and publish the draft. **Files sent** lists every file the agent read; click one to open it.
 
+If ServiceDesk4u refuses a part of the guide, the AI is told what was wrong and fixes it. If a few problems are still left after its tries, the extension shortens or removes just those parts (a step line, a step, a section) and saves the rest. The panel lists what it changed so you can check the draft. If the guide still can't be saved, it is kept as a JSON file on your computer (the panel shows the path and an **Open saved guide** button; from the terminal it is written to the current folder as `servicedesk4u-draft-<time>.json`) instead of being thrown away.
+
 Settings (**Settings → ServiceDesk4u**):
 
 | Setting | Default | |

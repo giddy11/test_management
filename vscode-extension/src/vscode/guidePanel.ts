@@ -6,7 +6,7 @@
 // (which rebuilds the webview) shows the same progress.
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
-import { runGuideAgent, type AgentEvent, type GuideAgentResult } from "../agent/loop";
+import { runGuideAgent, GuideRefusedError, type AgentEvent, type GuideAgentResult, type GuideDraft } from "../agent/loop";
 import { ServiceDesk4uApiError, type GuideListItem } from "../api/servicedesk4uClient";
 import { checkDrift, type DriftResult } from "../agent/drift";
 import { ServiceDesk4uAuth } from "./auth";
@@ -19,7 +19,8 @@ type RunState =
   | { status: "idle" }
   | { status: "running"; events: AgentEvent[]; folder: string }
   | { status: "done"; events: AgentEvent[]; folder: string; result: GuideAgentResult; url: string }
-  | { status: "error"; events: AgentEvent[]; folder: string; message: string };
+  // savedTo: the guide ServiceDesk4u refused, kept on this machine.
+  | { status: "error"; events: AgentEvent[]; folder: string; message: string; savedTo?: string };
 
 type FromWebview =
   | { type: "ready" }
@@ -32,6 +33,7 @@ type FromWebview =
   | { type: "reset" }
   | { type: "openGuide" }
   | { type: "openFile"; path: string }
+  | { type: "openDraft" }
   | { type: "checkDrift"; projectId: string; folder: string }
   | { type: "refreshGuide"; guideId: string }
   | { type: "closeDrift" }
@@ -135,6 +137,9 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       case "closeDrift":
         this.drift = { status: "idle" };
         await this.postState();
+        return;
+      case "openDraft":
+        if (this.run.status === "error" && this.run.savedTo) await vscode.window.showTextDocument(vscode.Uri.file(this.run.savedTo));
         return;
       case "openFile": {
         const folder =
@@ -341,7 +346,9 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       const open = "Open in ServiceDesk4u";
       vscode.window
         .showInformationMessage(
-          result.partial
+          result.repairs?.length
+            ? `"${result.title}" was saved as a draft, but ${result.repairs.length} part${result.repairs.length === 1 ? "" : "s"} had to be removed or shortened to get it accepted. Check the draft.`
+            : result.partial
             ? `Stopped early, but "${result.title}" was saved with what was written (${result.stoppedBecause ?? "the AI stopped answering"}).`
             : result.updatedExisting
             ? `Testing guide "${result.title}" updated${refresh?.mode === "extend" ? ` (${result.sectionsWritten ?? 0} sections added or changed)` : ""}.`
@@ -353,9 +360,28 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       const message = e instanceof Error ? e.message : String(e);
       this.log.appendLine(`Stopped: ${message}`);
       if (e instanceof ServiceDesk4uApiError && e.statusCode === 401) await this.auth.signOut();
-      this.setRun({ status: "error", events, folder, message });
+      // Refused for good: keep the guide on this machine rather than lose the run.
+      const savedTo = e instanceof GuideRefusedError ? await this.keepDraft(e.draft) : undefined;
+      if (savedTo) this.log.appendLine(`Kept the refused guide at ${savedTo}`);
+      this.setRun({ status: "error", events, folder, message, savedTo });
     } finally {
       this.abort = undefined;
+    }
+  }
+
+  // Writes a guide ServiceDesk4u refused to this extension's storage folder, as
+  // JSON, and returns the file's path (undefined if it can't be written).
+  private async keepDraft(draft: GuideDraft): Promise<string | undefined> {
+    try {
+      const dir = vscode.Uri.joinPath(this.context.globalStorageUri, "drafts");
+      await vscode.workspace.fs.createDirectory(dir);
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const file = vscode.Uri.joinPath(dir, `guide-${stamp}.json`);
+      await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify(draft, null, 2), "utf8"));
+      return file.fsPath;
+    } catch (err) {
+      this.log.appendLine(`Couldn't keep the refused guide: ${err instanceof Error ? err.message : String(err)}`);
+      return undefined;
     }
   }
 
@@ -377,6 +403,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
         this.log.appendLine(`  save refused: ${e.problems.join("; ")}`);
         break;
       case "done":
+        if (e.repairs?.length) this.log.appendLine(`Fixed automatically to get it accepted:\n  ${e.repairs.join("\n  ")}`);
         this.log.appendLine(`Saved guide ${e.guideId} in ${e.steps} steps. Files sent:\n  ${e.filesSent.join("\n  ")}`);
         break;
     }

@@ -10,6 +10,7 @@ import * as path from "node:path";
 import { RepoTools, ToolError } from "./tools";
 import type { AgentHistoryEntry, AgentStepReply, GuideDetail, ServiceDesk4uClient } from "../api/servicedesk4uClient";
 import { ServiceDesk4uApiError } from "../api/servicedesk4uClient";
+import { repairContent, type Issue } from "./repair";
 
 // Outputs kept in full for the most recent steps; older ones are dropped
 // (the agent's notes stay). Each output is also capped when recorded.
@@ -49,7 +50,26 @@ export type AgentEvent =
   | { type: "retry"; attempt: number; of: number; waitSeconds: number; message: string }
   | { type: "saving" }
   | { type: "save-refused"; problems: string[] }
-  | { type: "done"; guideId: string; title: string; filesSent: string[]; steps: number; creditsCharged: number; updatedExisting?: boolean; sectionsWritten?: number; partial?: boolean; stoppedBecause?: string };
+  | { type: "done"; guideId: string; title: string; filesSent: string[]; steps: number; creditsCharged: number; updatedExisting?: boolean; sectionsWritten?: number; partial?: boolean; stoppedBecause?: string; repairs?: string[] };
+
+// The guide as it would have been saved, kept when ServiceDesk4u refuses it
+// for good, so the work isn't lost.
+export interface GuideDraft {
+  title: string;
+  feature: string | null;
+  content: unknown;
+  source: unknown;
+}
+
+export class GuideRefusedError extends ServiceDesk4uApiError {
+  constructor(
+    message: string,
+    readonly draft: GuideDraft
+  ) {
+    super(message, 422);
+    this.name = "GuideRefusedError";
+  }
+}
 
 export interface GuideAgentResult {
   guideId: string;
@@ -60,6 +80,9 @@ export interface GuideAgentResult {
   partial?: boolean;
   stoppedBecause?: string;
   sectionsWritten?: number; // sections the agent wrote or replaced in this run
+  // The API kept refusing parts of the guide, so these were removed or
+  // shortened to save the rest. Worth checking in the draft.
+  repairs?: string[];
   filesSent: string[];
   steps: number;
   creditsCharged: number;
@@ -235,7 +258,15 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
           saveAttempts++;
           opts.onEvent?.({ type: "save-refused", problems: saved.problems });
           if (saveAttempts >= MAX_SAVE_ATTEMPTS) {
-            throw new ServiceDesk4uApiError(`ServiceDesk4u refused the guide: ${saved.problems.slice(0, 5).join("; ")}`, 422);
+            // The agent has had its tries. Rather than lose the run, remove or
+            // shorten what is still refused and save the rest.
+            const last = await saveWithRepair(opts, overview, sections, tools);
+            if (last.ok) {
+              const result = { guideId: last.id, title: overview.title, filesSent: [...tools.filesSent].sort(), steps: n, creditsCharged, updatedExisting: last.updatedExisting, sectionsWritten, repairs: last.repairs };
+              opts.onEvent?.({ type: "done", ...result });
+              return result;
+            }
+            throw new GuideRefusedError(`ServiceDesk4u refused the guide: ${last.problems.slice(0, 5).join("; ")}`, last.draft);
           }
           observation = `ServiceDesk4u refused the guide — fix these with write_overview / write_section, then finish again:\n${saved.problems.join("\n")}`;
           break;
@@ -263,7 +294,7 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
     const why = stopped instanceof Error ? stopped.message : String(stopped);
     if (overview && sections.length && !opts.signal?.aborted) {
       opts.onEvent?.({ type: "saving" });
-      const saved = await save(opts, overview, sections, tools).catch(() => null);
+      const saved = await saveWithRepair(opts, overview, sections, tools).catch(() => null);
       if (saved?.ok) {
         const result = {
           guideId: saved.id,
@@ -275,6 +306,7 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
           sectionsWritten,
           partial: true,
           stoppedBecause: why,
+          repairs: saved.repairs,
         };
         opts.onEvent?.({ type: "done", ...result });
         return result;
@@ -286,23 +318,22 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
   // Out of steps. Save what there is rather than lose it — it's a draft.
   if (overview && sections.length) {
     opts.onEvent?.({ type: "saving" });
-    const saved = await save(opts, overview, sections, tools);
+    const saved = await saveWithRepair(opts, overview, sections, tools);
     if (saved.ok) {
-      const result = { guideId: saved.id, title: overview.title, filesSent: [...tools.filesSent].sort(), steps: maxSteps, creditsCharged, updatedExisting: saved.updatedExisting, sectionsWritten };
+      const result = { guideId: saved.id, title: overview.title, filesSent: [...tools.filesSent].sort(), steps: maxSteps, creditsCharged, updatedExisting: saved.updatedExisting, sectionsWritten, repairs: saved.repairs };
       opts.onEvent?.({ type: "done", ...result });
       return result;
     }
-    throw new ServiceDesk4uApiError(`Ran out of steps and ServiceDesk4u refused the partial guide: ${saved.problems.slice(0, 5).join("; ")}`, 422);
+    throw new GuideRefusedError(`Ran out of steps and ServiceDesk4u refused the partial guide: ${saved.problems.slice(0, 5).join("; ")}`, saved.draft);
   }
   throw new ServiceDesk4uApiError(`Ran out of steps (${maxSteps}) before the guide was written. Try a narrower request or more steps.`, 0);
 }
 
-async function save(
-  opts: GuideAgentOptions,
-  overview: Overview,
-  sections: Section[],
-  tools: RepoTools
-): Promise<{ ok: true; id: string; updatedExisting: boolean } | { ok: false; problems: string[] }> {
+type Prepared = GuideDraft;
+type Sent = { ok: true; id: string; updatedExisting: boolean } | { ok: false; problems: string[]; issues: Issue[] };
+
+// Everything the API is sent: the title, the content and where it came from.
+async function prepare(opts: GuideAgentOptions, overview: Overview, sections: Section[], tools: RepoTools): Promise<Prepared> {
   const { title, feature, ...frame } = overview;
   const git = await gitInfo(tools.root);
   const previous = opts.refresh?.guide.source ?? {};
@@ -319,36 +350,76 @@ async function save(
     // A refresh keeps the files the guide was first written from.
     files: [...new Set([...previousFiles, ...tools.filesSent])].sort().slice(0, 500),
   };
-  const content = { ...frame, sections };
+  return { title, feature: feature ?? null, content: { ...frame, sections }, source };
+}
+
+async function send(opts: GuideAgentOptions, p: Prepared): Promise<Sent> {
   try {
     if (opts.refresh) {
       try {
-        const g = await opts.client.updateGuide(opts.refresh.guide.id, { content, source });
+        const g = await opts.client.updateGuide(opts.refresh.guide.id, { content: p.content, source: p.source });
         return { ok: true, id: g.id, updatedExisting: true };
       } catch (e) {
         // Not allowed to edit this guide: keep the work as a new draft instead.
         if (!(e instanceof ServiceDesk4uApiError && e.statusCode === 403)) throw e;
         const guide = await opts.client.createGuide({
           projectId: opts.projectId,
-          title: `${title} (${opts.refresh.mode === "extend" ? "extended" : "updated"})`.slice(0, 200),
-          feature: feature ?? null,
-          content,
-          source,
+          title: `${p.title} (${opts.refresh.mode === "extend" ? "extended" : "updated"})`.slice(0, 200),
+          feature: p.feature,
+          content: p.content,
+          source: p.source,
         });
         return { ok: true, id: guide.id, updatedExisting: false };
       }
     }
-    const guide = await opts.client.createGuide({ projectId: opts.projectId, title, feature: feature ?? null, content, source });
+    const guide = await opts.client.createGuide({ projectId: opts.projectId, title: p.title, feature: p.feature, content: p.content, source: p.source });
     return { ok: true, id: guide.id, updatedExisting: false };
   } catch (e) {
     if (e instanceof ServiceDesk4uApiError && e.statusCode === 422) {
-      const problems = e.errors.length
-        ? e.errors.map((x) => `${x.field.replace(/^body\.(content\.)?/, "")}: ${x.message}`)
-        : [e.message];
-      return { ok: false, problems };
+      const issues: Issue[] = e.errors.map((x) => ({ path: x.field.replace(/^body\.(content\.)?/, ""), message: x.message }));
+      const problems = issues.length ? issues.map((x) => `${x.path}: ${x.message}`) : [e.message];
+      return { ok: false, problems, issues };
     }
     throw e;
   }
+}
+
+async function save(
+  opts: GuideAgentOptions,
+  overview: Overview,
+  sections: Section[],
+  tools: RepoTools
+): Promise<{ ok: true; id: string; updatedExisting: boolean } | { ok: false; problems: string[] }> {
+  return send(opts, await prepare(opts, overview, sections, tools));
+}
+
+// Saves; if ServiceDesk4u refuses parts of it, removes or shortens those parts
+// (see repair.ts) and tries again, a few times. `repairs` says what was done.
+// When nothing more can be fixed, the draft comes back so the work can be kept.
+const MAX_REPAIR_ROUNDS = 4;
+async function saveWithRepair(
+  opts: GuideAgentOptions,
+  overview: Overview,
+  sections: Section[],
+  tools: RepoTools
+): Promise<
+  | { ok: true; id: string; updatedExisting: boolean; repairs?: string[] }
+  | { ok: false; problems: string[]; draft: GuideDraft }
+> {
+  const prepared = await prepare(opts, overview, sections, tools);
+  const repairs: string[] = [];
+  let sent = await send(opts, prepared);
+  for (let round = 0; !sent.ok && round < MAX_REPAIR_ROUNDS; round++) {
+    const fixed = repairContent(prepared.content, sent.issues);
+    if (!fixed.changed) break;
+    prepared.content = fixed.content;
+    repairs.push(...fixed.fixes);
+    opts.onEvent?.({ type: "save-refused", problems: fixed.fixes });
+    sent = await send(opts, prepared);
+  }
+  return sent.ok
+    ? { ok: true, id: sent.id, updatedExisting: sent.updatedExisting, repairs: repairs.length ? repairs : undefined }
+    : { ok: false, problems: sent.problems, draft: prepared };
 }
 
 // The guide as it is now, for the agent to update. A large guide is cut down

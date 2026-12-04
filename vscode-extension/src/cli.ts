@@ -15,8 +15,10 @@
 //   SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSWORD
 // API address: --api or SERVICEDESK4U_API_URL (default http://localhost:4000).
 import { parseArgs } from "node:util";
+import { writeFileSync } from "node:fs";
+import * as path from "node:path";
 import { ServiceDesk4uClient, ServiceDesk4uApiError, type Tokens } from "./api/servicedesk4uClient";
-import { runGuideAgent } from "./agent/loop";
+import { runGuideAgent, GuideRefusedError } from "./agent/loop";
 import { checkDrift } from "./agent/drift";
 
 const VERSION = "cli 0.1.0";
@@ -137,6 +139,8 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
     },
   });
 
+  if (result.repairs?.length)
+    console.log(`\nServiceDesk4u kept refusing parts of the guide, so these were fixed automatically. Check them in the draft:\n${result.repairs.map((r) => `  - ${r}`).join("\n")}`);
   if (result.partial) console.log(`\nStopped early: ${result.stoppedBecause}. What was written is saved; use --extend to cover the rest.`);
   console.log(
     result.updatedExisting
@@ -150,5 +154,15 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
 
 main().catch((e) => {
   console.error(e instanceof ServiceDesk4uApiError ? `Error: ${e.message}` : e);
+  if (e instanceof GuideRefusedError) {
+    // Keep the run's work: the guide as it would have been saved.
+    const file = path.resolve(`servicedesk4u-draft-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+    try {
+      writeFileSync(file, JSON.stringify(e.draft, null, 2), "utf8");
+      console.error(`The guide wasn't thrown away: it is saved at ${file}`);
+    } catch (err) {
+      console.error(`Couldn't keep the guide: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
   process.exit(1);
 });
