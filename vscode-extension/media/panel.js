@@ -295,7 +295,7 @@
       h(
         "p",
         { className: "muted small" },
-        `${r.steps} steps` + (r.creditsCharged ? ` · ${r.creditsCharged} credits` : "") + ". Check each expected result against the running app before publishing — items marked [VERIFY] are the agent's best guess."
+        `${r.steps} steps` + (r.creditsCharged ? ` · ${r.creditsCharged.toLocaleString("en-US")} tokens` : "") + ". Check each expected result against the running app before publishing — items marked [VERIFY] are the agent's best guess."
       ),
       h(
         "details",

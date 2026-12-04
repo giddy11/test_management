@@ -1,4 +1,4 @@
-// endpoints/ai.endpoints.ts — AI settings: provider keys, per-feature models, credits.
+// endpoints/ai.endpoints.ts — AI settings: provider keys, per-feature models, tokens.
 // Key scope "org" hits /ai/org/… (ai.managekeys), "own" hits /ai/me/… (ai.ownkey).
 import { wrapCall } from "@/transport/http"
 import type {
@@ -77,7 +77,7 @@ export const AiEndpoints = {
   clearFeatureModel: (scope: AiKeyScope, feature: AiFeature) =>
     wrapCall<null>("DELETE", `${base(scope)}/feature-models/${feature}`),
 
-  // ── Credits ──────────────────────────────────────────────────────────────────
+  // ── Tokens ──────────────────────────────────────────────────────────────────
   myCredits: (page: number, limit: number) =>
     wrapCall<AiCreditsSummary>("GET", "/api/v1/ai/me/credits", { page, limit }),
 
@@ -94,8 +94,8 @@ export const AiEndpoints = {
       payload as unknown as Record<string, unknown>
     ),
 
-  creditPrices: () => wrapCall<Record<AiFeature, number>>("GET", "/api/v1/ai/org/credits/prices"),
+  metering: () => wrapCall<{ metered: boolean }>("GET", "/api/v1/ai/org/credits/metering"),
 
-  updateCreditPrices: (prices: Record<AiFeature, number>) =>
-    wrapCall<Record<AiFeature, number>>("PUT", "/api/v1/ai/org/credits/prices", { prices }),
+  setMetering: (metered: boolean) =>
+    wrapCall<{ metered: boolean }>("PUT", "/api/v1/ai/org/credits/metering", { metered }),
 }

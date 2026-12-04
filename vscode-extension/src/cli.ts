@@ -129,7 +129,7 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
       ? `\nUpdated "${result.title}" (guide ${result.guideId}) in ${result.steps} steps.`
       : `\nSaved "${result.title}" as a draft (guide ${result.guideId}) in ${result.steps} steps.`
   );
-  if (result.creditsCharged) console.log(`Credits used: ${result.creditsCharged}`);
+  if (result.creditsCharged) console.log(`Tokens used: ${result.creditsCharged}`);
   console.log(`\nFiles sent to ServiceDesk4u (${result.filesSent.length}):\n${result.filesSent.map((f) => `  ${f}`).join("\n")}`);
   console.log("\nOpen the project's Testing Guides tab to review and publish it.");
 }

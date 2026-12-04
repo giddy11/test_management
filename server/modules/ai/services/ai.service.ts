@@ -5,12 +5,12 @@
 //
 // Every request goes through attempt():
 //   1. resolve the key (feature pin → active key; own → organisation),
-//   2. charge credits up front — only on the organisation's key, and only for a
-//      feature the organisation has priced (AiCreditService),
+//   2. check the token balance up front — only on the organisation's key, and
+//      only when the organisation meters AI use (AiCreditService),
 //   3. call the provider,
 //   4. log usage (counts only) — bookkeeping never fails the request,
 //   5. on ANY failure: refund, log the error, and throw a message the user can
-//      act on. A request that produced nothing usable costs nobody credits.
+//      act on. A request that produced nothing usable costs nobody tokens.
 import type { z } from "zod";
 import {
   AiProviderError,
@@ -115,7 +115,7 @@ export class AiService {
 
   async status(actor: Actor, feature?: AiFeature): Promise<AiStatusDTO> {
     const key = await this.credentials.statusFor(actor, feature);
-    const credits = key.source === "organization" ? await this.credits.statusFor(actor, feature) : null;
+    const credits = key.source === "organization" ? await this.credits.statusFor(actor) : null;
     return { ...key, credits };
   }
 
@@ -221,7 +221,7 @@ export class AiService {
     const model = (opts.isChat && credential.chatModel) || credential.model;
     const ctx = { provider: credential.provider, model, source: credential.source };
 
-    // Credits are spent only on the organisation's key; a user's own key is never charged.
+    // Tokens are spent only on the organisation's key; a user's own key is never charged.
     const charge =
       credential.source === "organization"
         ? await this.credits.charge(actor, opts.feature, { projectId: opts.projectId ?? null })
@@ -255,11 +255,11 @@ export class AiService {
         credential.baseUrl ? { baseUrl: credential.baseUrl } : {}
       );
       await record("ok", usage, null);
-      return { value, meta: { ...ctx, creditsCharged: charge?.amount ?? 0 } };
+      // What the request really used (a retried reply counts both), taken from
+      // the person's balance now that it is known.
+      const tokensUsed = charge ? await charge.settle(usage.inputTokens + usage.outputTokens) : 0;
+      return { value, meta: { ...ctx, creditsCharged: tokensUsed } };
     } catch (err) {
-      if (charge) {
-        await charge.refund().catch((e: unknown) => console.error("[ai] credit refund failed:", e instanceof Error ? e.message : e));
-      }
       const errorKind =
         err instanceof UnusableReply ? err.errorKind : err instanceof AiProviderError ? err.kind : "unknown";
       await record("error", err instanceof UnusableReply ? err.result : null, errorKind);

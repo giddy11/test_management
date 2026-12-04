@@ -21,7 +21,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { useAuth } from "@/contexts/AuthContext"
 import { useAiStatus } from "@/hooks/useAi"
 import { ApiError } from "@/transport/http"
-import { credits, type AiFeature, type AssistantDraftExtras, type FollowUpAnswer } from "@/types/ai.types"
+import { formatTokens, type AiFeature, type AssistantDraftExtras, type FollowUpAnswer } from "@/types/ai.types"
 import { AiDraftButton } from "./AiDraftButton"
 
 interface AiAssistantPanelProps<TSnapshot, TDraft extends AssistantDraftExtras> {
@@ -180,7 +180,7 @@ export function AiAssistantPanel<TSnapshot, TDraft extends AssistantDraftExtras>
                 <span className="font-medium">The form has been filled in</span> — read and edit every field {props.reviewHint}.
                 Fields marked <span className="text-amber-600">"please confirm"</span> are the AI's suggestions, not what you said.
                 Written by {draft.model}
-                {draft.creditsCharged > 0 ? ` · ${credits(draft.creditsCharged)} used` : ""}.
+                {draft.creditsCharged > 0 ? ` · ${formatTokens(draft.creditsCharged)} used` : ""}.
               </p>
 
               {props.extra?.(draft)}

@@ -130,7 +130,7 @@ const PERMISSIONS = [
   { code: "ai.use", category: "ai", label: "Use AI drafting", description: "Draft test cases and bug reports with AI. Nothing is saved until the person reviews it." },
   { code: "ai.ownkey", category: "ai", label: "Use my own AI key", description: "Save a personal AI provider API key, used instead of the organisation's." },
   { code: "ai.managekeys", category: "ai", label: "Manage the organisation's AI keys", description: "Add, change and remove the AI provider keys everyone in the organisation uses.", warning: "Usage on these keys is billed to the organisation's provider account" },
-  { code: "ai.managecredits", category: "ai", label: "Manage AI credits", description: "Set what each AI feature costs on the organisation's key, and give people credits." },
+  { code: "ai.managecredits", category: "ai", label: "Manage AI tokens", description: "Switch token metering on for the organisation's AI key, and give people tokens." },
 
   // ── IT requests ────────────────────────────────────────────────────────────
   // A module of its own (modules/serviceDesk), separate from testing. Approving

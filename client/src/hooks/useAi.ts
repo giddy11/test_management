@@ -1,4 +1,4 @@
-// hooks/useAi.ts — React Query bridge for AI settings (keys, models, credits).
+// hooks/useAi.ts — React Query bridge for AI settings (keys, models, tokens).
 //
 // Errors are thrown as ApiError and NOT toasted here: key and model errors are
 // shown beside the field they belong to, so each component decides.
@@ -145,7 +145,7 @@ export function useSetAiFeatureModel(scope: AiKeyScope) {
   })
 }
 
-// ── Credits ───────────────────────────────────────────────────────────────────
+// ── Tokens ───────────────────────────────────────────────────────────────────
 
 export function useMyAiCredits(page: number, limit = 10, enabled = true) {
   return useQuery({
@@ -190,19 +190,19 @@ export function useGrantAiCredits() {
   })
 }
 
-export function useAiCreditPrices(enabled = true) {
+export function useAiMetering(enabled = true) {
   return useQuery({
-    queryKey: [AI_KEY, "credits", "prices"],
-    queryFn: async () => unwrap(await AiEndpoints.creditPrices()),
+    queryKey: [AI_KEY, "credits", "metering"],
+    queryFn: async () => unwrap(await AiEndpoints.metering()),
     enabled,
   })
 }
 
-export function useUpdateAiCreditPrices() {
+export function useSetAiMetering() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (prices: Record<AiFeature, number>) => unwrap(await AiEndpoints.updateCreditPrices(prices)),
-    // Prices change what the status and the credits cards show.
+    mutationFn: async (metered: boolean) => unwrap(await AiEndpoints.setMetering(metered)),
+    // Metering changes what the status and the tokens cards show.
     onSuccess: () => qc.invalidateQueries({ queryKey: [AI_KEY] }),
   })
 }

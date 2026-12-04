@@ -53,6 +53,7 @@ const WARNING_ACTIONS = new Set([
   "ai_key.activated",
   "ai_credits.granted",
   "ai_credits.prices_updated",
+  "ai_credits.metering_changed",
   "client_company.created",
   "client_company.primary_lead_changed",
   "client_company.supporter_added",

@@ -1,22 +1,16 @@
 // modules/ai/services/aiCredit.service.ts
-// AI credits: a metered balance spent only when a request runs on the
-// organisation's key (AiService never charges a user's own key). An org admin
-// (ai.managecredits) sets a price per feature and gives people credits; a
-// feature with no price is free, and an organisation with no prices has no
-// metering at all.
+// AI tokens: a balance of model tokens, drawn down by what a request actually
+// uses (input + output) — and only when it runs on the organisation's key
+// (AiService never charges a user's own key). An org admin (ai.managecredits)
+// gives people tokens and switches metering on; with it off, AI on the
+// organisation's key is free.
 //
-// Balances move only through AiCreditRepository.applyDelta (atomic, ledgered).
+// Balances move only through AiCreditRepository.applyDelta / spend (atomic,
+// ledgered, never below zero).
 import { PlanLimitsService } from "../../subscription/services/planLimits.service";
-import { AI_FEATURES, type AiFeature } from "../domain/features";
+import type { AiFeature } from "../domain/features";
 import { AiRequestError } from "../domain/aiErrors";
-import {
-  credits,
-  isMetered,
-  MAX_CREDIT_PRICE,
-  priceOf,
-  type AiCharge,
-  type AiCreditCharger,
-} from "../domain/credits";
+import { formatTokens, type AiCharge, type AiCreditCharger } from "../domain/credits";
 import { AiCreditRepository } from "../repositories/aiCredit.repository";
 import type { Actor } from "../../../shared/types/actor";
 
@@ -40,72 +34,55 @@ export class AiCreditService implements AiCreditCharger {
 
   // ── Charging (called by AiService) ──────────────────────────────────────────
 
+  // Before the request: refuse when the person has no tokens left. The request
+  // is settled afterwards, when the provider has reported what it really used.
   async charge(actor: Actor, feature: AiFeature, context: { projectId?: string | null }): Promise<AiCharge | null> {
     if (!actor.organizationId) return null;
     const organizationId = actor.organizationId;
-    const price = priceOf(await this.repo.findPrices(organizationId), feature);
-    if (!price) return null;
+    if (!(await this.repo.isMetered(organizationId))) return null;
 
-    const balance = await this.repo.applyDelta({
-      userId: actor.id,
-      organizationId,
-      delta: -price,
-      type: "usage",
-      feature,
-      projectId: context.projectId ?? null,
-    });
-    if (balance === null) {
+    if ((await this.repo.balanceOf(actor.id)) <= 0) {
       throw new AiRequestError(
-        "You are out of AI credits. Ask your organisation's admin for more, or add your own API key in Settings.",
+        "You are out of AI tokens. Ask your organisation's admin for more, or add your own API key in Settings.",
         402,
         "no_credits"
       );
     }
 
-    let refunded = false;
+    let settled: Promise<number> | null = null;
     return {
-      amount: price,
-      refund: async () => {
-        if (refunded) return;
-        refunded = true;
-        try {
-          await this.repo.applyDelta({
-            userId: actor.id,
-            organizationId,
-            delta: price,
-            type: "refund",
-            feature,
-            projectId: context.projectId ?? null,
-            detail: "The AI request didn't produce a usable result",
+      settle: (tokens: number) => {
+        // Once only: a second call returns what the first took.
+        settled ??= this.repo
+          .spend({ userId: actor.id, organizationId, tokens, feature, projectId: context.projectId ?? null })
+          .catch((err: unknown) => {
+            console.error(`[ai] token charge failed user=${actor.id} tokens=${tokens}:`, err instanceof Error ? err.message : err);
+            return 0;
           });
-        } catch (err) {
-          console.error(`[ai] credit refund failed user=${actor.id} amount=${price}:`, err instanceof Error ? err.message : err);
-        }
+        return settled;
       },
     };
   }
 
-  async statusFor(actor: Actor, feature?: AiFeature): Promise<{ balance: number; price: number } | null> {
+  async statusFor(actor: Actor): Promise<{ balance: number } | null> {
     if (!actor.organizationId) return null;
-    const prices = await this.repo.findPrices(actor.organizationId);
-    if (!isMetered(prices)) return null;
-    return { balance: await this.repo.balanceOf(actor.id), price: feature ? priceOf(prices, feature) : 0 };
+    if (!(await this.repo.isMetered(actor.organizationId))) return null;
+    return { balance: await this.repo.balanceOf(actor.id) };
   }
 
-  // ── The caller's own credits ────────────────────────────────────────────────
+  // ── The caller's own tokens ────────────────────────────────────────────────
 
   async mine(actor: Actor, params: { page: number; limit: number }) {
     const organizationId = orgOf(actor);
-    const [prices, balance, history] = await Promise.all([
-      this.repo.findPrices(organizationId),
+    const [metered, balance, history] = await Promise.all([
+      this.repo.isMetered(organizationId),
       this.repo.balanceOf(actor.id),
       this.repo.history(actor.id, params.page, params.limit),
     ]);
     return {
       data: {
-        metered: isMetered(prices),
+        metered,
         balance,
-        prices: this.normalisedPrices(prices),
         history: history.rows,
       },
       meta: buildMetaFromTotal(params.page, params.limit, history.total),
@@ -134,14 +111,14 @@ export class AiCreditService implements AiCreditCharger {
     if (!(await this.repo.isMemberOf(input.userId, organizationId))) {
       throw new AppError("That person isn't on your team", 404);
     }
-    // Giving credits counts against the plan's monthly allowance; taking them back doesn't.
+    // Giving tokens counts against the plan's monthly allowance; taking them back doesn't.
     if (input.amount > 0) {
       await PlanLimitsService.Instance.assertCanAdd(admin, organizationId, "ai_credits_monthly", input.amount);
     }
     const note = input.note?.trim() || null;
     const audit = this.activity.buildEntry(admin, {
       action: "ai_credits.granted",
-      summary: input.amount > 0 ? `Gave ${credits(input.amount)} for AI` : `Took back ${credits(-input.amount)} of AI credit`,
+      summary: input.amount > 0 ? `Gave ${formatTokens(input.amount)} for AI` : `Took back ${formatTokens(-input.amount)} of AI`,
       entityType: "user",
       entityId: input.userId,
       metadata: { amount: input.amount, note },
@@ -164,37 +141,28 @@ export class AiCreditService implements AiCreditCharger {
     return { userId: input.userId, balance };
   }
 
-  async prices(admin: Actor) {
+  async metering(admin: Actor) {
     assertPermission(admin, "ai.managecredits");
-    return this.normalisedPrices(await this.repo.findPrices(orgOf(admin)));
+    return { metered: await this.repo.isMetered(orgOf(admin)) };
   }
 
-  async updatePrices(admin: Actor, input: Record<string, number>) {
+  // On: AI on the organisation's key is taken out of people's token balances.
+  // Off: it is free, and balances are left alone.
+  async setMetering(admin: Actor, metered: boolean) {
     assertPermission(admin, "ai.managecredits");
     const organizationId = orgOf(admin);
-    // Only known features, only positive whole numbers; 0 is stored as absent.
-    const prices: Record<string, number> = {};
-    for (const feature of AI_FEATURES) {
-      const p = priceOf(input, feature);
-      if (p) prices[feature] = Math.min(p, MAX_CREDIT_PRICE);
-    }
-    await this.repo.savePrices(
+    await this.repo.saveMetered(
       organizationId,
-      prices,
+      metered,
       admin.id,
       this.activity.buildEntry(admin, {
-        action: "ai_credits.prices_updated",
-        summary: "Updated what AI features cost on the organisation's key",
+        action: "ai_credits.metering_changed",
+        summary: metered ? "Started charging AI use on the organisation's key to token balances" : "Stopped charging AI use to token balances",
         entityType: "ai_settings",
         entityId: organizationId,
-        metadata: { prices },
+        metadata: { metered },
       })
     );
-    return this.normalisedPrices(prices);
-  }
-
-  // Every feature listed, with 0 for free, so the UI doesn't have to fill gaps.
-  private normalisedPrices(prices: Record<string, number>): Record<AiFeature, number> {
-    return Object.fromEntries(AI_FEATURES.map((f) => [f, priceOf(prices, f)])) as Record<AiFeature, number>;
+    return { metered };
   }
 }

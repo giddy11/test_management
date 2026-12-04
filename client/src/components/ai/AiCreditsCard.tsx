@@ -1,5 +1,5 @@
-// components/ai/AiCreditsCard.tsx — the signed-in user's AI credits: balance,
-// what each feature costs, and their history. Credits are only spent on the
+// components/ai/AiCreditsCard.tsx — the signed-in user's AI tokens: balance,
+// what each feature costs, and their history. Tokens are only spent on the
 // organisation's key; a personal key is never charged.
 import { useState } from "react"
 import { toast } from "sonner"
@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { Spinner } from "@/components/shared/Spinner"
 import { ApiError } from "@/transport/http"
 import { useClearAiCreditHistory, useMyAiCredits } from "@/hooks/useAi"
-import { AI_FEATURES, credits, featureLabel, type AiCreditHistoryEntry } from "@/types/ai.types"
+import { featureLabel, formatTokens, type AiCreditHistoryEntry } from "@/types/ai.types"
 
 const TYPE_LABELS: Record<AiCreditHistoryEntry["type"], string> = {
   grant: "Added",
@@ -51,35 +51,26 @@ export function AiCreditsCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Coins className="size-4" />
-          My AI credits
+          My AI tokens
         </CardTitle>
         <CardDescription>
-          Credits are used only when AI runs on the organisation's key. Your own key is never charged.
+          Tokens are used up as AI runs on the organisation's key, by how much each request uses. Your own key is never charged.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {isLoading ? (
           <Spinner />
         ) : error || !summary ? (
-          <p className="text-sm text-destructive">{error instanceof ApiError ? error.message : "Couldn't load your credits"}</p>
+          <p className="text-sm text-destructive">{error instanceof ApiError ? error.message : "Couldn't load your tokens"}</p>
         ) : !summary.metered && summary.history.length === 0 ? (
           <p className="text-sm text-muted-foreground" data-cy="ai-credits-free">
-            Your organisation hasn't set any prices, so AI on its key is free.
+            Your organisation doesn't count AI use, so AI on its key is free.
           </p>
         ) : (
           <>
-            <div className="flex flex-wrap items-end gap-6">
-              <div>
-                <p className="text-xs text-muted-foreground">Balance</p>
-                <p className="text-2xl font-semibold" data-cy="ai-credit-balance">{credits(summary.balance)}</p>
-              </div>
-              <ul className="text-sm text-muted-foreground">
-                {AI_FEATURES.map((f) => (
-                  <li key={f.id}>
-                    {f.label}: {summary.prices[f.id] ? credits(summary.prices[f.id]) : "free"}
-                  </li>
-                ))}
-              </ul>
+            <div>
+              <p className="text-xs text-muted-foreground">Balance</p>
+              <p className="text-2xl font-semibold" data-cy="ai-credit-balance">{formatTokens(summary.balance)}</p>
             </div>
 
             {summary.history.length > 0 ? (
@@ -105,9 +96,9 @@ export function AiCreditsCard() {
                           {h.note ? <span className="block text-xs text-muted-foreground">{h.note}</span> : null}
                         </TableCell>
                         <TableCell className={`text-right text-sm ${h.amount < 0 ? "text-destructive" : "text-green-600"}`}>
-                          {h.amount > 0 ? `+${h.amount}` : h.amount}
+                          {h.amount > 0 ? `+${h.amount.toLocaleString("en-US")}` : h.amount.toLocaleString("en-US")}
                         </TableCell>
-                        <TableCell className="text-right text-sm">{h.balanceAfter}</TableCell>
+                        <TableCell className="text-right text-sm">{h.balanceAfter.toLocaleString("en-US")}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -128,7 +119,7 @@ export function AiCreditsCard() {
                 </div>
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">No credit activity yet.</p>
+              <p className="text-sm text-muted-foreground">No token activity yet.</p>
             )}
           </>
         )}
@@ -137,7 +128,7 @@ export function AiCreditsCard() {
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => !open && setConfirm(null)}
-        title="Clear your credit history?"
+        title="Clear your token history?"
         description={`${confirm?.count ?? 0} ${confirm?.count === 1 ? "entry" : "entries"} will be hidden from this list. Your balance doesn't change, and your organisation keeps its own record.`}
         confirmLabel="Clear history"
         loading={clear.isPending}

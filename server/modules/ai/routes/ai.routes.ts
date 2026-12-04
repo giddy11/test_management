@@ -15,7 +15,7 @@ import {
   usageReportSchema,
   clearCreditHistorySchema,
   creditAccountsSchema,
-  creditPricesSchema,
+  creditMeteringSchema,
   grantCreditsSchema,
   myCreditsSchema,
   featureParamsSchema,
@@ -57,13 +57,13 @@ keyRoutes("/org", "ai.managekeys", "org");
 router.get("/org/usage", authMiddleware, requirePermission("ai.managekeys"), validate(usageReportSchema), AiController.usage);
 keyRoutes("/me", "ai.ownkey", "own");
 
-// Credits. Anyone who may use AI sees their own balance and history; the
-// organisation's prices, balances and grants are ai.managecredits.
+// Tokens. Anyone who may use AI sees their own balance and history; the
+// organisation's metering switch, balances and grants are ai.managecredits.
 router.get("/me/credits", authMiddleware, requirePermission("ai.use"), validate(myCreditsSchema), AiCreditController.mine);
 router.post("/me/credits/clear-history", authMiddleware, requirePermission("ai.use"), validate(clearCreditHistorySchema), AiCreditController.clearHistory);
 router.get("/org/credits/accounts", authMiddleware, requirePermission("ai.managecredits"), validate(creditAccountsSchema), AiCreditController.accounts);
 router.post("/org/credits/grants", authMiddleware, requirePermission("ai.managecredits"), validate(grantCreditsSchema), AiCreditController.grant);
-router.get("/org/credits/prices", authMiddleware, requirePermission("ai.managecredits"), AiCreditController.prices);
-router.put("/org/credits/prices", authMiddleware, requirePermission("ai.managecredits"), validate(creditPricesSchema), AiCreditController.updatePrices);
+router.get("/org/credits/metering", authMiddleware, requirePermission("ai.managecredits"), AiCreditController.metering);
+router.put("/org/credits/metering", authMiddleware, requirePermission("ai.managecredits"), validate(creditMeteringSchema), AiCreditController.setMetering);
 
 module.exports = router;

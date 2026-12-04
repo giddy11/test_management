@@ -1,12 +1,13 @@
 // modules/ai/repositories/aiCredit.repository.ts
-// AI credits: balances, the ledger, and per-organisation prices.
+// AI token balances, the ledger, and whether an organisation meters AI use.
 //
-// applyDelta is the ONLY way a balance changes. It is one guarded UPDATE —
+// Balances change only through applyDelta (admin grants and corrections) and
+// spend (what a finished request used). applyDelta is one guarded UPDATE —
 //   balance = balance + delta WHERE balance + delta >= 0 RETURNING balance
-// — so concurrent requests can't overspend: if two charges race for the last
-// credit, Postgres serialises the row update and the second finds the guard
-// false. The ledger row (and, for admin changes, the audit entry) is written in
-// the same transaction, so a balance never moves without a record.
+// — so it can never take a balance below zero. spend locks the row and takes
+// min(used, balance), so concurrent requests serialise and the balance stops at
+// zero. Either way the ledger row (and, for admin changes, the audit entry) is
+// written in the same transaction, so a balance never moves without a record.
 import type { EntityManager } from "typeorm";
 import { AppDataSource } from "../../../infrastructure/database/dataSource";
 import { AiCreditTransaction, type AiCreditTransactionType } from "../entities/aiCreditTransaction.entity";
@@ -98,6 +99,38 @@ export class AiCreditRepository {
     });
   }
 
+  // Takes up to `tokens` from the balance — what a finished request used —
+  // and never more than what is left. Returns how many were taken (0 when the
+  // balance was already empty, in which case nothing is written).
+  async spend(move: Omit<CreditMove, "delta" | "type"> & { tokens: number }): Promise<number> {
+    return AppDataSource.transaction(async (m: EntityManager) => {
+      const rows = unwrapRows<{ balance: number | string }>(
+        await m.query(`SELECT "balance" FROM "ai_credit_accounts" WHERE "user_id" = $1 FOR UPDATE`, [move.userId])
+      );
+      const before = rows.length ? Number(rows[0].balance) : 0;
+      const taken = Math.min(Math.max(0, Math.floor(move.tokens)), before);
+      if (taken <= 0) return 0;
+      await m.query(`UPDATE "ai_credit_accounts" SET "balance" = "balance" - $2, "updated_at" = now() WHERE "user_id" = $1`, [
+        move.userId,
+        taken,
+      ]);
+      await m.insert(AiCreditTransaction, {
+        userId: move.userId,
+        organizationId: move.organizationId,
+        type: "usage",
+        amount: -taken,
+        balanceAfter: before - taken,
+        feature: move.feature ?? null,
+        note: move.note ?? null,
+        projectId: move.projectId ?? null,
+        detail: move.detail ? move.detail.slice(0, 300) : null,
+        actorId: move.actorId ?? null,
+        usedById: move.usedById ?? null,
+      });
+      return taken;
+    });
+  }
+
   async balanceOf(userId: string): Promise<number> {
     const rows = await AppDataSource.query(`SELECT "balance" FROM "ai_credit_accounts" WHERE "user_id" = $1`, [userId]);
     return rows.length ? Number(rows[0].balance) : 0;
@@ -151,7 +184,7 @@ export class AiCreditRepository {
   }
 
   // Product-team members of the organisation with their balance (0 when they
-  // have never had credits). External supporters are excluded — they never
+  // have never had tokens). External supporters are excluded — they never
   // use AI drafting.
   async listAccounts(
     organizationId: string,
@@ -192,23 +225,23 @@ export class AiCreditRepository {
     return rows.length > 0;
   }
 
-  // ── Prices ──────────────────────────────────────────────────────────────────
+  // ── Metering ────────────────────────────────────────────────────────────────
 
-  async findPrices(organizationId: string): Promise<Record<string, number>> {
+  async isMetered(organizationId: string): Promise<boolean> {
     const row = await AppDataSource.getRepository(AiSettings).findOne({ where: { organizationId } });
-    return row?.creditPrices ?? {};
+    return row?.metered ?? false;
   }
 
-  async savePrices(
+  async saveMetered(
     organizationId: string,
-    prices: Record<string, number>,
+    metered: boolean,
     updatedById: string,
     audit: Record<string, unknown>
-  ): Promise<Record<string, number>> {
+  ): Promise<boolean> {
     await AppDataSource.transaction(async (m: EntityManager) => {
-      await m.getRepository(AiSettings).save({ organizationId, creditPrices: prices, updatedById });
+      await m.getRepository(AiSettings).save({ organizationId, metered, updatedById });
       await m.insert(ActivityLog, audit);
     });
-    return prices;
+    return metered;
   }
 }

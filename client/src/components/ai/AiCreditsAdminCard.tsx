@@ -1,11 +1,12 @@
-// components/ai/AiCreditsAdminCard.tsx — ai.managecredits: what each AI
-// feature costs on the organisation's key, and everyone's balance with a way
-// to give (or take back) credits.
+// components/ai/AiCreditsAdminCard.tsx — ai.managecredits: whether AI use on
+// the organisation's key is counted in tokens, and everyone's balance with a
+// way to give (or take back) tokens.
 import { useState } from "react"
 import { toast } from "sonner"
 import { Coins, Search } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -13,8 +14,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Spinner } from "@/components/shared/Spinner"
 import { ApiError } from "@/transport/http"
 import { useDebounce } from "@/hooks/useDebounce"
-import { useAiCreditAccounts, useAiCreditPrices, useGrantAiCredits, useUpdateAiCreditPrices } from "@/hooks/useAi"
-import { AI_FEATURES, credits, type AiCreditAccount, type AiFeature } from "@/types/ai.types"
+import { useAiCreditAccounts, useAiMetering, useGrantAiCredits, useSetAiMetering } from "@/hooks/useAi"
+import { formatTokens, type AiCreditAccount } from "@/types/ai.types"
 import { fieldErrors } from "./aiErrors"
 
 const PAGE_SIZE = 10
@@ -25,69 +26,51 @@ export function AiCreditsAdminCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Coins className="size-4" />
-          AI credits for the organisation
+          AI tokens for the organisation
         </CardTitle>
         <CardDescription>
-          Set what each feature costs when it runs on the organisation's key, and give people credits. With
-          no prices set, AI on the organisation's key is free. Personal keys are never charged.
+          Give people tokens to spend on AI that runs on the organisation's key. Every request takes what the
+          model actually used. Personal keys are never charged.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <AiPricesTable />
+        <MeteringToggle />
         <AccountsTable />
       </CardContent>
     </Card>
   )
 }
 
-// ── Prices ────────────────────────────────────────────────────────────────────
+// ── Metering ──────────────────────────────────────────────────────────────────
 
-function AiPricesTable() {
-  const { data, isLoading } = useAiCreditPrices()
-  const update = useUpdateAiCreditPrices()
-  // Edits in progress; absent = unchanged from the server.
-  const [draft, setDraft] = useState<Partial<Record<AiFeature, string>>>({})
+function MeteringToggle() {
+  const { data, isLoading } = useAiMetering()
+  const update = useSetAiMetering()
 
   if (isLoading || !data) return <Spinner />
 
-  const valueOf = (f: AiFeature) => draft[f] ?? String(data[f] ?? 0)
-  const invalid = AI_FEATURES.some((f) => !/^\d{1,4}$/.test(valueOf(f.id)) || Number(valueOf(f.id)) > 1000)
-  const dirty = AI_FEATURES.some((f) => draft[f.id] !== undefined && Number(draft[f.id]) !== data[f.id])
-
-  const onSave = () => {
-    const prices = Object.fromEntries(AI_FEATURES.map((f) => [f.id, Number(valueOf(f.id))])) as Record<AiFeature, number>
-    update.mutate(prices, {
-      onSuccess: () => {
-        setDraft({})
-        toast.success("Prices saved")
-      },
-      onError: (e) => toast.error(e instanceof ApiError ? e.message : "Couldn't save the prices"),
+  const onChange = (checked: boolean) =>
+    update.mutate(checked, {
+      onSuccess: () => toast.success(checked ? "AI use now comes out of token balances" : "AI use is free again"),
+      onError: (e) => toast.error(e instanceof ApiError ? e.message : "Couldn't save the setting"),
     })
-  }
 
   return (
-    <div className="space-y-3" data-cy="ai-prices">
-      <p className="text-sm font-medium">Price per request</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {AI_FEATURES.map((f) => (
-          <div key={f.id} className="grid gap-1.5">
-            <Label htmlFor={`ai-price-${f.id}`}>{f.label}</Label>
-            <Input
-              id={`ai-price-${f.id}`}
-              inputMode="numeric"
-              className="w-32"
-              value={valueOf(f.id)}
-              onChange={(e) => setDraft((d) => ({ ...d, [f.id]: e.target.value.trim() }))}
-              data-cy={`ai-price-${f.id}`}
-            />
-            <p className="text-xs text-muted-foreground">0 = free. Whole credits, up to 1000.</p>
-          </div>
-        ))}
+    <div className="flex items-start gap-3" data-cy="ai-metering">
+      <Checkbox
+        id="ai-metering"
+        checked={data.metered}
+        disabled={update.isPending}
+        onCheckedChange={(v) => onChange(v === true)}
+        data-cy="ai-metering-checkbox"
+      />
+      <div className="grid gap-1">
+        <Label htmlFor="ai-metering">Take AI use out of people's token balances</Label>
+        <p className="text-xs text-muted-foreground">
+          Each request uses the tokens the model reports (what it read plus what it wrote) and a person with no tokens
+          left can't use the organisation's key. Off, AI on the organisation's key is free.
+        </p>
       </div>
-      {invalid && <p className="text-xs text-destructive">Prices must be whole numbers from 0 to 1000.</p>}
-      <Button onClick={onSave} disabled={!dirty || invalid || update.isPending} data-cy="ai-prices-save">
-        {update.isPending ? "Saving…" : "Save prices"}
-      </Button>
     </div>
   )
 }
@@ -145,7 +128,7 @@ function AccountsTable() {
                   <p className="text-sm">{a.name || a.email}</p>
                   {a.name && <p className="text-xs text-muted-foreground">{a.email}</p>}
                 </TableCell>
-                <TableCell className="text-right text-sm">{credits(a.balance)}</TableCell>
+                <TableCell className="text-right text-sm">{formatTokens(a.balance)}</TableCell>
                 <TableCell className="text-right">
                   <Button size="sm" variant="outline" onClick={() => setGranting(a)} data-cy="ai-grant-open">
                     Change
@@ -181,14 +164,14 @@ function GrantDialog({ account, onClose }: { account: AiCreditAccount; onClose: 
   const errors = fieldErrors(grant.error)
 
   const n = Number(amount)
-  const valid = /^-?\d+$/.test(amount.trim()) && n !== 0 && Math.abs(n) <= 1_000_000
+  const valid = /^-?\d+$/.test(amount.trim()) && n !== 0 && Math.abs(n) <= 100_000_000
 
   const onSubmit = () =>
     grant.mutate(
       { userId: account.userId, amount: n, note: note.trim() || null },
       {
         onSuccess: (r) => {
-          toast.success(`${account.name || account.email} now has ${credits(r.balance)}`)
+          toast.success(`${account.name || account.email} now has ${formatTokens(r.balance)}`)
           onClose()
         },
       }
@@ -198,20 +181,20 @@ function GrantDialog({ account, onClose }: { account: AiCreditAccount; onClose: 
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Change {account.name || account.email}'s credits</DialogTitle>
+          <DialogTitle>Change {account.name || account.email}'s tokens</DialogTitle>
           <DialogDescription>
-            Current balance: {credits(account.balance)}. Enter a positive number to add credits, or a negative
+            Current balance: {formatTokens(account.balance)}. Enter a positive number to add tokens, or a negative
             one to take some back (never below zero).
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="grid gap-1.5">
-            <Label htmlFor="ai-grant-amount">Credits</Label>
+            <Label htmlFor="ai-grant-amount">Tokens</Label>
             <Input
               id="ai-grant-amount"
               inputMode="numeric"
               value={amount}
-              placeholder="e.g. 50 or -10"
+              placeholder="e.g. 1000000 or -50000"
               onChange={(e) => setAmount(e.target.value)}
               aria-invalid={Boolean(errors.fields.amount)}
               data-cy="ai-grant-amount"

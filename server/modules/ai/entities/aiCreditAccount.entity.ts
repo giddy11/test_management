@@ -1,7 +1,7 @@
 // modules/ai/entities/aiCreditAccount.entity.ts
-// A user's AI credit balance — spent only when a request runs on the
+// A user's AI token balance — spent only when a request runs on the
 // organisation's key. The balance changes ONLY through
-// AiCreditRepository.applyDelta (one atomic UPDATE + a ledger row), and the
+// AiCreditRepository.applyDelta / spend (one atomic change + a ledger row), and the
 // CHECK constraint makes a negative balance impossible even then.
 import { EntitySchema } from "typeorm";
 

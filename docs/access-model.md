@@ -148,7 +148,7 @@ draft for is still decided by their access to it, in the service.*
 | `ai.use` | Use AI drafting | Bug and feature-request drafts, IT request suggestions and IT request triage. Nothing is saved until the person reviews it. |
 | `ai.ownkey` | Use my own AI key | Save a personal provider key, used instead of the organisation's. |
 | `ai.managekeys` ⚠ | Manage the organisation's AI keys | Add, change and remove the keys everyone uses. **Warning: usage is billed to the organisation's provider account.** |
-| `ai.managecredits` | Manage AI credits | Set what each AI feature costs on the organisation's key, and give people credits. |
+| `ai.managecredits` | Manage AI tokens | Switch token metering on for the organisation's AI key, and give people tokens. |
 
 ### 2.8 IT requests — 5
 *A module of its own (`modules/serviceDesk`), separate from testing. Approving a request is
