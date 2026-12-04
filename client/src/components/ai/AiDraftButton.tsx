@@ -3,8 +3,8 @@
 //   - nothing for people without ai.use, and nothing until the status loads;
 //   - when AI isn't set up: a link to Settings → AI for those who can set it
 //     up, nothing for everyone else;
-//   - the price on the button when it runs on the organisation's metered key,
-//     and disabled (with the reason) when the balance can't cover it.
+//   - when it runs on the organisation's metered key: how many tokens the
+//     person has left, and disabled (with the reason) once there are none.
 import { Link } from "react-router-dom"
 import { Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -46,7 +46,7 @@ export function AiDraftButton({ feature, label, loading, disabled, disabledReaso
     <span className="inline-flex flex-wrap items-center gap-2">
       {short ? (
         <span className="text-xs text-muted-foreground">
-          You have no AI tokens left ({formatTokens(status.credits?.balance ?? 0)}).
+          You have no AI tokens left.
           {can("ai.ownkey") && (
             <>
               {" "}
@@ -69,6 +69,11 @@ export function AiDraftButton({ feature, label, loading, disabled, disabledReaso
         <Sparkles className="size-3.5" />
         {loading ? "Writing…" : label}
       </Button>
+      {metered && !short && !loading && (
+        <span className="text-xs text-muted-foreground" data-cy={`ai-tokens-left-${feature}`}>
+          {formatTokens(status.credits?.balance ?? 0)} left
+        </span>
+      )}
     </span>
   )
 }

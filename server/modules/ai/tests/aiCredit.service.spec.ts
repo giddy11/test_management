@@ -55,6 +55,14 @@ function memoryRepo(initial: Record<string, number> = {}, metered = true) {
       audits.push(audit);
       return value;
     },
+    async summary() {
+      const total = [...balances.values()].reduce((a, b) => a + b, 0);
+      return {
+        totalBalance: total,
+        usedThisMonth: ledger.filter((l) => l.type === "usage").reduce((a, l) => a - l.delta, 0),
+        givenThisMonth: ledger.filter((l) => l.type === "grant").reduce((a, l) => a + l.delta, 0),
+      };
+    },
     async isMemberOf(userId: string) {
       return this.members.has(userId);
     },
@@ -194,6 +202,20 @@ describe("AiCreditService.grant", () => {
     await expect(service.grant(user, { userId: "user-1", amount: 5000 })).rejects.toMatchObject({ statusCode: 403 });
     await expect(service.setMetering(user, true)).rejects.toMatchObject({ statusCode: 403 });
     await expect(service.metering(user)).rejects.toMatchObject({ statusCode: 403 });
+  });
+});
+
+describe("AiCreditService.summary", () => {
+  it("adds up what is left and what moved, for holders of ai.managecredits", async () => {
+    const { service } = setup({ "user-1": 5000, "user-2": 2500 });
+    await (await service.charge(user, "feature_request_draft", {}))!.settle(1200);
+    await service.grant(admin, { userId: "user-1", amount: 4000 });
+    expect(await service.summary(admin)).toEqual({ metered: true, totalBalance: 10300, usedThisMonth: 1200, givenThisMonth: 4000 });
+  });
+
+  it("is refused for anyone without ai.managecredits", async () => {
+    const { service } = setup();
+    await expect(service.summary(user)).rejects.toMatchObject({ statusCode: 403 });
   });
 });
 

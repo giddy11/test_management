@@ -61,6 +61,7 @@ keyRoutes("/me", "ai.ownkey", "own");
 // organisation's metering switch, balances and grants are ai.managecredits.
 router.get("/me/credits", authMiddleware, requirePermission("ai.use"), validate(myCreditsSchema), AiCreditController.mine);
 router.post("/me/credits/clear-history", authMiddleware, requirePermission("ai.use"), validate(clearCreditHistorySchema), AiCreditController.clearHistory);
+router.get("/org/credits/summary", authMiddleware, requirePermission("ai.managecredits"), AiCreditController.summary);
 router.get("/org/credits/accounts", authMiddleware, requirePermission("ai.managecredits"), validate(creditAccountsSchema), AiCreditController.accounts);
 router.post("/org/credits/grants", authMiddleware, requirePermission("ai.managecredits"), validate(grantCreditsSchema), AiCreditController.grant);
 router.get("/org/credits/metering", authMiddleware, requirePermission("ai.managecredits"), AiCreditController.metering);

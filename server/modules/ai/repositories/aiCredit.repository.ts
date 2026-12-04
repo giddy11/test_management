@@ -41,6 +41,14 @@ export interface CreditHistoryRow {
   createdAt: Date;
 }
 
+export interface CreditSummary {
+  // Tokens still held by the organisation's people, added up.
+  totalBalance: number;
+  // This calendar month: tokens people used, and tokens an admin gave out.
+  usedThisMonth: number;
+  givenThisMonth: number;
+}
+
 export interface CreditAccountRow {
   userId: string;
   name: string;
@@ -212,6 +220,32 @@ export class AiCreditRepository {
     return {
       rows: rows.map((r: CreditAccountRow) => ({ ...r, balance: Number(r.balance) })),
       total: Number(count[0]?.n ?? 0),
+    };
+  }
+
+  // The organisation in one glance: what is left, and what moved this month.
+  // Counts the same people listAccounts does (the product team, not deleted).
+  async summary(organizationId: string): Promise<CreditSummary> {
+    const [left, moved] = await Promise.all([
+      AppDataSource.query(
+        `SELECT COALESCE(SUM(a."balance"), 0)::bigint AS "total"
+           FROM "ai_credit_accounts" a
+           JOIN "users" u ON u."id" = a."user_id"
+          WHERE u."organization_id" = $1 AND u."deleted_at" IS NULL AND u."client_company_id" IS NULL`,
+        [organizationId]
+      ),
+      AppDataSource.query(
+        `SELECT COALESCE(SUM(-"amount") FILTER (WHERE "type" = 'usage'), 0)::bigint AS "used",
+                COALESCE(SUM("amount") FILTER (WHERE "type" = 'grant' AND "amount" > 0), 0)::bigint AS "given"
+           FROM "ai_credit_transactions"
+          WHERE "organization_id" = $1 AND "created_at" >= date_trunc('month', now())`,
+        [organizationId]
+      ),
+    ]);
+    return {
+      totalBalance: Number(left[0]?.total ?? 0),
+      usedThisMonth: Number(moved[0]?.used ?? 0),
+      givenThisMonth: Number(moved[0]?.given ?? 0),
     };
   }
 

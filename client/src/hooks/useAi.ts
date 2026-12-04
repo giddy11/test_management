@@ -169,6 +169,14 @@ export function useClearAiCreditHistory() {
   })
 }
 
+export function useAiCreditSummary(enabled = true) {
+  return useQuery({
+    queryKey: [AI_KEY, "credits", "summary"],
+    queryFn: async () => unwrap(await AiEndpoints.creditSummary()),
+    enabled,
+  })
+}
+
 export function useAiCreditAccounts(params: { search?: string; page: number; limit: number }, enabled = true) {
   return useQuery({
     queryKey: [AI_KEY, "credits", "accounts", params],

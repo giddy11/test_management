@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Spinner } from "@/components/shared/Spinner"
 import { ApiError } from "@/transport/http"
 import { useDebounce } from "@/hooks/useDebounce"
-import { useAiCreditAccounts, useAiMetering, useGrantAiCredits, useSetAiMetering } from "@/hooks/useAi"
+import { useAiCreditAccounts, useAiCreditSummary, useAiMetering, useGrantAiCredits, useSetAiMetering } from "@/hooks/useAi"
 import { formatTokens, type AiCreditAccount } from "@/types/ai.types"
 import { fieldErrors } from "./aiErrors"
 
@@ -34,10 +34,34 @@ export function AiCreditsAdminCard() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
+        <OrgTotals />
         <MeteringToggle />
         <AccountsTable />
       </CardContent>
     </Card>
+  )
+}
+
+// ── Totals ────────────────────────────────────────────────────────────────────
+
+function OrgTotals() {
+  const { data } = useAiCreditSummary()
+  if (!data) return null
+
+  const stats = [
+    { id: "left", label: "Tokens left across the team", value: data.totalBalance },
+    { id: "used", label: "Used this month", value: data.usedThisMonth },
+    { id: "given", label: "Given out this month", value: data.givenThisMonth },
+  ]
+  return (
+    <div className="grid gap-4 sm:grid-cols-3" data-cy="ai-org-totals">
+      {stats.map((s) => (
+        <div key={s.id}>
+          <p className="text-xs text-muted-foreground">{s.label}</p>
+          <p className="text-2xl font-semibold" data-cy={`ai-total-${s.id}`}>{s.value.toLocaleString("en-US")}</p>
+        </div>
+      ))}
+    </div>
   )
 }
 

@@ -3,6 +3,7 @@
 import { wrapCall } from "@/transport/http"
 import type {
   AiCreditAccount,
+  AiCreditsOrgSummary,
   AiCreditsSummary,
   AiCredential,
   AiCredentialList,
@@ -83,6 +84,8 @@ export const AiEndpoints = {
 
   clearCreditHistory: (dryRun: boolean) =>
     wrapCall<{ count: number }>("POST", "/api/v1/ai/me/credits/clear-history", { dryRun }),
+
+  creditSummary: () => wrapCall<AiCreditsOrgSummary>("GET", "/api/v1/ai/org/credits/summary"),
 
   creditAccounts: (params: { search?: string; page: number; limit: number }) =>
     wrapCall<AiCreditAccount[]>("GET", "/api/v1/ai/org/credits/accounts", params),

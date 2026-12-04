@@ -251,6 +251,16 @@ export interface AiCreditAccount {
   balance: number
 }
 
+// The organisation at a glance (ai.managecredits).
+export interface AiCreditsOrgSummary {
+  metered: boolean
+  // Tokens still held by everyone on the team, added up.
+  totalBalance: number
+  // This calendar month.
+  usedThisMonth: number
+  givenThisMonth: number
+}
+
 export interface GrantAiCreditsPayload {
   userId: string
   amount: number

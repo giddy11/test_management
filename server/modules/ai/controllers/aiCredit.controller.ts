@@ -1,6 +1,6 @@
 // modules/ai/controllers/aiCredit.controller.ts
 // AI tokens: the caller's own balance and history, and the org admin's
-// accounts list, grants and prices.
+// summary, accounts list, grants and metering switch.
 import { AiCreditService } from "../services/aiCredit.service";
 
 const { ApiResponse } = require("../../../shared/response/apiResponse");
@@ -38,6 +38,15 @@ export class AiCreditController {
     try {
       const data = await AiCreditService.Instance.grant(req.user, req.validated.body);
       res.status(200).json(ApiResponse.ok("Tokens updated", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async summary(req: any, res: any, next: any) {
+    try {
+      const data = await AiCreditService.Instance.summary(req.user);
+      res.status(200).json(ApiResponse.ok("AI token summary", data));
     } catch (err) {
       next(err);
     }

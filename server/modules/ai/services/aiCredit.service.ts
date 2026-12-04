@@ -104,6 +104,13 @@ export class AiCreditService implements AiCreditCharger {
     return { data: rows, meta: buildMetaFromTotal(params.page, params.limit, total) };
   }
 
+  async summary(admin: Actor) {
+    assertPermission(admin, "ai.managecredits");
+    const organizationId = orgOf(admin);
+    const [metered, totals] = await Promise.all([this.repo.isMetered(organizationId), this.repo.summary(organizationId)]);
+    return { metered, ...totals };
+  }
+
   // Positive tops up; negative corrects, but never below zero.
   async grant(admin: Actor, input: { userId: string; amount: number; note?: string | null }) {
     assertPermission(admin, "ai.managecredits");

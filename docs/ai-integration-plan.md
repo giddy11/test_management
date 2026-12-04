@@ -118,6 +118,7 @@ Token routes (under `/api/v1/ai`):
 |---|---|---|
 | GET | `/me/credits?page&limit` — balance, visible history | `ai.use` |
 | POST | `/me/credits/clear-history` `{ dryRun? }` — hides, never deletes | `ai.use` |
+| GET | `/org/credits/summary` — tokens left across the team, used and given this month | `ai.managecredits` |
 | GET | `/org/credits/accounts?search&page&limit` | `ai.managecredits` |
 | POST | `/org/credits/grants` `{ userId, amount, note? }` — negative corrects, never below 0 | `ai.managecredits` |
 | GET / PUT | `/org/credits/metering` `{ metered: boolean }` — off = AI on the org key is free | `ai.managecredits` |
