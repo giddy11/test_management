@@ -1,0 +1,260 @@
+// src/vscode/guidePanel.ts
+// The TestMate sidebar: sign in, pick the project and folder, say what the
+// guide should cover, watch the agent work, open the result in TestMate.
+//
+// The run lives here, not in the webview, so hiding and re-opening the panel
+// (which rebuilds the webview) shows the same progress.
+import * as vscode from "vscode";
+import { randomBytes } from "node:crypto";
+import { runGuideAgent, type AgentEvent, type GuideAgentResult } from "../agent/loop";
+import { TestMateApiError } from "../api/testmateClient";
+import { TestMateAuth } from "./auth";
+
+const CONSENT_KEY = "testmate.consentedFolders";
+const LAST_PROJECT_KEY = "testmate.lastProject";
+
+type RunState =
+  | { status: "idle" }
+  | { status: "running"; events: AgentEvent[]; folder: string }
+  | { status: "done"; events: AgentEvent[]; folder: string; result: GuideAgentResult; url: string }
+  | { status: "error"; events: AgentEvent[]; folder: string; message: string };
+
+type FromWebview =
+  | { type: "ready" }
+  | { type: "signIn" }
+  | { type: "signOut" }
+  | { type: "openSettings" }
+  | { type: "refreshProjects" }
+  | { type: "generate"; projectId: string; folder: string; request: string }
+  | { type: "cancel" }
+  | { type: "reset" }
+  | { type: "openGuide" }
+  | { type: "openFile"; path: string };
+
+export class GuidePanel implements vscode.WebviewViewProvider {
+  static readonly viewId = "testmate.guidePanel";
+
+  private view?: vscode.WebviewView;
+  private run: RunState = { status: "idle" };
+  private abort?: AbortController;
+  private projects: { id: string; name: string }[] = [];
+  private projectsError = "";
+
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly auth: TestMateAuth,
+    private readonly log: vscode.OutputChannel,
+    private readonly version: string
+  ) {
+    auth.onDidChange(() => {
+      this.projects = [];
+      void this.loadProjects();
+    });
+  }
+
+  resolveWebviewView(view: vscode.WebviewView): void {
+    this.view = view;
+    const media = vscode.Uri.joinPath(this.context.extensionUri, "media");
+    view.webview.options = { enableScripts: true, localResourceRoots: [media] };
+    view.webview.html = this.html(view.webview, media);
+    view.webview.onDidReceiveMessage((m: FromWebview) => this.onMessage(m));
+  }
+
+  // From the command palette: show the panel.
+  async focus(): Promise<void> {
+    await vscode.commands.executeCommand(`${GuidePanel.viewId}.focus`);
+  }
+
+  cancel(): void {
+    this.abort?.abort();
+  }
+
+  private async onMessage(m: FromWebview): Promise<void> {
+    switch (m.type) {
+      case "ready":
+        await this.loadProjects();
+        return;
+      case "signIn":
+        await this.auth.signIn();
+        return;
+      case "signOut":
+        await this.auth.signOut();
+        return;
+      case "openSettings":
+        await vscode.commands.executeCommand("workbench.action.openSettings", "testmate");
+        return;
+      case "refreshProjects":
+        this.projects = [];
+        await this.loadProjects();
+        return;
+      case "generate":
+        await this.generate(m.projectId, m.folder, m.request);
+        return;
+      case "cancel":
+        this.cancel();
+        return;
+      case "reset":
+        if (this.run.status !== "running") this.setRun({ status: "idle" });
+        return;
+      case "openGuide":
+        if (this.run.status === "done") await vscode.env.openExternal(vscode.Uri.parse(this.run.url));
+        return;
+      case "openFile": {
+        const folder = this.run.status === "idle" ? this.folders()[0]?.path : this.run.folder;
+        if (folder) await vscode.window.showTextDocument(vscode.Uri.joinPath(vscode.Uri.file(folder), m.path));
+        return;
+      }
+    }
+  }
+
+  private folders(): { name: string; path: string }[] {
+    return (vscode.workspace.workspaceFolders ?? [])
+      .filter((f) => f.uri.scheme === "file")
+      .map((f) => ({ name: f.name, path: f.uri.fsPath }));
+  }
+
+  private async loadProjects(): Promise<void> {
+    this.projectsError = "";
+    const client = await this.auth.client();
+    if (client && !this.projects.length) {
+      try {
+        this.projects = await client.listProjects();
+      } catch (e) {
+        this.projectsError = e instanceof Error ? e.message : String(e);
+        if (e instanceof TestMateApiError && e.statusCode === 401) await this.auth.signOut();
+      }
+    }
+    await this.postState();
+  }
+
+  private async postState(): Promise<void> {
+    if (!this.view) return;
+    await this.view.webview.postMessage({
+      type: "state",
+      signedIn: await this.auth.isSignedIn(),
+      email: this.auth.email() ?? "",
+      apiUrl: vscode.workspace.getConfiguration("testmate").get<string>("apiUrl"),
+      projects: this.projects,
+      projectsError: this.projectsError,
+      lastProjectId: this.context.workspaceState.get<string>(LAST_PROJECT_KEY) ?? "",
+      folders: this.folders(),
+      run: this.run,
+    });
+  }
+
+  private setRun(run: RunState): void {
+    this.run = run;
+    void this.postState();
+  }
+
+  private async confirmFolder(folder: string): Promise<boolean> {
+    const agreed = this.context.globalState.get<string[]>(CONSENT_KEY) ?? [];
+    if (agreed.includes(folder)) return true;
+    const always = "Continue, don't ask again for this folder";
+    const choice = await vscode.window.showWarningMessage(
+      "Send code excerpts to TestMate?",
+      {
+        modal: true,
+        detail:
+          `To write the guide, TestMate's AI reads parts of ${folder}: folder listings, up to 300 lines of a file at a time, and search results. ` +
+          "These go to your TestMate server and the AI provider your organisation has set up.\n\n" +
+          "Secrets are never read (.env files, keys, certificates, credential files), and nothing outside this folder. " +
+          "You'll see every file that was sent at the end.",
+      },
+      "Continue",
+      always
+    );
+    if (choice === always) await this.context.globalState.update(CONSENT_KEY, [...agreed, folder]);
+    return choice === "Continue" || choice === always;
+  }
+
+  private async generate(projectId: string, folder: string, request: string): Promise<void> {
+    if (this.run.status === "running") return;
+    const client = await this.auth.client();
+    if (!client) {
+      await this.auth.signIn();
+      return;
+    }
+    if (!projectId || !folder || !request.trim()) return;
+    if (!(await this.confirmFolder(folder))) return;
+    await this.context.workspaceState.update(LAST_PROJECT_KEY, projectId);
+
+    const config = vscode.workspace.getConfiguration("testmate");
+    const maxSteps = config.get<number>("maxSteps") ?? 40;
+    const appUrl = (config.get<string>("appUrl") ?? "").replace(/\/+$/, "");
+    const events: AgentEvent[] = [];
+    this.abort = new AbortController();
+    this.setRun({ status: "running", events, folder });
+    this.log.appendLine(`\n=== ${new Date().toLocaleString()} — ${request.trim()}`);
+
+    try {
+      const result = await runGuideAgent({
+        client,
+        root: folder,
+        projectId,
+        request: request.trim(),
+        maxSteps,
+        clientName: `vscode-extension ${this.version}`,
+        signal: this.abort.signal,
+        onEvent: (e) => {
+          events.push(e);
+          this.logEvent(e);
+          void this.view?.webview.postMessage({ type: "event", event: e });
+        },
+      });
+      const url = `${appUrl}/projects/${projectId}/guides/${result.guideId}`;
+      this.setRun({ status: "done", events, folder, result, url });
+      const open = "Open in TestMate";
+      vscode.window
+        .showInformationMessage(`Testing guide "${result.title}" saved as a draft.`, open)
+        .then((c) => c === open && vscode.env.openExternal(vscode.Uri.parse(url)));
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      this.log.appendLine(`Stopped: ${message}`);
+      if (e instanceof TestMateApiError && e.statusCode === 401) await this.auth.signOut();
+      this.setRun({ status: "error", events, folder, message });
+    } finally {
+      this.abort = undefined;
+    }
+  }
+
+  private logEvent(e: AgentEvent): void {
+    switch (e.type) {
+      case "start":
+        this.log.appendLine(`Reading ${e.repository}`);
+        break;
+      case "step":
+        this.log.appendLine(`[${e.n}/${e.maxSteps}] ${e.action} ${e.target} — ${e.thought}`);
+        break;
+      case "part":
+        this.log.appendLine(e.ok ? `  wrote ${e.kind}: ${e.title}` : `  ${e.kind} refused: ${(e.problems ?? []).join("; ")}`);
+        break;
+      case "save-refused":
+        this.log.appendLine(`  save refused: ${e.problems.join("; ")}`);
+        break;
+      case "done":
+        this.log.appendLine(`Saved guide ${e.guideId} in ${e.steps} steps. Files sent:\n  ${e.filesSent.join("\n  ")}`);
+        break;
+    }
+  }
+
+  private html(webview: vscode.Webview, media: vscode.Uri): string {
+    const nonce = randomBytes(16).toString("base64");
+    const script = webview.asWebviewUri(vscode.Uri.joinPath(media, "panel.js"));
+    const style = webview.asWebviewUri(vscode.Uri.joinPath(media, "panel.css"));
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="${style}" rel="stylesheet">
+<title>TestMate</title>
+</head>
+<body>
+<div id="app"><p class="muted">Loading…</p></div>
+<script nonce="${nonce}" src="${script}"></script>
+</body>
+</html>`;
+  }
+}

@@ -6,15 +6,106 @@
   "private": true,
   "license": "UNLICENSED",
   "engines": {
+    "vscode": "^1.90.0",
     "node": ">=20.3"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "build": "esbuild src/extension.ts --bundle --platform=node --target=node20 --format=cjs --external:vscode --outfile=dist/extension.js --sourcemap",
+    "watch": "npm run build -- --watch",
+    "package": "npm run build -- --minify && vsce package --no-dependencies",
+    "vscode:prepublish": "npm run build -- --minify",
     "guide": "tsx src/cli.ts"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
+  },
+  "publisher": "testmate",
+  "main": "./dist/extension.js",
+  "categories": [
+    "Testing",
+    "Other"
+  ],
+  "keywords": [
+    "testing",
+    "test guide",
+    "QA",
+    "manual testing",
+    "test cases"
+  ],
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "testmate",
+          "title": "TestMate",
+          "icon": "media/testmate.svg"
+        }
+      ]
+    },
+    "views": {
+      "testmate": [
+        {
+          "type": "webview",
+          "id": "testmate.guidePanel",
+          "name": "Testing guides"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "testmate.generateGuide",
+        "title": "Generate testing guide",
+        "category": "TestMate"
+      },
+      {
+        "command": "testmate.cancel",
+        "title": "Stop generating",
+        "category": "TestMate"
+      },
+      {
+        "command": "testmate.signIn",
+        "title": "Sign in",
+        "category": "TestMate"
+      },
+      {
+        "command": "testmate.signOut",
+        "title": "Sign out",
+        "category": "TestMate"
+      },
+      {
+        "command": "testmate.showLog",
+        "title": "Show log",
+        "category": "TestMate"
+      }
+    ],
+    "configuration": {
+      "title": "TestMate",
+      "properties": {
+        "testmate.apiUrl": {
+          "type": "string",
+          "default": "http://localhost:4000",
+          "markdownDescription": "Address of the TestMate API, without `/api/v1`."
+        },
+        "testmate.appUrl": {
+          "type": "string",
+          "default": "http://localhost:5173",
+          "markdownDescription": "Address of the TestMate web app, used for **Open in TestMate**."
+        },
+        "testmate.maxSteps": {
+          "type": "number",
+          "default": 40,
+          "minimum": 5,
+          "maximum": 80,
+          "markdownDescription": "Most steps the agent may take for one guide. Each step is one AI request."
+        }
+      }
+    }
   }
 }

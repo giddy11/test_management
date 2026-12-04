@@ -1,0 +1,234 @@
+// media/panel.js — the TestMate sidebar UI. Plain DOM, no framework.
+// All text from the server or the model goes in through textContent, never
+// innerHTML.
+(function () {
+  const vscode = acquireVsCodeApi();
+  const app = document.getElementById("app");
+  const saved = vscode.getState() || {};
+  let state = null;
+  // What the person typed, kept across re-renders and panel reloads.
+  const form = { projectId: saved.projectId || "", folder: saved.folder || "", request: saved.request || "" };
+
+  const send = (msg) => vscode.postMessage(msg);
+  const persist = () => vscode.setState(form);
+
+  function h(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (k === "className") el.className = v;
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of children.flat()) {
+      if (c === null || c === undefined || c === false) continue;
+      el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return el;
+  }
+
+  const ACTION_LABEL = {
+    list_dir: "Looking at",
+    read_file: "Reading",
+    grep: "Searching",
+    write_overview: "Writing the overview",
+    write_section: "Writing a section",
+    finish: "Finishing",
+  };
+
+  function signedOut() {
+    return h(
+      "div",
+      { className: "stack" },
+      h("p", null, "Generate step-by-step testing guides from your code. Testers follow them in TestMate and tick each step off."),
+      h("button", { onclick: () => send({ type: "signIn" }) }, "Sign in to TestMate"),
+      h(
+        "p",
+        { className: "muted small" },
+        "Server: ",
+        h("code", null, state.apiUrl || ""),
+        " · ",
+        h("a", { href: "#", onclick: (e) => (e.preventDefault(), send({ type: "openSettings" })) }, "change")
+      )
+    );
+  }
+
+  function formView() {
+    const projects = state.projects || [];
+    const folders = state.folders || [];
+    if (!form.projectId || !projects.some((p) => p.id === form.projectId)) {
+      form.projectId = projects.some((p) => p.id === state.lastProjectId) ? state.lastProjectId : projects[0] ? projects[0].id : "";
+    }
+    if (!form.folder || !folders.some((f) => f.path === form.folder)) form.folder = folders[0] ? folders[0].path : "";
+    persist();
+
+    const canRun = form.projectId && form.folder && form.request.trim().length > 0;
+    const button = h("button", { disabled: !canRun, onclick: () => send({ type: "generate", ...form }) }, "Generate guide");
+    const update = () => {
+      persist();
+      button.disabled = !(form.projectId && form.folder && form.request.trim());
+    };
+
+    return h(
+      "div",
+      { className: "stack" },
+      h("label", { for: "project" }, "TestMate project"),
+      h(
+        "div",
+        { className: "row" },
+        h(
+          "select",
+          { id: "project", onchange: (e) => ((form.projectId = e.target.value), update()) },
+          projects.length ? projects.map((p) => h("option", { value: p.id, selected: p.id === form.projectId }, p.name)) : h("option", { value: "" }, "No projects")
+        ),
+        h("button", { className: "secondary icon", title: "Reload projects", onclick: () => send({ type: "refreshProjects" }) }, "↻")
+      ),
+      state.projectsError ? h("p", { className: "error small" }, state.projectsError) : null,
+      folders.length > 1
+        ? [
+            h("label", { for: "folder" }, "Code to read"),
+            h(
+              "select",
+              { id: "folder", onchange: (e) => ((form.folder = e.target.value), update()) },
+              folders.map((f) => h("option", { value: f.path, selected: f.path === form.folder }, f.name))
+            ),
+          ]
+        : null,
+      folders.length === 0 ? h("p", { className: "error small" }, "Open your project's folder in VS Code first.") : null,
+      h("label", { for: "request" }, "What should the guide cover?"),
+      h("textarea", {
+        id: "request",
+        rows: "5",
+        maxlength: "4000",
+        placeholder: "e.g. Testing guide for community contacts and notifications, from login to the end. Include what each role can and can't see.",
+        oninput: (e) => ((form.request = e.target.value), update()),
+      }, form.request),
+      button,
+      h(
+        "p",
+        { className: "muted small" },
+        "The guide is saved to TestMate as a draft for your project lead to review. Each step is one AI request."
+      )
+    );
+  }
+
+  function progressView(run) {
+    const steps = run.events.filter((e) => e.type === "step");
+    const parts = run.events.filter((e) => e.type === "part");
+    const last = steps[steps.length - 1];
+    const sectionsWritten = parts.filter((p) => p.kind === "section" && p.ok).map((p) => p.title);
+    const overview = parts.find((p) => p.kind === "overview" && p.ok);
+    const saving = run.events.some((e) => e.type === "saving") && run.status === "running";
+
+    const log = h(
+      "ol",
+      { className: "log", reversed: true },
+      steps
+        .slice(-40)
+        .reverse()
+        .map((s) =>
+          h(
+            "li",
+            null,
+            h("span", { className: "action" }, ACTION_LABEL[s.action] || s.action),
+            s.target ? h("span", { className: "target" }, " " + s.target) : null,
+            h("div", { className: "muted small" }, s.thought)
+          )
+        )
+    );
+
+    return h(
+      "div",
+      { className: "stack" },
+      run.status === "running"
+        ? h(
+            "div",
+            { className: "row between" },
+            h("strong", null, saving ? "Saving to TestMate…" : last ? `Step ${last.n} of up to ${last.maxSteps}` : "Starting…"),
+            h("button", { className: "secondary", onclick: () => send({ type: "cancel" }) }, "Stop")
+          )
+        : null,
+      last ? h("progress", { max: String(last.maxSteps), value: String(last.n) }) : null,
+      overview || sectionsWritten.length
+        ? h(
+            "div",
+            { className: "card" },
+            h("strong", null, overview ? overview.title : "Guide"),
+            h("ul", { className: "parts" }, sectionsWritten.map((t) => h("li", null, "✓ " + t)))
+          )
+        : null,
+      steps.length ? log : null
+    );
+  }
+
+  function doneView(run) {
+    const r = run.result;
+    return h(
+      "div",
+      { className: "stack" },
+      h("div", { className: "card success" }, h("strong", null, "Saved as a draft"), h("div", null, r.title)),
+      h("button", { onclick: () => send({ type: "openGuide" }) }, "Open in TestMate"),
+      h(
+        "p",
+        { className: "muted small" },
+        `${r.steps} steps` + (r.creditsCharged ? ` · ${r.creditsCharged} credits` : "") + ". Check each expected result against the running app before publishing — items marked [VERIFY] are the agent's best guess."
+      ),
+      h(
+        "details",
+        null,
+        h("summary", null, `Files sent to TestMate (${r.filesSent.length})`),
+        h(
+          "ul",
+          { className: "files" },
+          r.filesSent.map((f) =>
+            h("li", null, h("a", { href: "#", onclick: (e) => (e.preventDefault(), send({ type: "openFile", path: f })) }, f))
+          )
+        )
+      ),
+      h("button", { className: "secondary", onclick: () => send({ type: "reset" }) }, "Generate another")
+    );
+  }
+
+  function errorView(run) {
+    return h(
+      "div",
+      { className: "stack" },
+      h("div", { className: "card failure" }, h("strong", null, run.message === "Cancelled" ? "Stopped" : "Couldn't finish the guide"), h("div", null, run.message)),
+      h("button", { onclick: () => send({ type: "reset" }) }, "Try again"),
+      progressView(run)
+    );
+  }
+
+  function render() {
+    if (!state) return;
+    let body;
+    if (!state.signedIn) body = signedOut();
+    else if (state.run.status === "running") body = progressView(state.run);
+    else if (state.run.status === "done") body = doneView(state.run);
+    else if (state.run.status === "error") body = errorView(state.run);
+    else body = formView();
+
+    const header = state.signedIn
+      ? h(
+          "div",
+          { className: "row between muted small header" },
+          h("span", null, state.email ? `Signed in as ${state.email}` : "Signed in"),
+          h("a", { href: "#", onclick: (e) => (e.preventDefault(), send({ type: "signOut" })) }, "Sign out")
+        )
+      : null;
+    app.replaceChildren(...[header, body].filter(Boolean));
+  }
+
+  window.addEventListener("message", (e) => {
+    const msg = e.data;
+    if (msg.type === "state") {
+      state = msg;
+      render();
+    } else if (msg.type === "event" && state && state.run.status === "running") {
+      state.run.events.push(msg.event);
+      render();
+    }
+  });
+
+  send({ type: "ready" });
+})();
