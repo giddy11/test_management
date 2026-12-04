@@ -50,12 +50,30 @@ export function endpoints(): Endpoints {
         apiUrl: clean(config.get<string>("test.apiUrl"), TEST_API_URL),
         appUrl: clean(config.get<string>("test.appUrl"), TEST_APP_URL),
       }
-    : {
-        environment,
-        source,
-        apiUrl: clean(config.get<string>("apiUrl"), PRODUCTION_API_URL),
-        appUrl: clean(config.get<string>("appUrl"), PRODUCTION_APP_URL),
-      };
+    : productionEndpoints(config, environment, source);
+}
+
+const isLoopback = (url: string): boolean => {
+  try {
+    return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+};
+
+// Production, as set in Settings. One mistake is common: apiUrl pointed at a
+// server on this machine while appUrl is left at the deployed web app. The
+// guide is saved in the local database, so the deployed app can't show it.
+// When appUrl isn't set by hand, the local web app is used in that case.
+function productionEndpoints(config: vscode.WorkspaceConfiguration, environment: EnvironmentName, source: Endpoints["source"]): Endpoints {
+  const apiUrl = clean(config.get<string>("apiUrl"), PRODUCTION_API_URL);
+  const set = config.inspect<string>("appUrl");
+  const appUrlSetByHand = Boolean(set?.globalValue ?? set?.workspaceValue ?? set?.workspaceFolderValue);
+  const appUrl =
+    isLoopback(apiUrl) && !appUrlSetByHand
+      ? clean(config.get<string>("test.appUrl"), TEST_APP_URL)
+      : clean(config.get<string>("appUrl"), PRODUCTION_APP_URL);
+  return { environment, source, apiUrl, appUrl };
 }
 
 export const affectsEndpoints = (e: vscode.ConfigurationChangeEvent) =>
