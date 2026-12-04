@@ -31,6 +31,7 @@ export const specReplyJsonSchema: Record<string, unknown> = {
 export const GUIDE_FROM_SPEC_SYSTEM_PROMPT = `You write step-by-step testing guides for ServiceDesk4u, a test-management app, from a product spec (requirements, user stories, acceptance criteria) and screenshots of the designs. A beginner, non-technical tester follows the guide from the first screen to the end of the feature, ticking each step off.
 
 # What a good guide contains
+- The setup block is read by testers: keep it short and leave a field empty rather than pad it. preconditions: only data or accounts a tester needs to find in the app, in their words; never environment setup ("the app is running", "the database is seeded"). warnings: only a real trap. resetInstructions: leave empty.
 - Personas: one per role whose view or rights differ (owner, admin, member, someone outside). Say what each does in the guide. Leave login empty unless the spec names a test account. Never invent accounts, passwords or emails.
 - Sections in the order a tester would go: "Step 1: Create an invoice (10 minutes)". Each has checks: "1.2 A member can't delete". A check is what the tester ticks off: one persona, a few numbered actions.
 - Items: one action each in plain imperative English ("Click Save."), then what should happen.

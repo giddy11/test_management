@@ -258,8 +258,11 @@ export default function TestGuidePage() {
               <ol className="list-decimal space-y-1 pl-5">{content.setup.warnings.map((w, i) => <li key={i}>{w}</li>)}</ol>
             </div>
           )}
-          {content.setup.resetInstructions && (
-            <p className="text-sm"><strong>To start over:</strong> {content.setup.resetInstructions}</p>
+          {/* Developer-facing (commands to reset test data): testers don't need it, and shouldn't run it. */}
+          {content.setup.resetInstructions && permissions.canEdit && (
+            <p className="text-sm text-muted-foreground" data-cy="guide-reset">
+              <strong>For developers, to reset the test data:</strong> {content.setup.resetInstructions}
+            </p>
           )}
         </section>
       )}
