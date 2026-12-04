@@ -32,6 +32,24 @@ const sourceRef = z.string().trim().max(300).optional();
 
 export const GUIDE_ITEM_KINDS = ["pass", "blocked", "info"] as const;
 
+const MAX_PERSONAS = 30;
+
+// "Organiser", "organizer" and "event_organiser" style differences shouldn't
+// make two personas look different: lower-case letters and digits only, with
+// British -ise endings read as -ize.
+function looseKey(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .replace(/is(e|ed|er|ers|es|ing|ation)$/, "iz$1");
+}
+
+// "event_organiser" -> "Event organiser"
+function nameFromKey(key: string): string {
+  const words = key.replace(/[-_.]+/g, " ").trim();
+  return (words.charAt(0).toUpperCase() + words.slice(1)).slice(0, 120) || "Tester";
+}
+
 const personaSchema = z.object({
   key: idString,
   name: text(120),
@@ -72,7 +90,7 @@ const linkSchema = z.object({ label: text(200), url: text(500) });
 // Everything in a guide except its sections.
 const guideFrameFields = {
   intro: optionalText(4000),
-  personas: z.array(personaSchema).max(30).default([]),
+  personas: z.array(personaSchema).max(MAX_PERSONAS).default([]),
   setup: z
     .object({
       links: z.array(linkSchema).max(30).default([]),
@@ -120,20 +138,32 @@ export const testGuideContentSchema = z
       return { ...s, id: sectionId, checks };
     });
 
-    // A check's persona must be one of the guide's personas.
-    const personaKeys = new Set(c.personas.map((p) => p.key));
-    sections.forEach((s, si) =>
-      s.checks.forEach((ch, ci) => {
-        if (ch.persona && !personaKeys.has(ch.persona)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: `Unknown persona "${ch.persona}"`,
-            path: ["sections", si, "checks", ci, "persona"],
-          });
-        }
-      })
-    );
-    return { ...c, sections };
+    // A check's persona is a label for who does it, so a mismatch (the AI
+    // wrote "organiser" in the checks and "organizer" in the personas) must not
+    // throw a whole guide away. A key that matches a persona loosely is mapped
+    // to it; one that matches nothing becomes a new persona, which shows up in
+    // "Test accounts" with no login for the developer to fill in or merge.
+    const personas = [...c.personas];
+    const byLoose = new Map<string, string>();
+    const known = (p: { key: string; name: string }) => {
+      for (const text of [p.key, p.name]) if (!byLoose.has(looseKey(text))) byLoose.set(looseKey(text), p.key);
+    };
+    personas.forEach(known);
+    const resolvePersona = (key: string): string | undefined => {
+      if (personas.some((p) => p.key === key)) return key;
+      const hit = byLoose.get(looseKey(key));
+      if (hit) return hit;
+      if (personas.length >= MAX_PERSONAS) return undefined;
+      const fresh = { key, name: nameFromKey(key) };
+      personas.push(fresh);
+      known(fresh);
+      return key;
+    };
+    const resolved = sections.map((s) => ({
+      ...s,
+      checks: s.checks.map((ch) => (ch.persona ? { ...ch, persona: resolvePersona(ch.persona) } : ch)),
+    }));
+    return { ...c, personas, sections: resolved };
   });
 
 export type TestGuideContent = z.output<typeof testGuideContentSchema>;

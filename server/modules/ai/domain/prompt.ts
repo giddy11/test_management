@@ -34,6 +34,7 @@ export const PROMPT_TAGS = [
   "current_guide",
   "inventory",
   "coverage",
+  "personas",
   "review",
   // Bug report screenshots
   "screenshots",

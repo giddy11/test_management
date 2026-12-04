@@ -44,7 +44,7 @@ The setup block is read by testers, so keep it short and leave a field empty rat
 - resetInstructions: only if you read a seed or reset script. Write it for a developer ("Ask a developer to reset the test data (npm run seed)"), with the command only if you read it in the code. Never invent a command. Testers do not see this.
 
 # Phase 2: Write against the inventory
-Send write_overview once the map is done, then write sections in the order a tester follows them. Every inventory item must end up in at least one check. Tick them off in your notes: start each note with COVERAGE: and list what is covered and what is left (COVERAGE: done I1 I2 I3 | left I4 I5).
+Send write_overview once the map is done. Right after it, send a note that starts with PERSONAS: and lists the persona keys exactly as you wrote them (PERSONAS: organiser, attendee). A check's "persona" must be one of those keys, spelled the same way, and it is shown to you again on every step. Then write sections in the order a tester follows them. Every inventory item must end up in at least one check. Tick them off in your notes: start each note with COVERAGE: and list what is covered and what is left (COVERAGE: done I1 I2 I3 | left I4 I5).
 
 How deep to go. For each capability, ask these questions and write a check for every answer that applies:
 1. Happy path: the normal use, start to finish, with realistic values.

@@ -62,7 +62,8 @@ export const agentStepJsonSchema: Record<string, unknown> = {
         "What you learned from the LAST output that you will need later: exact button labels, headings, " +
         "messages, rules, roles, with path:line. Old outputs are dropped from the history; your notes are kept. " +
         "After mapping the feature, a note that starts with INVENTORY: and numbers every capability a tester can reach. " +
-        "While writing, a note that starts with COVERAGE: done I1 I2 | left I3 I4. '' if nothing new.",
+        "While writing, a note that starts with COVERAGE: done I1 I2 | left I3 I4. " +
+        "After write_overview, a note that starts with PERSONAS: and lists the persona keys exactly as you wrote them. '' if nothing new.",
     },
   },
 };
@@ -137,7 +138,7 @@ function renderHistory(history: HistoryEntry[]): string {
 // and shown on its own: notes are the agent's memory, but one buried among
 // thirty others is easy to lose, and the inventory is what the guide is
 // measured against.
-function latestNote(history: HistoryEntry[], word: "INVENTORY" | "COVERAGE"): string {
+function latestNote(history: HistoryEntry[], word: "INVENTORY" | "COVERAGE" | "PERSONAS"): string {
   const starts = new RegExp(`^\\s*${word}\\b`, "i");
   for (let i = history.length - 1; i >= 0; i--) {
     if (starts.test(history[i].note)) return history[i].note;
@@ -177,6 +178,7 @@ export function buildGuideAgentPrompt(input: AgentPromptInput): string {
     input.update ? section("current_guide", inert(input.update.currentGuide)) : "",
     section("inventory", inert(latestNote(input.history, "INVENTORY"))),
     section("coverage", inert(latestNote(input.history, "COVERAGE"))),
+    section("personas", inert(latestNote(input.history, "PERSONAS"))),
     section("guide_so_far", renderOutline(input.outline)),
     section("history", renderHistory(input.history) || "No steps yet. Start exploring."),
     `${budget}\nReply with your next action as the JSON object.`
