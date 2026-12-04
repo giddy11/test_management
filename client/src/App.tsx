@@ -28,6 +28,7 @@ const ProjectDetailPage = lazy(() => import("@/pages/projects/ProjectDetailPage"
 const SuiteDetailPage = lazy(() => import("@/pages/projects/SuiteDetailPage"))
 const TestCaseDetailPage = lazy(() => import("@/pages/projects/TestCaseDetailPage"))
 const RunDetailPage = lazy(() => import("@/pages/projects/RunDetailPage"))
+const TestGuidePage = lazy(() => import("@/pages/projects/TestGuidePage"))
 const FeatureRequestDetailPage = lazy(() => import("@/pages/featureRequests/FeatureRequestDetailPage"))
 const BugDetailPage = lazy(() => import("@/pages/bugs/BugDetailPage"))
 const OrganizationsPage = lazy(() => import("@/pages/OrganizationsPage"))
@@ -116,6 +117,7 @@ export default function App() {
                     <Route path="/projects/:projectId/suites/:suiteId" element={<SuiteDetailPage />} />
                     <Route path="/projects/:projectId/suites/:suiteId/cases/:caseId" element={<TestCaseDetailPage />} />
                     <Route path="/projects/:projectId/runs/:runId" element={<RunDetailPage />} />
+                    <Route path="/projects/:projectId/guides/:guideId" element={<TestGuidePage />} />
                     <Route path="/projects/:projectId/feature-requests/:id" element={<FeatureRequestDetailPage />} />
                     {/* Shareable permalink by reference code (e.g. "FR-014") instead of the uuid */}
                     <Route path="/projects/:projectId/feature-requests/ref/:code" element={<FeatureRequestDetailPage />} />

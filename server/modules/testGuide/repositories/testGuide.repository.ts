@@ -1,0 +1,186 @@
+// modules/testGuide/repositories/testGuide.repository.ts
+// Data access for testing guides and testers' ticks. Every list is paginated;
+// every WHERE leads with an indexed column (project_id / guide_id / the PK).
+import { AppDataSource } from "../../../infrastructure/database/dataSource";
+import { TestGuide, TestGuideCheck } from "../entities/testGuide.entity";
+import type { TestGuide as TestGuideFields, TestGuideCheckStatus, TestGuideStatus } from "../entities/testGuide.entity";
+
+const { getOffset } = require("../../../shared/pagination/paginate");
+
+export interface GuideRow {
+  id: string;
+  projectId: string;
+  title: string;
+  feature: string | null;
+  status: TestGuideStatus;
+  content: object;
+  source: object | null;
+  checkCount: number;
+  createdById: string;
+  createdByName: string | null;
+  publishedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type GuideListRow = Omit<GuideRow, "content" | "source">;
+
+export interface CheckRow {
+  checkId: string;
+  status: TestGuideCheckStatus;
+  note: string | null;
+  updatedAt: Date;
+}
+
+export interface ProgressRow extends CheckRow {
+  userId: string;
+  userName: string;
+}
+
+export interface NewGuide {
+  projectId: string;
+  title: string;
+  feature: string | null;
+  content: object;
+  source: object | null;
+  checkCount: number;
+  createdById: string;
+}
+
+export interface GuidePatch {
+  title?: string;
+  feature?: string | null;
+  content?: object;
+  checkCount?: number;
+  status?: TestGuideStatus;
+  publishedAt?: Date | null;
+  updatedById: string;
+}
+
+const LIST_COLUMNS = `
+  g."id", g."project_id" AS "projectId", g."title", g."feature", g."status",
+  g."check_count" AS "checkCount", g."created_by_id" AS "createdById",
+  TRIM(CONCAT(u."first_name", ' ', u."last_name")) AS "createdByName",
+  g."published_at" AS "publishedAt", g."created_at" AS "createdAt", g."updated_at" AS "updatedAt"`;
+
+export class TestGuideRepository {
+  static Instance = new TestGuideRepository();
+
+  private get guides() {
+    return AppDataSource.getRepository(TestGuide);
+  }
+
+  private get checks() {
+    return AppDataSource.getRepository(TestGuideCheck);
+  }
+
+  async findById(id: string): Promise<GuideRow | null> {
+    const rows = await AppDataSource.query(
+      `SELECT ${LIST_COLUMNS}, g."content", g."source"
+         FROM "test_guides" g
+         LEFT JOIN "users" u ON u."id" = g."created_by_id"
+        WHERE g."id" = $1 AND g."deleted_at" IS NULL`,
+      [id]
+    );
+    return rows[0] ?? null;
+  }
+
+  // Published guides, plus drafts when `includeDraftsFor` says whose:
+  // "all" for the project's managers, a user id for everyone else (their own).
+  async list(params: {
+    projectId: string;
+    status?: TestGuideStatus;
+    includeDraftsFor: "all" | string;
+    page: number;
+    limit: number;
+  }): Promise<{ rows: GuideListRow[]; total: number }> {
+    const args: unknown[] = [params.projectId];
+    let filter = `g."project_id" = $1 AND g."deleted_at" IS NULL`;
+    if (params.status) {
+      args.push(params.status);
+      filter += ` AND g."status" = $${args.length}`;
+    }
+    if (params.includeDraftsFor !== "all") {
+      args.push(params.includeDraftsFor);
+      filter += ` AND (g."status" = 'published' OR g."created_by_id" = $${args.length})`;
+    }
+    const [rows, count] = await Promise.all([
+      AppDataSource.query(
+        `SELECT ${LIST_COLUMNS}
+           FROM "test_guides" g
+           LEFT JOIN "users" u ON u."id" = g."created_by_id"
+          WHERE ${filter}
+          ORDER BY g."created_at" DESC
+          LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
+        [...args, params.limit, getOffset(params.page, params.limit)]
+      ),
+      AppDataSource.query(`SELECT COUNT(*)::int AS n FROM "test_guides" g WHERE ${filter}`, args),
+    ]);
+    return { rows, total: Number(count[0]?.n ?? 0) };
+  }
+
+  async create(data: NewGuide): Promise<string> {
+    const saved = await this.guides.save(this.guides.create({ ...data, status: "draft" }));
+    return saved.id;
+  }
+
+  async update(id: string, patch: GuidePatch): Promise<void> {
+    const fields: Partial<TestGuideFields> = patch;
+    await this.guides.update({ id }, fields);
+  }
+
+  async softDelete(id: string): Promise<void> {
+    await this.guides.softDelete({ id });
+  }
+
+  // One person's ticks on one guide. Bounded by the guide's check count.
+  findChecksForUser(guideId: string, userId: string): Promise<CheckRow[]> {
+    return AppDataSource.query(
+      `SELECT "check_id" AS "checkId", "status", "note", "updated_at" AS "updatedAt"
+         FROM "test_guide_checks"
+        WHERE "guide_id" = $1 AND "user_id" = $2
+        LIMIT 2000`,
+      [guideId, userId]
+    );
+  }
+
+  async upsertCheck(row: {
+    guideId: string;
+    userId: string;
+    checkId: string;
+    status: TestGuideCheckStatus;
+    note: string | null;
+  }): Promise<CheckRow> {
+    const rows = await AppDataSource.query(
+      `INSERT INTO "test_guide_checks" ("guide_id", "user_id", "check_id", "status", "note", "updated_at")
+       VALUES ($1, $2, $3, $4, $5, now())
+       ON CONFLICT ("guide_id", "user_id", "check_id")
+         DO UPDATE SET "status" = EXCLUDED."status", "note" = EXCLUDED."note", "updated_at" = now()
+       RETURNING "check_id" AS "checkId", "status", "note", "updated_at" AS "updatedAt"`,
+      [row.guideId, row.userId, row.checkId, row.status, row.note]
+    );
+    return rows[0];
+  }
+
+  async deleteCheck(guideId: string, userId: string, checkId: string): Promise<void> {
+    await this.checks.delete({ guideId, userId, checkId });
+  }
+
+  // Everyone's ticks on a guide, newest first — the lead's progress view.
+  async progress(guideId: string, page: number, limit: number): Promise<{ rows: ProgressRow[]; total: number }> {
+    const [rows, count] = await Promise.all([
+      AppDataSource.query(
+        `SELECT c."user_id" AS "userId", TRIM(CONCAT(u."first_name", ' ', u."last_name")) AS "userName",
+                c."check_id" AS "checkId", c."status", c."note", c."updated_at" AS "updatedAt"
+           FROM "test_guide_checks" c
+           JOIN "users" u ON u."id" = c."user_id"
+          WHERE c."guide_id" = $1
+          ORDER BY c."updated_at" DESC
+          LIMIT $2 OFFSET $3`,
+        [guideId, limit, getOffset(page, limit)]
+      ),
+      AppDataSource.query(`SELECT COUNT(*)::int AS n FROM "test_guide_checks" WHERE "guide_id" = $1`, [guideId]),
+    ]);
+    return { rows, total: Number(count[0]?.n ?? 0) };
+  }
+}

@@ -127,6 +127,7 @@ const { ServiceApprovalPolicy } = require("../../modules/serviceDesk/entities/se
 const {
   ServiceApprovalDelegation,
 } = require("../../modules/serviceDesk/entities/serviceApprovalDelegation.entity");
+const { TestGuide, TestGuideCheck } = require("../../modules/testGuide/entities/testGuide.entity");
 const { ServiceRequestEscalation } = require("../../modules/serviceDesk/entities/serviceRequestEscalation.entity");
 
 const AppDataSource = new DataSource({
@@ -209,6 +210,8 @@ const AppDataSource = new DataSource({
     ServiceApprovalPolicy,
     ServiceApprovalDelegation,
     ServiceRequestEscalation,
+    TestGuide,
+    TestGuideCheck,
   ],
   migrations: ["infrastructure/database/migrations/*.{js,ts}"],
 });

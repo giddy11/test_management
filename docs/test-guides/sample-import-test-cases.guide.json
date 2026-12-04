@@ -1,0 +1,155 @@
+{
+  "title": "Importing test cases from a spreadsheet",
+  "feature": "Test case import",
+  "source": {
+    "tool": "vscode-extension",
+    "toolVersion": "0.0.0-sample",
+    "repository": "test_management",
+    "branch": "main",
+    "prompt": "Generate a testing guide for importing test cases from a spreadsheet, from login to the end",
+    "files": [
+      "server/modules/testCase/routes/testCaseImport.routes.js",
+      "server/modules/testCase/services/testCaseImport.service.js",
+      "server/modules/testCase/services/testCaseTemplate.service.js",
+      "server/modules/testCase/validators/testCaseImport.schema.js",
+      "client/src/components/testmgmt/ImportCasesDialog.tsx",
+      "client/src/pages/projects/SuiteDetailPage.tsx"
+    ]
+  },
+  "content": {
+    "intro": "This guide walks you through importing test cases from an Excel file into a test suite: downloading the template, filling it in, previewing, and saving. No coding needed. Follow the steps in order and tick each one as you go.",
+    "personas": [
+      { "key": "lead", "name": "Lead", "role": "Team lead of the test project", "purpose": "Does the imports. Only team leads and administrators can import." },
+      { "key": "member", "name": "Member", "role": "Tester, plain member of the project", "purpose": "Proves a member cannot import." },
+      { "key": "outsider", "name": "Outsider", "role": "Tester, not in the project", "purpose": "Proves someone outside the project cannot reach the suite." }
+    ],
+    "setup": {
+      "links": [],
+      "preconditions": [
+        "One project with the three accounts above",
+        "One empty suite in that project, called \"Import Suite\"",
+        "Excel, Google Sheets or LibreOffice to edit .xlsx files"
+      ],
+      "warnings": [
+        "Use a normal browser window for the Lead and a private/incognito window for the others — switching accounts in one window logs the first one out."
+      ],
+      "resetInstructions": "Delete the imported test cases from Import Suite to start again."
+    },
+    "sections": [
+      {
+        "id": "who",
+        "title": "Step 1: Who can see the Import button",
+        "estimatedMinutes": 5,
+        "checks": [
+          {
+            "title": "1.1 The lead",
+            "persona": "lead",
+            "items": [
+              { "action": "Open the project, then Import Suite.", "expected": "An Import button appears in the suite's top bar.", "kind": "pass", "sourceRef": "client/src/pages/projects/SuiteDetailPage.tsx:121" }
+            ]
+          },
+          {
+            "title": "1.2 A plain member",
+            "persona": "member",
+            "items": [
+              { "action": "Open the same suite.", "expected": "There is no Import button.", "kind": "blocked", "sourceRef": "client/src/hooks/useProjects.ts:41" }
+            ]
+          },
+          {
+            "title": "1.3 Someone outside the project",
+            "persona": "outsider",
+            "items": [
+              { "action": "Open the suite's link directly.", "expected": "\"You do not have access to this test suite\" or \"…to this project\".", "kind": "blocked", "sourceRef": "server/modules/testSuite/services/testSuite.service.js:41" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "template",
+        "title": "Step 2: The template",
+        "estimatedMinutes": 5,
+        "checks": [
+          {
+            "title": "2.1 Download and open the template",
+            "persona": "lead",
+            "context": "The Feature column becomes the test case Title; Test Scenario becomes its Description.",
+            "items": [
+              { "action": "Click Import.", "expected": "A box titled \"Import test cases\" opens with Download template, Choose .xlsx file and Cancel.", "kind": "pass", "sourceRef": "client/src/components/testmgmt/ImportCasesDialog.tsx:96" },
+              { "action": "Click Download template and open the file.", "expected": "One sheet, \"Test Cases\", with columns ID, Feature *, Test Scenario, Steps to Execute *, Expected Result *, Severity *, Tags.", "kind": "pass" },
+              { "action": "Click a Severity cell.", "expected": "A dropdown offers Low, Medium, High, Critical.", "kind": "pass" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "clean",
+        "title": "Step 3: A clean import",
+        "estimatedMinutes": 10,
+        "checks": [
+          {
+            "title": "3.1 Import three rows",
+            "persona": "lead",
+            "context": "Delete the example row. Add three rows with IDs IMP-001, IMP-002, IMP-003, each with a Feature, Steps, Expected Result and Severity. Put a value in every ID cell.",
+            "items": [
+              { "action": "Click Choose .xlsx file and pick your file.", "expected": "\"3 test cases ready to import\" and a preview table.", "kind": "pass" },
+              { "action": "Click Import 3 test cases.", "expected": "\"Imported 3 test cases\"; the box closes and the suite shows the 3 cases.", "kind": "pass", "sourceRef": "server/modules/testCase/services/testCaseImport.service.js:291" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "dupes",
+        "title": "Step 4: Duplicates",
+        "estimatedMinutes": 10,
+        "checks": [
+          {
+            "title": "4.1 The same file again",
+            "persona": "lead",
+            "items": [
+              { "action": "Click Import and choose the same file again.", "expected": "\"0 test cases ready to import · 3 duplicates skipped\", each marked Exists, and the button reads \"Nothing to import\".", "kind": "blocked", "sourceRef": "server/modules/testCase/services/testCaseImport.service.js:237" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "bad",
+        "title": "Step 5: Bad files",
+        "estimatedMinutes": 10,
+        "checks": [
+          {
+            "title": "5.1 Wrong file types and columns",
+            "persona": "lead",
+            "items": [
+              { "action": "Upload a .pdf file.", "expected": "\"Only .xlsx spreadsheet files are allowed\"", "kind": "blocked" },
+              { "action": "Upload a template with an extra column called Status.", "expected": "\"These columns aren't part of the ServiceDesk4u template: status…\"", "kind": "blocked" },
+              { "action": "Upload a filled template where every ID cell is blank.", "expected": "\"No rows could be imported — every row must have a value in the ID column…\"", "kind": "blocked", "sourceRef": "server/modules/testCase/services/testCaseImport.service.js:208" }
+            ]
+          }
+        ]
+      }
+    ],
+    "knownBehaviours": [
+      "Re-importing the same file never creates copies — duplicates are matched by ID.",
+      "Completely blank rows are ignored without a message.",
+      "Imported cases are Active and created by you."
+    ],
+    "suspectedIssues": [
+      {
+        "title": "The template's example row can't be imported",
+        "detail": "The ID column is greyed out as system-managed and the example row has no ID, but every row needs an ID. Upload the untouched template to see it fail.",
+        "sourceRef": "server/modules/testCase/services/testCaseTemplate.service.js:32"
+      },
+      {
+        "title": "An invalid Severity silently becomes Medium",
+        "detail": "A typo such as \"Urgent\" produces no warning in the preview.",
+        "sourceRef": "server/modules/testCase/services/testCaseImport.service.js:52"
+      }
+    ],
+    "reportChecklist": [
+      "Which step you were on (e.g. 5.1)",
+      "Which account you were logged in as",
+      "Which file you uploaded — attach it",
+      "What happened — a screenshot or one sentence"
+    ]
+  }
+}

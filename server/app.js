@@ -56,6 +56,7 @@ const searchRoutes = require("./modules/search/routes/search.routes");
 const ticketLinkRoutes = require("./modules/ticketLink/routes/ticketLink.routes");
 const aiRoutes = require("./modules/ai/routes/ai.routes");
 const serviceDeskRoutes = require("./modules/serviceDesk/routes/serviceDesk.routes");
+const testGuideRoutes = require("./modules/testGuide/routes/testGuide.routes");
 
 function createApp() {
   const app = express();
@@ -110,6 +111,7 @@ function createApp() {
   api.use("/test-cases", testCaseRoutes);
   api.use("/test-runs", testRunRoutes);
   api.use("/test-run-results", testRunResultRoutes);
+  api.use("/test-guides", testGuideRoutes); // step-by-step testing guides (VS Code extension)
   api.use("/dashboard", dashboardRoutes);
   api.use("/sla", slaRoutes); // SLA tracking dashboard & analytics
   api.use("/notifications", notificationRoutes);
