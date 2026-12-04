@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { AlertTriangle, Ban, CheckCircle2, ChevronLeft, Clock, FileUp, Info, Send, Trash2, Undo2 } from "lucide-react"
+import { AlertTriangle, Ban, CheckCircle2, ChevronLeft, Clock, FileUp, Info, Pencil, Send, Trash2, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -9,6 +9,10 @@ import { PageLoader } from "@/components/shared/PageLoader"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { GuideStatusBadge } from "@/components/testGuides/GuidesTab"
 import { GuideCheckCard, RETEST_STATUSES } from "@/components/testGuides/GuideCheckCard"
+import { GuideEditor } from "@/components/testGuides/GuideEditor"
+import { GuideTestersPanel } from "@/components/testGuides/GuideTestersPanel"
+import { DueBadge, scopeText } from "@/components/testGuides/assignment"
+import { useAuth } from "@/contexts/AuthContext"
 import { useBugsByIds } from "@/hooks/useBugs"
 import {
   useDeleteTestGuide,
@@ -18,6 +22,11 @@ import {
   useUpdateTestGuide,
 } from "@/hooks/useTestGuides"
 import { ApiError } from "@/transport/http"
+
+// A test account the developer hasn't filled in yet. The AI never invents one.
+function NotAdded() {
+  return <span className="font-sans italic text-muted-foreground">Not added yet</span>
+}
 
 function Heading({ children }: { children: React.ReactNode }) {
   return <h2 className="border-b pb-2 text-xl font-semibold">{children}</h2>
@@ -33,6 +42,8 @@ export default function TestGuidePage() {
   const replaceRef = useRef<HTMLInputElement>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [showSource, setShowSource] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const { user } = useAuth()
   const { data: progress = [] } = useGuideProgress(guideId, Boolean(guide?.permissions.canManage && guide.status === "published"))
 
   const marks = useMemo(() => new Map((guide?.myChecks ?? []).map((m) => [m.checkId, m])), [guide])
@@ -62,6 +73,7 @@ export default function TestGuidePage() {
   }
 
   const { content, permissions } = guide
+  const mine = guide.assignees.find((a) => a.userId === user?.id)
   const done = guide.myChecks.filter((m) => m.status === "done").length
   const issues = guide.myChecks.filter((m) => m.status === "issue").length
   const onError = (e: unknown) => toast.error(e instanceof ApiError ? e.message : "Something went wrong")
@@ -126,6 +138,9 @@ export default function TestGuidePage() {
               ))}
             {permissions.canEdit && (
               <>
+                <Button size="sm" variant={editing ? "secondary" : "outline"} onClick={() => setEditing((e) => !e)} data-cy="guide-edit">
+                  <Pencil className="mr-1 size-4" /> {editing ? "Back to the guide" : "Edit guide"}
+                </Button>
                 <input ref={replaceRef} type="file" accept=".json,application/json" hidden onChange={onReplace} />
                 <Button size="sm" variant="outline" onClick={() => replaceRef.current?.click()} disabled={update.isPending}>
                   <FileUp className="mr-1 size-4" /> Replace content
@@ -139,6 +154,10 @@ export default function TestGuidePage() {
         </div>
       </div>
 
+      {editing && permissions.canEdit ? (
+        <GuideEditor guide={guide} onClose={() => setEditing(false)} />
+      ) : (
+      <>
       {guide.status === "draft" && (
         <div className="flex gap-2 rounded-lg border border-amber-400/50 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
           <Info className="mt-0.5 size-4 shrink-0 text-amber-600" />
@@ -182,6 +201,19 @@ export default function TestGuidePage() {
         </div>
       )}
 
+      {mine && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm" data-cy="guide-assigned-to-me">
+          <span className="font-medium">Assigned to you:</span>
+          <span>{scopeText(content.sections, mine.sectionIds)}</span>
+          <DueBadge dueDate={mine.dueDate} progress={mine.progress} />
+          <span className="ml-auto tabular-nums text-muted-foreground">
+            {mine.progress.done} of {mine.progress.total} done
+          </span>
+        </div>
+      )}
+
+      {guide.status === "published" && <GuideTestersPanel guide={guide} />}
+
       {permissions.canTick && (
         <div className="flex flex-wrap items-center gap-4 rounded-lg border p-3 text-sm" data-cy="guide-my-progress">
           <span className="font-medium">Your progress:</span>
@@ -217,6 +249,12 @@ export default function TestGuidePage() {
       {(content.personas.length > 0 || content.setup.links.length > 0 || content.setup.preconditions.length > 0 || content.setup.warnings.length > 0) && (
         <section className="space-y-4">
           <Heading>Part 0: Accounts &amp; setup</Heading>
+          {permissions.canEdit && content.personas.some((p) => !p.login || !p.password) && (
+            <p className="text-sm text-muted-foreground" data-cy="guide-accounts-hint">
+              Some test accounts are blank. Click <span className="font-medium">Edit guide</span> and add the real logins
+              testers should use.
+            </p>
+          )}
           {content.personas.length > 0 && (
             <div className="rounded-lg border">
               <Table>
@@ -224,6 +262,7 @@ export default function TestGuidePage() {
                   <TableRow>
                     <TableHead>Who</TableHead>
                     <TableHead>Log in with</TableHead>
+                    <TableHead>Password</TableHead>
                     <TableHead>What they do in this guide</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -231,7 +270,8 @@ export default function TestGuidePage() {
                   {content.personas.map((p) => (
                     <TableRow key={p.key}>
                       <TableCell className="font-medium">{p.name}{p.role && <div className="text-xs font-normal text-muted-foreground">{p.role}</div>}</TableCell>
-                      <TableCell className="font-mono text-xs">{p.login || "—"}</TableCell>
+                      <TableCell className="font-mono text-xs">{p.login || <NotAdded />}</TableCell>
+                      <TableCell className="font-mono text-xs">{p.password || <NotAdded />}</TableCell>
                       <TableCell className="text-sm">{p.purpose || "—"}</TableCell>
                     </TableRow>
                   ))}
@@ -362,6 +402,9 @@ export default function TestGuidePage() {
             </div>
           )}
         </section>
+      )}
+
+      </>
       )}
 
       <ConfirmDialog

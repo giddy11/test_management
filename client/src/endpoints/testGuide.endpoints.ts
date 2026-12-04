@@ -2,6 +2,7 @@
 import { wrapCall } from "@/transport/http"
 import type {
   CreateTestGuidePayload,
+  GuideAssigneeInput,
   GuideCheckMark,
   GuideForBug,
   GuideFromSpecPayload,
@@ -17,13 +18,21 @@ import type {
 const obj = (p: unknown) => p as Record<string, unknown>
 
 export const TestGuideEndpoints = {
-  fetchAll: (params: { projectId: string; status?: TestGuideStatus; page?: number; limit?: number }) =>
+  fetchAll: (params: {
+    projectId: string
+    status?: TestGuideStatus
+    assignedTo?: "me"
+    page?: number
+    limit?: number
+  }) =>
     wrapCall<TestGuideListItem[]>("GET", "/api/v1/test-guides", obj(params)),
   fetchById: (id: string) => wrapCall<TestGuide>("GET", `/api/v1/test-guides/${id}`),
   create: (payload: CreateTestGuidePayload) =>
     wrapCall<TestGuide>("POST", "/api/v1/test-guides", obj(payload), { timeoutMs: 60000 }),
   update: (id: string, payload: { title?: string; feature?: string | null; content?: unknown }) =>
     wrapCall<TestGuide>("PATCH", `/api/v1/test-guides/${id}`, obj(payload), { timeoutMs: 60000 }),
+  assign: (id: string, assignees: GuideAssigneeInput[]) =>
+    wrapCall<TestGuide>("PUT", `/api/v1/test-guides/${id}/assignees`, { assignees }),
   setStatus: (id: string, status: TestGuideStatus) =>
     wrapCall<TestGuide>("PATCH", `/api/v1/test-guides/${id}/status`, { status }),
   remove: (id: string) => wrapCall<null>("DELETE", `/api/v1/test-guides/${id}`),

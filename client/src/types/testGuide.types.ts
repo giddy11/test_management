@@ -8,6 +8,8 @@ export interface GuidePersona {
   key: string
   name: string
   login?: string
+  // Filled in by the developer on the web, never by the AI.
+  password?: string
   role?: string
   purpose?: string
 }
@@ -62,7 +64,23 @@ export interface TestGuideSource {
   files: string[]
 }
 
-export interface TestGuideListItem {
+// How far a tester is through the steps they were given.
+export interface AssigneeProgress {
+  done: number
+  issues: number
+  total: number
+}
+
+// Someone asked to test the guide: all of it (sectionIds null) or some sections.
+export interface GuideAssignee {
+  userId: string
+  name: string
+  sectionIds: string[] | null
+  dueDate: string | null // YYYY-MM-DD
+  progress: AssigneeProgress
+}
+
+export interface TestGuideSummary {
   id: string
   projectId: string
   title: string
@@ -78,6 +96,13 @@ export interface TestGuideListItem {
   drift: GuideDrift | null
   sourceCommit: string | null
   sourceRepository: string | null
+}
+
+export interface TestGuideListItem extends TestGuideSummary {
+  assigneeCount: number
+  // Set when the signed-in user was asked to test this guide.
+  myAssignment: { sectionIds: string[] | null; dueDate: string | null } | null
+  myProgress: AssigneeProgress | null
 }
 
 export interface GuideDrift {
@@ -99,11 +124,19 @@ export interface GuideCheckMark {
   updatedAt: string
 }
 
-export interface TestGuide extends TestGuideListItem {
+export interface TestGuide extends TestGuideSummary {
   content: TestGuideContent
   source: TestGuideSource | null
   myChecks: GuideCheckMark[]
-  permissions: { canEdit: boolean; canManage: boolean; canTick: boolean }
+  assignees: GuideAssignee[]
+  permissions: { canEdit: boolean; canManage: boolean; canAssign: boolean; canTick: boolean }
+}
+
+// One person in an "assign testers" request. sectionIds null: the whole guide.
+export interface GuideAssigneeInput {
+  userId: string
+  sectionIds: string[] | null
+  dueDate: string | null
 }
 
 export interface GuideProgressRow extends GuideCheckMark {
@@ -145,7 +178,14 @@ export interface Readiness {
     note: string | null
     bug: { id: string; referenceCode: string; title: string; status: string; severity: string } | null
   }[]
-  testers: { userId: string; name: string; marks: number; issues: number; lastAt: string | null }[]
+  testers: {
+    userId: string
+    name: string
+    marks: number
+    issues: number
+    lastAt: string | null
+    assignedGuides: number
+  }[]
 }
 
 export interface ReadinessSummary {

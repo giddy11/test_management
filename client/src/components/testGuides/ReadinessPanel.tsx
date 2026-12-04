@@ -181,8 +181,12 @@ export function ReadinessPanel({ projectId }: { projectId: string }) {
                 {data.testers.map((t) => (
                   <li key={t.userId} className="flex justify-between gap-2">
                     <span>{t.name || "Unnamed"}</span>
-                    <span className={cn("text-xs", t.marks ? "text-muted-foreground" : "text-amber-600")}>
-                      {t.marks ? `${t.marks} steps${t.issues ? `, ${t.issues} issues` : ""}` : "not started"}
+                    <span className={cn("text-xs", t.marks ? "text-muted-foreground" : t.assignedGuides ? "text-amber-600" : "text-muted-foreground")}>
+                      {t.marks
+                        ? `${t.marks} steps${t.issues ? `, ${t.issues} issues` : ""}`
+                        : t.assignedGuides
+                          ? "assigned, not started"
+                          : "not started"}
                     </span>
                   </li>
                 ))}

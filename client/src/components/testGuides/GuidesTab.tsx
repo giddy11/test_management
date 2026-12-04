@@ -8,6 +8,8 @@ import { InlineLoader } from "@/components/shared/PageLoader"
 import { UploadGuideDialog } from "@/components/testGuides/UploadGuideDialog"
 import { ReadinessPanel } from "@/components/testGuides/ReadinessPanel"
 import { GuideFromSpecDialog } from "@/components/testGuides/GuideFromSpecDialog"
+import { DueBadge } from "@/components/testGuides/assignment"
+import { cn } from "@/lib/utils"
 import { useAiStatus } from "@/hooks/useAi"
 import { useTestGuides } from "@/hooks/useTestGuides"
 import type { TestGuideStatus } from "@/types/testGuide.types"
@@ -27,7 +29,8 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { d
 // (the server decides).
 export function GuidesTab({ projectId }: { projectId: string }) {
   const navigate = useNavigate()
-  const { data: guides = [], isLoading } = useTestGuides(projectId)
+  const [onlyMine, setOnlyMine] = useState(false)
+  const { data: guides = [], isLoading } = useTestGuides(projectId, { assignedToMe: onlyMine })
   const [uploadOpen, setUploadOpen] = useState(false)
   const [specOpen, setSpecOpen] = useState(false)
   const { data: specAi } = useAiStatus("test_guide_from_spec")
@@ -54,6 +57,27 @@ export function GuidesTab({ projectId }: { projectId: string }) {
 
       <ReadinessPanel projectId={projectId} />
 
+      <div className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5 text-sm" role="group" aria-label="Which guides">
+        {[
+          { label: "All guides", mine: false },
+          { label: "Assigned to me", mine: true },
+        ].map((o) => (
+          <button
+            key={o.label}
+            type="button"
+            onClick={() => setOnlyMine(o.mine)}
+            aria-pressed={onlyMine === o.mine}
+            className={cn(
+              "rounded-md px-3 py-1 font-medium",
+              onlyMine === o.mine ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
+            )}
+            data-cy={o.mine ? "guides-filter-mine" : "guides-filter-all"}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+
       <div className="rounded-lg border">
         <Table>
           <TableHeader>
@@ -61,6 +85,7 @@ export function GuidesTab({ projectId }: { projectId: string }) {
               <TableHead>Guide</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Steps</TableHead>
+              <TableHead>Testing</TableHead>
               <TableHead>Added by</TableHead>
               <TableHead>Added</TableHead>
             </TableRow>
@@ -68,17 +93,19 @@ export function GuidesTab({ projectId }: { projectId: string }) {
           <TableBody>
             {isLoading && (
               <TableRow>
-                <TableCell colSpan={5} className="h-24">
+                <TableCell colSpan={6} className="h-24">
                   <InlineLoader />
                 </TableCell>
               </TableRow>
             )}
             {!isLoading && guides.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="h-32">
+                <TableCell colSpan={6} className="h-32">
                   <div className="flex flex-col items-center gap-2 text-center">
                     <BookOpenCheck className="size-7 text-muted-foreground" />
-                    <p className="text-sm text-muted-foreground">No testing guides yet.</p>
+                    <p className="text-sm text-muted-foreground">
+                      {onlyMine ? "No guides are assigned to you." : "No testing guides yet."}
+                    </p>
                   </div>
                 </TableCell>
               </TableRow>
@@ -105,6 +132,25 @@ export function GuidesTab({ projectId }: { projectId: string }) {
                   </div>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{g.checkCount}</TableCell>
+                <TableCell>
+                  {g.myAssignment ? (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge variant="secondary">Assigned to you</Badge>
+                      <DueBadge dueDate={g.myAssignment.dueDate} progress={g.myProgress} />
+                      {g.myProgress && g.myProgress.total > 0 && (
+                        <span className="text-xs tabular-nums text-muted-foreground">
+                          {g.myProgress.done}/{g.myProgress.total}
+                        </span>
+                      )}
+                    </div>
+                  ) : g.assigneeCount > 0 ? (
+                    <span className="text-xs text-muted-foreground">
+                      {g.assigneeCount} tester{g.assigneeCount === 1 ? "" : "s"}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
+                </TableCell>
                 <TableCell className="text-muted-foreground">{g.createdByName || "—"}</TableCell>
                 <TableCell className="text-muted-foreground">{fmtDate(g.createdAt)}</TableCell>
               </TableRow>

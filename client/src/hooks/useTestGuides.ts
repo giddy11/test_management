@@ -1,15 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { TestGuideEndpoints } from "@/endpoints/testGuide.endpoints"
 import { ApiError } from "@/transport/http"
-import type { CreateTestGuidePayload, GuideFromSpecPayload, TestGuideCheckStatus, TestGuideStatus } from "@/types/testGuide.types"
+import type {
+  CreateTestGuidePayload,
+  GuideAssigneeInput,
+  GuideFromSpecPayload,
+  TestGuideCheckStatus,
+  TestGuideStatus,
+} from "@/types/testGuide.types"
 
 const GUIDES = "test-guides"
 
-export function useTestGuides(projectId: string) {
+export function useTestGuides(projectId: string, opts: { assignedToMe?: boolean } = {}) {
+  const assignedToMe = Boolean(opts.assignedToMe)
   return useQuery({
-    queryKey: [GUIDES, projectId],
+    queryKey: [GUIDES, projectId, { assignedToMe }],
     queryFn: async () => {
-      const res = await TestGuideEndpoints.fetchAll({ projectId, limit: 100 })
+      const res = await TestGuideEndpoints.fetchAll({
+        projectId,
+        limit: 100,
+        ...(assignedToMe && { assignedTo: "me" as const }),
+      })
       if (!res.success) throw new ApiError(res.message, res.statusCode)
       return res.data ?? []
     },
@@ -64,6 +75,23 @@ export function useUpdateTestGuide(id: string) {
     onSuccess: (guide) => {
       qc.setQueryData([GUIDES, "detail", id], guide)
       qc.invalidateQueries({ queryKey: [GUIDES, guide.projectId] })
+    },
+  })
+}
+
+// Replaces the guide's testers (managers only).
+export function useAssignGuide(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (assignees: GuideAssigneeInput[]) => {
+      const res = await TestGuideEndpoints.assign(id, assignees)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: (guide) => {
+      qc.setQueryData([GUIDES, "detail", id], guide)
+      qc.invalidateQueries({ queryKey: [GUIDES, guide.projectId] })
+      qc.invalidateQueries({ queryKey: [GUIDES, "readiness"] })
     },
   })
 }
