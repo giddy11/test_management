@@ -152,6 +152,13 @@ export default function TestGuidePage() {
         </div>
       )}
 
+      {permissions.canEdit && guide.source && (
+        <p className="text-sm text-muted-foreground" data-cy="guide-extend-hint">
+          Missing something? In VS Code, open the ServiceDesk4u panel and click <span className="font-medium">Extend</span> next to
+          this guide, then say what else it should cover.
+        </p>
+      )}
+
       {guide.drift && (guide.drift.changedFiles.length > 0 || guide.drift.affectedChecks.length > 0) && (
         <div
           className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm"

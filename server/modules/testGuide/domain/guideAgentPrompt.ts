@@ -132,7 +132,7 @@ export interface AgentPromptInput {
   history: HistoryEntry[];
   outline: GuideOutline;
   maxSteps: number;
-  update?: { changedFiles: string[]; currentGuide: string };
+  update?: { mode: "refresh" | "extend"; changedFiles: string[]; currentGuide: string };
 }
 
 const UPDATE_INSTRUCTIONS = `You are UPDATING an existing guide, not writing a new one. The guide is in <current_guide>; the code changed since it was written, and <changed_files> lists the files that matter.
@@ -141,6 +141,13 @@ const UPDATE_INSTRUCTIONS = `You are UPDATING an existing guide, not writing a n
 3. A new flow gets a new section. Send write_overview only if personas, setup or warnings changed.
 4. If nothing a tester would notice changed, finish without writing anything.
 Then finish.`;
+
+const EXTEND_INSTRUCTIONS = `You are EXTENDING an existing guide, not writing a new one. The guide is in <current_guide>. The person wants more covered, as described in <request>; the guide does not cover it yet, or not well enough.
+1. Read <current_guide> first so you don't repeat what it already tests. Then explore the code for what <request> asks about, the same way you would for a new guide.
+2. Add the missing coverage as NEW sections: write_section with a NEW section id (one that is not in the guide). Existing sections stay exactly as they are; never resend one unless you can see all of its checks in <current_guide> and are adding checks to it, keeping every existing check and id as they are.
+3. If the new areas bring in roles that aren't in the guide's personas, or setup the guide lacks, send write_overview with the existing overview plus the additions, never removing anything.
+4. New checks get ids that are not in the guide. Write sections in the order a tester would follow them.
+5. When the requested areas are covered, finish.`;
 
 function describeAction(h: HistoryEntry): string {
   switch (h.action) {
@@ -184,11 +191,11 @@ export function buildGuideAgentPrompt(input: AgentPromptInput): string {
       : `This is step ${used + 1} of at most ${input.maxSteps}.`;
 
   return joinSections(
-    input.update ? UPDATE_INSTRUCTIONS : "",
+    input.update ? (input.update.mode === "extend" ? EXTEND_INSTRUCTIONS : UPDATE_INSTRUCTIONS) : "",
     section("request", inert(input.request)),
     section("project", `ServiceDesk4u project: ${inert(input.projectName)}`),
     section("repository", `Repository: ${inert(input.repository.name)}\nTop-level layout:\n${inert(input.repository.tree)}`),
-    input.update
+    input.update && input.update.mode === "refresh"
       ? section("changed_files", input.update.changedFiles.map((f) => inert(f)).join("\n") || "(none listed)")
       : "",
     input.update ? section("current_guide", inert(input.update.currentGuide)) : "",

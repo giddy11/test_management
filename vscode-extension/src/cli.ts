@@ -7,6 +7,8 @@
 //
 //   npm run guide -- --project <projectId> --root ../my-app --check-drift
 //   npm run guide -- --project <projectId> --root ../my-app --refresh <guideId>
+//   npm run guide -- --project <projectId> --root ../my-app --extend <guideId> \
+//     --request "Also cover bulk import and what each role sees on the Activity log"
 //
 // Sign-in, either:
 //   SERVICEDESK4U_TOKEN (+ optional SERVICEDESK4U_REFRESH_TOKEN), or
@@ -29,16 +31,18 @@ async function main() {
       "max-steps": { type: "string", default: "40" },
       "check-drift": { type: "boolean" },
       refresh: { type: "string" },
+      extend: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
 
-  const mode = values["check-drift"] ? "drift" : values.refresh ? "refresh" : "generate";
-  if (values.help || !values.project || (mode === "generate" && !values.request)) {
+  const mode = values["check-drift"] ? "drift" : values.refresh ? "refresh" : values.extend ? "extend" : "generate";
+  if (values.help || !values.project || ((mode === "generate" || mode === "extend") && !values.request)) {
     console.log(`Usage:
   npm run guide -- --project <projectId> --request "<what the guide should cover>" [--root <repo>] [--max-steps 40] [--api <url>]
   npm run guide -- --project <projectId> --check-drift [--root <repo>]      which guides the code has moved past
   npm run guide -- --project <projectId> --refresh <guideId> [--root <repo>] update a guide for the code changes
+  npm run guide -- --project <projectId> --extend <guideId> --request "<what else to cover>" [--root <repo>]
 
 Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSWORD.`);
     process.exit(values.help ? 0 : 1);
@@ -90,6 +94,12 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
     refresh = { guide, changedFiles: found.changedFiles };
     request = request || `Update the testing guide "${guide.title}" for the code changes since it was written.`;
     console.log(`Refreshing "${guide.title}": ${found.changedFiles.length} changed files, ${found.affectedChecks.length} steps may be outdated.`);
+  }
+
+  if (mode === "extend") {
+    const guide = await client.getGuide(values.extend!);
+    refresh = { guide, changedFiles: [], mode: "extend" };
+    console.log(`Extending "${guide.title}" (${guide.checkCount} steps so far)…`);
   }
 
   const result = await runGuideAgent({

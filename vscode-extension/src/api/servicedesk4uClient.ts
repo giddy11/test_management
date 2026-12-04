@@ -54,7 +54,7 @@ export interface AgentStepBody {
   outline: { overviewWritten: boolean; sections: { id: string; title: string; checks: string[] }[] };
   maxSteps: number;
   // Refreshing an existing guide after the code changed.
-  update?: { changedFiles: string[]; currentGuide: string };
+  update?: { mode: "refresh" | "extend"; changedFiles: string[]; currentGuide: string };
 }
 
 export interface GuideDrift {

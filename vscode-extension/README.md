@@ -64,6 +64,21 @@ npm run guide -- --project <projectId> --root ../my-app --refresh <guideId>
 
 Needs `git` on your PATH and the guide's commit in your clone.
 
+## Covering more in a guide
+
+A guide rarely covers everything the first time. In the panel, click
+**Extend** next to a guide, say what else it should cover ("also bulk import,
+and what each role sees on the Activity log"), and the AI reads the guide and
+the code for those areas and adds new sections. Existing steps, ids and testers'
+ticks stay as they are. From a terminal:
+
+```bash
+npm run guide -- --project <projectId> --root ../my-app --extend <guideId> --request "Also cover bulk import"
+```
+
+You need the right to edit the guide (project lead, or its author while it's
+a draft). Without it, the extended version is saved as a new draft.
+
 ## Develop and install
 
 ```bash

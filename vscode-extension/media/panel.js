@@ -8,7 +8,7 @@
   let state = null;
   let requestedGuides = "";
   // What the person typed, kept across re-renders and panel reloads.
-  const form = { projectId: saved.projectId || "", folder: saved.folder || "", request: saved.request || "" };
+  const form = { projectId: saved.projectId || "", folder: saved.folder || "", request: saved.request || "", extend: saved.extend || null, extendRequest: saved.extendRequest || "" };
 
   const send = (msg) => vscode.postMessage(msg);
   const persist = () => vscode.setState(form);
@@ -51,6 +51,44 @@
         " · ",
         h("a", { href: "#", onclick: (e) => (e.preventDefault(), send({ type: "openSettings" })) }, "change")
       )
+    );
+  }
+
+  // "Cover more": a guide that exists plus what it should also cover.
+  function extendView() {
+    const target = form.extend;
+    const go = h(
+      "button",
+      {
+        disabled: !form.extendRequest.trim(),
+        onclick: () => {
+          send({ type: "extendGuide", projectId: form.projectId, folder: form.folder, guideId: target.id, request: form.extendRequest });
+          form.extend = null;
+          form.extendRequest = "";
+          persist();
+        },
+      },
+      "Extend guide"
+    );
+    return h(
+      "div",
+      { className: "stack" },
+      h("strong", null, "Extend: " + target.title),
+      h("label", { for: "extend" }, "What else should it cover?"),
+      h("textarea", {
+        id: "extend",
+        rows: "6",
+        maxlength: "4000",
+        placeholder: "e.g. Also cover bulk import of contacts, and what each role sees on the Activity log tab. The current steps don't test deleting.",
+        oninput: (e) => ((form.extendRequest = e.target.value), persist(), (go.disabled = !form.extendRequest.trim())),
+      }, form.extendRequest),
+      go,
+      h(
+        "p",
+        { className: "muted small" },
+        "The AI reads the guide and the code for what you describe, then adds new sections. Existing steps and testers' ticks stay as they are. Each step is one AI request."
+      ),
+      h("button", { className: "secondary", onclick: () => ((form.extend = null), persist(), render()) }, "Cancel")
     );
   }
 
@@ -159,7 +197,17 @@
                   "span",
                   { className: "muted small" },
                   ` · ${x.status === "published" ? "published" : "draft"} · ${x.checkCount} steps` +
-                    (x.drift && (x.drift.affectedChecks.length || x.drift.changedFiles.length) ? " · code changed" : "")
+                    (x.drift && (x.drift.affectedChecks.length || x.drift.changedFiles.length) ? " · code changed" : "") +
+                    " · "
+                ),
+                h(
+                  "a",
+                  {
+                    href: "#",
+                    title: "Ask the AI to cover more in this guide",
+                    onclick: (e) => (e.preventDefault(), (form.extend = { id: x.id, title: x.title }), (form.extendRequest = ""), persist(), render()),
+                  },
+                  "Extend"
                 )
               )
             )
@@ -295,7 +343,7 @@
       h(
         "p",
         { className: "muted small" },
-        `${r.steps} steps` + (r.creditsCharged ? ` · ${r.creditsCharged} credits` : "") + ". Check each expected result against the running app before publishing — items marked [VERIFY] are the agent's best guess."
+        `${r.steps} steps` + (r.updatedExisting && r.sectionsWritten !== undefined ? ` · ${r.sectionsWritten} section${r.sectionsWritten === 1 ? "" : "s"} written or changed` : "") + (r.creditsCharged ? ` · ${r.creditsCharged} credits` : "") + ". Check each expected result against the running app before publishing — items marked [VERIFY] are the agent's best guess."
       ),
       h(
         "details",
@@ -331,6 +379,7 @@
     else if (state.run.status === "done") body = doneView(state.run);
     else if (state.run.status === "error") body = errorView(state.run);
     else if (state.drift && state.drift.status !== "idle") body = driftView(state.drift);
+    else if (form.extend) body = extendView();
     else body = formView();
 
     const header = state.signedIn

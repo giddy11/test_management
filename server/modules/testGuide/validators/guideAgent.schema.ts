@@ -42,10 +42,11 @@ export const agentStepRequestSchema = z.object({
       })
       .default({}),
     maxSteps: z.number().int().min(5).max(MAX_AGENT_STEPS).default(40),
-    // Refreshing an existing guide after the code changed: the files that
-    // changed since it was written, and the guide as it is now (JSON).
+    // Working on an existing guide, given as JSON. "refresh": the code changed
+    // (changedFiles lists what); "extend": cover more, as asked in `request`.
     update: z
       .object({
+        mode: z.enum(["refresh", "extend"]).default("refresh"),
         changedFiles: z.array(z.string().trim().min(1).max(300)).max(500),
         currentGuide: z.string().max(80_000),
       })

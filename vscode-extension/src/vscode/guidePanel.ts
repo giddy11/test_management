@@ -34,6 +34,7 @@ type FromWebview =
   | { type: "checkDrift"; projectId: string; folder: string }
   | { type: "refreshGuide"; guideId: string }
   | { type: "closeDrift" }
+  | { type: "extendGuide"; projectId: string; folder: string; guideId: string; request: string }
   | { type: "loadGuides"; projectId: string }
   | { type: "openGuideById"; projectId: string; guideId: string };
 
@@ -120,6 +121,9 @@ export class GuidePanel implements vscode.WebviewViewProvider {
         return;
       case "refreshGuide":
         await this.refreshGuide(m.guideId);
+        return;
+      case "extendGuide":
+        await this.extendGuide(m.projectId, m.folder, m.guideId, m.request);
         return;
       case "loadGuides":
         await this.loadGuides(m.projectId);
@@ -251,6 +255,23 @@ export class GuidePanel implements vscode.WebviewViewProvider {
     await this.postState();
   }
 
+  // Cover more in a guide that exists: the agent reads the code for what the
+  // person asks about and adds sections; what's there stays as it is.
+  private async extendGuide(projectId: string, folder: string, guideId: string, request: string): Promise<void> {
+    if (this.run.status === "running" || !request.trim()) return;
+    const client = await this.auth.client();
+    if (!client) {
+      await this.auth.signIn();
+      return;
+    }
+    try {
+      const guide = await client.getGuide(guideId);
+      await this.generate(projectId, folder, request.trim(), { guide, changedFiles: [], mode: "extend" });
+    } catch (e) {
+      vscode.window.showErrorMessage(`Couldn't load the guide: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
   private async refreshGuide(guideId: string): Promise<void> {
     if (this.drift.status !== "done") return;
     const found = this.drift.results.find((r) => r.guide.id === guideId);
@@ -318,7 +339,9 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       const open = "Open in ServiceDesk4u";
       vscode.window
         .showInformationMessage(
-          result.updatedExisting ? `Testing guide "${result.title}" updated.` : `Testing guide "${result.title}" saved as a draft.`,
+          result.updatedExisting
+            ? `Testing guide "${result.title}" updated${refresh?.mode === "extend" ? ` (${result.sectionsWritten ?? 0} sections added or changed)` : ""}.`
+            : `Testing guide "${result.title}" saved as a draft.`,
           open
         )
         .then((c) => c === open && vscode.env.openExternal(vscode.Uri.parse(url)));

@@ -34,7 +34,9 @@ export interface GuideAgentOptions {
   // Update this guide for the code changes instead of writing a new one. The
   // agent rewrites only what changed; the result replaces the guide's content
   // (or, without the right to edit it, is saved as a new draft).
-  refresh?: { guide: GuideDetail; changedFiles: string[] };
+  // mode "extend": keep the guide and add coverage for what `request` asks
+  // (changedFiles is then empty).
+  refresh?: { guide: GuideDetail; changedFiles: string[]; mode?: "refresh" | "extend" };
 }
 
 export type AgentEvent =
@@ -43,12 +45,13 @@ export type AgentEvent =
   | { type: "part"; kind: "overview" | "section"; title: string; ok: boolean; problems?: string[] }
   | { type: "saving" }
   | { type: "save-refused"; problems: string[] }
-  | { type: "done"; guideId: string; title: string; filesSent: string[]; steps: number; creditsCharged: number; updatedExisting?: boolean };
+  | { type: "done"; guideId: string; title: string; filesSent: string[]; steps: number; creditsCharged: number; updatedExisting?: boolean; sectionsWritten?: number };
 
 export interface GuideAgentResult {
   guideId: string;
   title: string;
-  updatedExisting?: boolean; // a refresh that replaced the guide's content
+  updatedExisting?: boolean; // a refresh/extend that replaced the guide's content
+  sectionsWritten?: number; // sections the agent wrote or replaced in this run
   filesSent: string[];
   steps: number;
   creditsCharged: number;
@@ -94,14 +97,16 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
   const history: AgentHistoryEntry[] = [];
   let overview: Overview | null = null;
   const sections: Section[] = [];
-  let update: { changedFiles: string[]; currentGuide: string } | undefined;
+  let update: { mode: "refresh" | "extend"; changedFiles: string[]; currentGuide: string } | undefined;
+  let sectionsWritten = 0;
   if (opts.refresh) {
     // Start from the guide as it is; the agent replaces what changed.
     const g = opts.refresh.guide;
     const { sections: existing, ...frame } = g.content;
     overview = { title: g.title, ...(g.feature ? { feature: g.feature } : {}), ...frame };
     sections.push(...(existing as Section[]));
-    update = { changedFiles: opts.refresh.changedFiles.slice(0, 500), currentGuide: currentGuideText(g) };
+    const mode = opts.refresh.mode ?? "refresh";
+    update = { mode, changedFiles: opts.refresh.changedFiles.slice(0, 500), currentGuide: currentGuideText(g, mode) };
   }
   let creditsCharged = 0;
   let saveAttempts = 0;
@@ -157,6 +162,7 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
             const at = sections.findIndex((x) => x.id === s.id);
             if (at >= 0) sections[at] = s;
             else sections.push(s);
+            sectionsWritten++;
             observation = `Section "${s.id}" ${at >= 0 ? "replaced" : "saved"} (${s.checks.length} checks). The guide has ${sections.length} sections.`;
             opts.onEvent?.({ type: "part", kind: "section", title: s.title, ok: true });
           } else {
@@ -173,7 +179,7 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
           opts.onEvent?.({ type: "saving" });
           const saved = await save(opts, overview, sections, tools);
           if (saved.ok) {
-            const result = { guideId: saved.id, title: overview.title, filesSent: [...tools.filesSent].sort(), steps: n, creditsCharged, updatedExisting: saved.updatedExisting };
+            const result = { guideId: saved.id, title: overview.title, filesSent: [...tools.filesSent].sort(), steps: n, creditsCharged, updatedExisting: saved.updatedExisting, sectionsWritten };
             opts.onEvent?.({ type: "done", ...result });
             return result;
           }
@@ -207,7 +213,7 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
     opts.onEvent?.({ type: "saving" });
     const saved = await save(opts, overview, sections, tools);
     if (saved.ok) {
-      const result = { guideId: saved.id, title: overview.title, filesSent: [...tools.filesSent].sort(), steps: maxSteps, creditsCharged, updatedExisting: saved.updatedExisting };
+      const result = { guideId: saved.id, title: overview.title, filesSent: [...tools.filesSent].sort(), steps: maxSteps, creditsCharged, updatedExisting: saved.updatedExisting, sectionsWritten };
       opts.onEvent?.({ type: "done", ...result });
       return result;
     }
@@ -231,7 +237,10 @@ async function save(
     toolVersion: opts.clientName?.slice(0, 40),
     repository: path.basename(tools.root),
     ...git,
-    prompt: opts.request.slice(0, 4000),
+    prompt: (opts.refresh?.mode === "extend" && typeof previous.prompt === "string"
+      ? `${previous.prompt}\n+ ${opts.request}`
+      : opts.request
+    ).slice(0, 4000),
     // A refresh keeps the files the guide was first written from.
     files: [...new Set([...previousFiles, ...tools.filesSent])].sort().slice(0, 500),
   };
@@ -246,7 +255,7 @@ async function save(
         if (!(e instanceof ServiceDesk4uApiError && e.statusCode === 403)) throw e;
         const guide = await opts.client.createGuide({
           projectId: opts.projectId,
-          title: `${title} (updated)`.slice(0, 200),
+          title: `${title} (${opts.refresh.mode === "extend" ? "extended" : "updated"})`.slice(0, 200),
           feature: feature ?? null,
           content,
           source,
@@ -269,10 +278,11 @@ async function save(
 
 // The guide as it is now, for the agent to update. A large guide is cut down
 // to the sections with steps that may be outdated (and the outline of the rest).
-function currentGuideText(g: GuideDetail): string {
+function currentGuideText(g: GuideDetail, mode: "refresh" | "extend"): string {
   const full = JSON.stringify(g.content);
   if (full.length <= MAX_CURRENT_GUIDE_CHARS) return full;
-  const affected = new Set(g.drift?.affectedChecks ?? []);
+  // Extending: only what is covered matters, so titles stand in for the steps.
+  const affected = new Set(mode === "refresh" ? (g.drift?.affectedChecks ?? []) : []);
   const { sections, ...frame } = g.content;
   const cut = {
     ...frame,
