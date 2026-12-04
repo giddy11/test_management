@@ -7,7 +7,7 @@
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
 import { runGuideAgent, type AgentEvent, type GuideAgentResult } from "../agent/loop";
-import { ServiceDesk4uApiError } from "../api/servicedesk4uClient";
+import { ServiceDesk4uApiError, type GuideListItem } from "../api/servicedesk4uClient";
 import { checkDrift, type DriftResult } from "../agent/drift";
 import { ServiceDesk4uAuth } from "./auth";
 
@@ -33,7 +33,9 @@ type FromWebview =
   | { type: "openFile"; path: string }
   | { type: "checkDrift"; projectId: string; folder: string }
   | { type: "refreshGuide"; guideId: string }
-  | { type: "closeDrift" };
+  | { type: "closeDrift" }
+  | { type: "loadGuides"; projectId: string }
+  | { type: "openGuideById"; projectId: string; guideId: string };
 
 type DriftState =
   | { status: "idle" }
@@ -50,6 +52,9 @@ export class GuidePanel implements vscode.WebviewViewProvider {
   private projects: { id: string; name: string }[] = [];
   private projectsError = "";
   private drift: DriftState = { status: "idle" };
+  // The selected project's guides, shown under the form: everything generated
+  // before lives in ServiceDesk4u, not in this panel.
+  private guides: { projectId: string; items: GuideListItem[]; error: string } = { projectId: "", items: [], error: "" };
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -116,6 +121,12 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       case "refreshGuide":
         await this.refreshGuide(m.guideId);
         return;
+      case "loadGuides":
+        await this.loadGuides(m.projectId);
+        return;
+      case "openGuideById":
+        await vscode.env.openExternal(vscode.Uri.parse(`${this.appUrl()}/projects/${m.projectId}/guides/${m.guideId}`));
+        return;
       case "closeDrift":
         this.drift = { status: "idle" };
         await this.postState();
@@ -162,6 +173,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       folders: this.folders(),
       run: this.run,
       drift: this.drift,
+      guides: this.guides,
     });
   }
 
@@ -189,6 +201,21 @@ export class GuidePanel implements vscode.WebviewViewProvider {
     );
     if (choice === always) await this.context.globalState.update(CONSENT_KEY, [...agreed, folder]);
     return choice === "Continue" || choice === always;
+  }
+
+  private appUrl(): string {
+    return (vscode.workspace.getConfiguration("servicedesk4u").get<string>("appUrl") ?? "").replace(/\/+$/, "");
+  }
+
+  private async loadGuides(projectId: string): Promise<void> {
+    const client = await this.auth.client();
+    if (!client || !projectId) return;
+    try {
+      this.guides = { projectId, items: await client.listGuides(projectId), error: "" };
+    } catch (e) {
+      this.guides = { projectId, items: [], error: e instanceof Error ? e.message : String(e) };
+    }
+    await this.postState();
   }
 
   // From the command palette: check the current folder against the last project used.
@@ -286,6 +313,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       });
       const url = `${appUrl}/projects/${projectId}/guides/${result.guideId}`;
       if (refresh) this.drift = { status: "idle" };
+      void this.loadGuides(projectId);
       this.setRun({ status: "done", events, folder, result, url });
       const open = "Open in ServiceDesk4u";
       vscode.window

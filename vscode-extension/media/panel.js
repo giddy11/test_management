@@ -6,6 +6,7 @@
   const app = document.getElementById("app");
   const saved = vscode.getState() || {};
   let state = null;
+  let requestedGuides = "";
   // What the person typed, kept across re-renders and panel reloads.
   const form = { projectId: saved.projectId || "", folder: saved.folder || "", request: saved.request || "" };
 
@@ -78,7 +79,7 @@
         { className: "row" },
         h(
           "select",
-          { id: "project", onchange: (e) => ((form.projectId = e.target.value), update()) },
+          { id: "project", onchange: (e) => ((form.projectId = e.target.value), update(), render()) },
           projects.length ? projects.map((p) => h("option", { value: p.id, selected: p.id === form.projectId }, p.name)) : h("option", { value: "" }, "No projects")
         ),
         h("button", { className: "secondary icon", title: "Reload projects", onclick: () => send({ type: "refreshProjects" }) }, "↻")
@@ -119,7 +120,51 @@
           onclick: () => send({ type: "checkDrift", projectId: form.projectId, folder: form.folder }),
         },
         "Check guides for code changes"
-      )
+      ),
+      guidesList()
+    );
+  }
+
+  // Guides already in ServiceDesk4u for the selected project — earlier runs live there.
+  function guidesList() {
+    const g = state.guides || { projectId: "", items: [], error: "" };
+    if (form.projectId && g.projectId !== form.projectId) {
+      // Ask once per project, not on every re-render while it loads.
+      if (requestedGuides !== form.projectId) {
+        requestedGuides = form.projectId;
+        send({ type: "loadGuides", projectId: form.projectId });
+      }
+      return h("p", { className: "muted small" }, "Loading this project's guides…");
+    }
+    if (g.error) return h("p", { className: "error small" }, g.error);
+    return h(
+      "div",
+      { className: "stack" },
+      h(
+        "div",
+        { className: "row between" },
+        h("strong", null, `Guides in this project (${g.items.length})`),
+        h("button", { className: "secondary icon", title: "Reload guides", onclick: () => send({ type: "loadGuides", projectId: form.projectId }) }, "↻")
+      ),
+      g.items.length
+        ? h(
+            "ul",
+            { className: "guides" },
+            g.items.map((x) =>
+              h(
+                "li",
+                null,
+                h("a", { href: "#", onclick: (e) => (e.preventDefault(), send({ type: "openGuideById", projectId: form.projectId, guideId: x.id })) }, x.title),
+                h(
+                  "span",
+                  { className: "muted small" },
+                  ` · ${x.status === "published" ? "published" : "draft"} · ${x.checkCount} steps` +
+                    (x.drift && (x.drift.affectedChecks.length || x.drift.changedFiles.length) ? " · code changed" : "")
+                )
+              )
+            )
+          )
+        : h("p", { className: "muted small" }, "No guides yet. Generated guides appear here and in the project's Testing Guides tab.")
     );
   }
 
