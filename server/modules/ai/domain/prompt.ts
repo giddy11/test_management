@@ -32,6 +32,9 @@ export const PROMPT_TAGS = [
   "guide_so_far",
   "changed_files",
   "current_guide",
+  "inventory",
+  "coverage",
+  "review",
   // Bug report screenshots
   "screenshots",
   // Guides from a spec, release readiness

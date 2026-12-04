@@ -13,7 +13,7 @@ const historyEntry = z.object({
   pattern: z.string().max(300).default(""),
   startLine: z.number().int().min(0).max(1_000_000).default(1),
   thought: z.string().max(1000).default(""),
-  note: z.string().max(3000).default(""),
+  note: z.string().max(6000).default(""),
   observation: z.string().max(40_000).default(""),
 });
 

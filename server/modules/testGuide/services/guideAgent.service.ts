@@ -18,9 +18,11 @@ import {
   GUIDE_AGENT_SYSTEM_PROMPT,
   agentStepJsonSchema,
   agentStepSchema,
+  REVIEW_INSTRUCTION,
   buildGuideAgentPrompt,
   type AgentStep,
 } from "../domain/guideAgentPrompt";
+import { section } from "../../ai/domain/prompt";
 import { guideOverviewSchema, guideSectionSchema } from "../validators/testGuideContent.schema";
 import type { AgentStepRequest } from "../validators/guideAgent.schema";
 import type { Actor } from "../../../shared/types/actor";
@@ -57,32 +59,60 @@ export class GuideAgentService {
     const project = await this.projects.getProject(actor, body.projectId);
     await this.projects.assertCanContribute(actor, body.projectId);
 
-    const result = await this.ai.generateJson(actor, {
-      feature: "test_guide_agent",
-      projectId: body.projectId,
-      system: GUIDE_AGENT_SYSTEM_PROMPT,
-      prompt: buildGuideAgentPrompt({
-        request: body.request,
-        projectName: (project as { name?: string }).name ?? "",
-        repository: body.repository,
-        history: body.history,
-        outline: body.outline,
-        maxSteps: body.maxSteps,
-        update: body.update,
-      }),
-      schema: agentStepSchema,
-      schemaName: "guide_agent_step",
-      jsonSchema: agentStepJsonSchema,
-      maxOutputTokens: STEP_MAX_TOKENS,
-      timeoutMs: STEP_TIMEOUT_MS,
+    const prompt = buildGuideAgentPrompt({
+      request: body.request,
+      projectName: (project as { name?: string }).name ?? "",
+      repository: body.repository,
+      history: body.history,
+      outline: body.outline,
+      maxSteps: body.maxSteps,
+      update: body.update,
     });
+    const ask = (text: string) =>
+      this.ai.generateJson(actor, {
+        feature: "test_guide_agent",
+        projectId: body.projectId,
+        system: GUIDE_AGENT_SYSTEM_PROMPT,
+        prompt: text,
+        schema: agentStepSchema,
+        schemaName: "guide_agent_step",
+        jsonSchema: agentStepJsonSchema,
+        maxOutputTokens: STEP_MAX_TOKENS,
+        timeoutMs: STEP_TIMEOUT_MS,
+      });
+
+    let result = await ask(prompt);
+    let creditsCharged = result.creditsCharged;
+
+    // The first time the agent says "finish", make it check the guide against
+    // its own inventory. Whatever it answers is the step: more writing, more
+    // reading, or finish again. The "Review:" prefix on the thought is what
+    // later requests see, so this happens once per run.
+    if (result.data.action === "finish" && this.shouldReview(body)) {
+      try {
+        const review = await ask(`${prompt}\n\n${section("review", REVIEW_INSTRUCTION)}`);
+        creditsCharged += review.creditsCharged;
+        result = { ...review, data: { ...review.data, thought: `Review: ${review.data.thought}`.slice(0, 1000) } };
+      } catch {
+        // The review is an extra. If it fails, the guide is as complete as it was.
+      }
+    }
 
     return {
       step: result.data,
       part: this.checkPart(result.data),
       model: result.model,
-      creditsCharged: result.creditsCharged,
+      creditsCharged,
     };
+  }
+
+  // A review costs one more request, so only a guide that exists, with steps
+  // to spare, and not a refresh (which is already targeted) gets one.
+  private shouldReview(body: AgentStepRequest): boolean {
+    if (body.update?.mode === "refresh") return false;
+    if (!body.outline.overviewWritten || body.outline.sections.length === 0) return false;
+    if (body.history.some((h) => h.thought.startsWith("Review:"))) return false;
+    return body.maxSteps - body.history.length >= 4;
   }
 
   private checkPart(step: AgentStep): AgentStepResult["part"] {
