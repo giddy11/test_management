@@ -1,6 +1,6 @@
 // modules/testGuide/routes/testGuide.routes.ts — /api/v1/test-guides
 // Testing guides: step-by-step walkthroughs for testers, generated from the
-// codebase by the TestMate VS Code extension or written by hand.
+// codebase by the ServiceDesk4u VS Code extension or written by hand.
 // project.read at the route; the caller's role in the project decides the rest
 // (see TestGuideService).
 import { TestGuideController } from "../controllers/testGuide.controller";

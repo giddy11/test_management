@@ -2,7 +2,7 @@
 // A testing guide: a step-by-step walkthrough a tester follows from the first
 // screen to the last ("Log in as the owner… ✅ you should see… 🚫 you should
 // not be able to…"). Written by people or generated from the codebase by the
-// TestMate VS Code extension, then reviewed and published by the project lead.
+// ServiceDesk4u VS Code extension, then reviewed and published by the project lead.
 //
 // Two tables:
 //   - test_guides: the guide itself. `content` is the structured body

@@ -37,7 +37,7 @@ export const AI_FEATURES = [
     id: "test_guide_agent",
     label: "Testing guide generator",
     description:
-      "Reads a codebase from the TestMate VS Code extension and writes a step-by-step testing guide. Priced per step — one guide takes many steps.",
+      "Reads a codebase from the ServiceDesk4u VS Code extension and writes a step-by-step testing guide. Priced per step — one guide takes many steps.",
   },
 ] as const
 

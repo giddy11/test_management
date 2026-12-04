@@ -1,5 +1,5 @@
-// src/api/testmateClient.ts
-// The TestMate API, as the extension uses it. Plain fetch (Node 20+), no
+// src/api/servicedesk4uClient.ts
+// The ServiceDesk4u API, as the extension uses it. Plain fetch (Node 20+), no
 // dependencies. Tokens are handed in by the caller — the VS Code shell keeps
 // them in SecretStorage, the CLI in environment variables.
 
@@ -11,14 +11,14 @@ export interface ApiEnvelope<T> {
   errors: { field: string; message: string }[];
 }
 
-export class TestMateApiError extends Error {
+export class ServiceDesk4uApiError extends Error {
   constructor(
     message: string,
     readonly statusCode: number,
     readonly errors: { field: string; message: string }[] = []
   ) {
     super(message);
-    this.name = "TestMateApiError";
+    this.name = "ServiceDesk4uApiError";
   }
 }
 
@@ -78,7 +78,7 @@ export interface CreateGuideBody {
   source?: unknown;
 }
 
-export class TestMateClient {
+export class ServiceDesk4uClient {
   private tokens: Tokens;
 
   constructor(private readonly opts: ClientOptions) {
@@ -92,7 +92,7 @@ export class TestMateClient {
       body: JSON.stringify({ email, password }),
     });
     const body = (await res.json().catch(() => null)) as ApiEnvelope<{ tokens: Tokens }> | null;
-    if (!res.ok || !body?.data?.tokens) throw new TestMateApiError(body?.message ?? `Sign-in failed (${res.status})`, res.status);
+    if (!res.ok || !body?.data?.tokens) throw new ServiceDesk4uApiError(body?.message ?? `Sign-in failed (${res.status})`, res.status);
     return body.data.tokens;
   }
 
@@ -124,14 +124,14 @@ export class TestMateClient {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${this.tokens.accessToken}`,
-          ...(this.opts.clientVersion ? { "X-TestMate-Client": this.opts.clientVersion } : {}),
+          ...(this.opts.clientVersion ? { "X-ServiceDesk4u-Client": this.opts.clientVersion } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal,
       });
     } catch (e) {
-      if (opts.signal?.aborted) throw new TestMateApiError("Cancelled", 0);
-      throw new TestMateApiError(`Could not reach TestMate: ${e instanceof Error ? e.message : String(e)}`, 0);
+      if (opts.signal?.aborted) throw new ServiceDesk4uApiError("Cancelled", 0);
+      throw new ServiceDesk4uApiError(`Could not reach ServiceDesk4u: ${e instanceof Error ? e.message : String(e)}`, 0);
     }
 
     if (res.status === 401 && !retried && (await this.refresh())) {
@@ -139,7 +139,7 @@ export class TestMateClient {
     }
     const envelope = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
     if (!res.ok || !envelope?.success) {
-      throw new TestMateApiError(envelope?.message ?? `Request failed (${res.status})`, res.status, envelope?.errors ?? []);
+      throw new ServiceDesk4uApiError(envelope?.message ?? `Request failed (${res.status})`, res.status, envelope?.errors ?? []);
     }
     return envelope.data as T;
   }

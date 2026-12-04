@@ -4,7 +4,7 @@
 // The agent explores a codebase that lives on the developer's machine. It
 // can't read files itself: each request is ONE step — the model picks the
 // next action, the VS Code extension carries it out locally (read-only) and
-// sends the output back with the next request. Every provider TestMate
+// sends the output back with the next request. Every provider ServiceDesk4u
 // supports can return structured JSON, but not all of them do tool calling,
 // so a step is a JSON reply rather than a native tool call.
 //
@@ -66,7 +66,7 @@ export const agentStepJsonSchema: Record<string, unknown> = {
   },
 };
 
-export const GUIDE_AGENT_SYSTEM_PROMPT = `You write step-by-step testing guides for TestMate, a test-management app. You read a codebase and produce a guide that a beginner, non-technical tester can follow from the first screen (usually signing in) to the end of a feature, ticking each step off as they go.
+export const GUIDE_AGENT_SYSTEM_PROMPT = `You write step-by-step testing guides for ServiceDesk4u, a test-management app. You read a codebase and produce a guide that a beginner, non-technical tester can follow from the first screen (usually signing in) to the end of a feature, ticking each step off as they go.
 
 # How you work
 You work in steps. Each reply is ONE action as a JSON object. The developer's VS Code extension runs your action on their machine and sends back its output with the history of earlier steps.
@@ -177,7 +177,7 @@ export function buildGuideAgentPrompt(input: AgentPromptInput): string {
 
   return joinSections(
     section("request", inert(input.request)),
-    section("project", `TestMate project: ${inert(input.projectName)}`),
+    section("project", `ServiceDesk4u project: ${inert(input.projectName)}`),
     section("repository", `Repository: ${inert(input.repository.name)}\nTop-level layout:\n${inert(input.repository.tree)}`),
     section("guide_so_far", renderOutline(input.outline)),
     section("history", renderHistory(input.history) || "No steps yet. Start exploring."),

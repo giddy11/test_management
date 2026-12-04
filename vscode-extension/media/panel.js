@@ -1,4 +1,4 @@
-// media/panel.js — the TestMate sidebar UI. Plain DOM, no framework.
+// media/panel.js — the ServiceDesk4u sidebar UI. Plain DOM, no framework.
 // All text from the server or the model goes in through textContent, never
 // innerHTML.
 (function () {
@@ -40,8 +40,8 @@
     return h(
       "div",
       { className: "stack" },
-      h("p", null, "Generate step-by-step testing guides from your code. Testers follow them in TestMate and tick each step off."),
-      h("button", { onclick: () => send({ type: "signIn" }) }, "Sign in to TestMate"),
+      h("p", null, "Generate step-by-step testing guides from your code. Testers follow them in ServiceDesk4u and tick each step off."),
+      h("button", { onclick: () => send({ type: "signIn" }) }, "Sign in to ServiceDesk4u"),
       h(
         "p",
         { className: "muted small" },
@@ -72,7 +72,7 @@
     return h(
       "div",
       { className: "stack" },
-      h("label", { for: "project" }, "TestMate project"),
+      h("label", { for: "project" }, "ServiceDesk4u project"),
       h(
         "div",
         { className: "row" },
@@ -107,7 +107,7 @@
       h(
         "p",
         { className: "muted small" },
-        "The guide is saved to TestMate as a draft for your project lead to review. Each step is one AI request."
+        "The guide is saved to ServiceDesk4u as a draft for your project lead to review. Each step is one AI request."
       )
     );
   }
@@ -144,7 +144,7 @@
         ? h(
             "div",
             { className: "row between" },
-            h("strong", null, saving ? "Saving to TestMate…" : last ? `Step ${last.n} of up to ${last.maxSteps}` : "Starting…"),
+            h("strong", null, saving ? "Saving to ServiceDesk4u…" : last ? `Step ${last.n} of up to ${last.maxSteps}` : "Starting…"),
             h("button", { className: "secondary", onclick: () => send({ type: "cancel" }) }, "Stop")
           )
         : null,
@@ -167,7 +167,7 @@
       "div",
       { className: "stack" },
       h("div", { className: "card success" }, h("strong", null, "Saved as a draft"), h("div", null, r.title)),
-      h("button", { onclick: () => send({ type: "openGuide" }) }, "Open in TestMate"),
+      h("button", { onclick: () => send({ type: "openGuide" }) }, "Open in ServiceDesk4u"),
       h(
         "p",
         { className: "muted small" },
@@ -176,7 +176,7 @@
       h(
         "details",
         null,
-        h("summary", null, `Files sent to TestMate (${r.filesSent.length})`),
+        h("summary", null, `Files sent to ServiceDesk4u (${r.filesSent.length})`),
         h(
           "ul",
           { className: "files" },

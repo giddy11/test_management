@@ -1,7 +1,7 @@
 {
-  "name": "testmate-vscode",
-  "displayName": "TestMate",
-  "description": "Generate step-by-step testing guides from your code and send them to TestMate.",
+  "name": "servicedesk4u-vscode",
+  "displayName": "ServiceDesk4u",
+  "description": "Generate step-by-step testing guides from your code and send them to ServiceDesk4u.",
   "version": "0.1.0",
   "private": true,
   "license": "UNLICENSED",
@@ -25,7 +25,7 @@
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   },
-  "publisher": "testmate",
+  "publisher": "servicedesk4u",
   "main": "./dist/extension.js",
   "categories": [
     "Testing",
@@ -43,62 +43,62 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "testmate",
-          "title": "TestMate",
-          "icon": "media/testmate.svg"
+          "id": "servicedesk4u",
+          "title": "ServiceDesk4u",
+          "icon": "media/servicedesk4u.svg"
         }
       ]
     },
     "views": {
-      "testmate": [
+      "servicedesk4u": [
         {
           "type": "webview",
-          "id": "testmate.guidePanel",
+          "id": "servicedesk4u.guidePanel",
           "name": "Testing guides"
         }
       ]
     },
     "commands": [
       {
-        "command": "testmate.generateGuide",
+        "command": "servicedesk4u.generateGuide",
         "title": "Generate testing guide",
-        "category": "TestMate"
+        "category": "ServiceDesk4u"
       },
       {
-        "command": "testmate.cancel",
+        "command": "servicedesk4u.cancel",
         "title": "Stop generating",
-        "category": "TestMate"
+        "category": "ServiceDesk4u"
       },
       {
-        "command": "testmate.signIn",
+        "command": "servicedesk4u.signIn",
         "title": "Sign in",
-        "category": "TestMate"
+        "category": "ServiceDesk4u"
       },
       {
-        "command": "testmate.signOut",
+        "command": "servicedesk4u.signOut",
         "title": "Sign out",
-        "category": "TestMate"
+        "category": "ServiceDesk4u"
       },
       {
-        "command": "testmate.showLog",
+        "command": "servicedesk4u.showLog",
         "title": "Show log",
-        "category": "TestMate"
+        "category": "ServiceDesk4u"
       }
     ],
     "configuration": {
-      "title": "TestMate",
+      "title": "ServiceDesk4u",
       "properties": {
-        "testmate.apiUrl": {
+        "servicedesk4u.apiUrl": {
           "type": "string",
           "default": "http://localhost:4000",
-          "markdownDescription": "Address of the TestMate API, without `/api/v1`."
+          "markdownDescription": "Address of the ServiceDesk4u API, without `/api/v1`."
         },
-        "testmate.appUrl": {
+        "servicedesk4u.appUrl": {
           "type": "string",
           "default": "http://localhost:5173",
-          "markdownDescription": "Address of the TestMate web app, used for **Open in TestMate**."
+          "markdownDescription": "Address of the ServiceDesk4u web app, used for **Open in ServiceDesk4u**."
         },
-        "testmate.maxSteps": {
+        "servicedesk4u.maxSteps": {
           "type": "number",
           "default": 40,
           "minimum": 5,

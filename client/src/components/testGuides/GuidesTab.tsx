@@ -31,7 +31,7 @@ export function GuidesTab({ projectId }: { projectId: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          Step-by-step walkthroughs testers follow from start to finish. Generate one from your code with the TestMate
+          Step-by-step walkthroughs testers follow from start to finish. Generate one from your code with the ServiceDesk4u
           VS Code extension, or upload a guide file.
         </p>
         <Button size="sm" onClick={() => setUploadOpen(true)} data-cy="upload-guide">

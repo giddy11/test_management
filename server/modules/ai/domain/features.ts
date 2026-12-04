@@ -11,7 +11,7 @@ export const AI_FEATURES = [
   "service_request_intake",
   "service_request_triage",
   // Testing guides (modules/testGuide): one step of the agent that reads a
-  // codebase from the TestMate VS Code extension and writes a guide. A guide
+  // codebase from the ServiceDesk4u VS Code extension and writes a guide. A guide
   // takes many steps, and each step is one request.
   "test_guide_agent",
 ] as const;

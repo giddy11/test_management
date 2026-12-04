@@ -1,7 +1,7 @@
 // Migration: testing guides.
 //
 // - test_guides: a step-by-step walkthrough for testers, generated from the
-//   codebase (TestMate VS Code extension) or written by hand. Draft until the
+//   codebase (ServiceDesk4u VS Code extension) or written by hand. Draft until the
 //   project lead publishes it.
 // - test_guide_checks: each tester's progress — one row per check they marked
 //   "done" or "issue".

@@ -1,17 +1,17 @@
-# TestMate VS Code extension
+# ServiceDesk4u VS Code extension
 
-Generates step-by-step testing guides from your code and saves them to TestMate as drafts. A project lead reviews and publishes each guide; testers then follow it in TestMate and tick off each step.
+Generates step-by-step testing guides from your code and saves them to ServiceDesk4u as drafts. A project lead reviews and publishes each guide; testers then follow it in ServiceDesk4u and tick off each step.
 
 **Status:** working first version: sidebar, sign-in, agent loop and CLI. Not yet on the Marketplace.
 
 ## How it works
 
 1. You ask for a guide: *"Testing guide for community contacts, from login to the end"*.
-2. The agent runs in steps. TestMate's AI picks the next action. This package carries it out **on your machine, read-only**: list a folder, read part of a file, or search. The result goes back with the next step.
-3. The agent writes the guide in parts (overview, then one section at a time). TestMate checks each part as it arrives.
-4. When the agent finishes, the guide is saved to your TestMate project as a **draft**.
+2. The agent runs in steps. ServiceDesk4u's AI picks the next action. This package carries it out **on your machine, read-only**: list a folder, read part of a file, or search. The result goes back with the next step.
+3. The agent writes the guide in parts (overview, then one section at a time). ServiceDesk4u checks each part as it arrives.
+4. When the agent finishes, the guide is saved to your ServiceDesk4u project as a **draft**.
 
-The model calls go through your TestMate server, so the organisation's AI keys, credit prices and usage log apply. Admins can price the feature and pin a model to it under **Settings → AI** (*Testing guide generator*). It is priced per step, and one guide takes many steps.
+The model calls go through your ServiceDesk4u server, so the organisation's AI keys, credit prices and usage log apply. Admins can price the feature and pin a model to it under **Settings → AI** (*Testing guide generator*). It is priced per step, and one guide takes many steps.
 
 ## What leaves your machine
 
@@ -25,22 +25,22 @@ The rules are enforced in `src/agent/tools.ts`, not in the prompt:
 
 ## Using it in VS Code
 
-1. Click the **TestMate** icon in the activity bar.
-2. **Sign in to TestMate** with your email and password. Tokens go in VS Code's secret storage (your OS keychain). Accounts that only use Google sign-in can't sign in here yet.
-3. Pick the TestMate project, say what the guide should cover, and click **Generate guide**.
+1. Click the **ServiceDesk4u** icon in the activity bar.
+2. **Sign in to ServiceDesk4u** with your email and password. Tokens go in VS Code's secret storage (your OS keychain). Accounts that only use Google sign-in can't sign in here yet.
+3. Pick the ServiceDesk4u project, say what the guide should cover, and click **Generate guide**.
 4. The first time for each folder, VS Code asks you to confirm that code excerpts may be sent.
 5. Watch the steps. **Stop** cancels after the current step.
-6. When it's saved, click **Open in TestMate** to review and publish the draft. **Files sent** lists every file the agent read; click one to open it.
+6. When it's saved, click **Open in ServiceDesk4u** to review and publish the draft. **Files sent** lists every file the agent read; click one to open it.
 
-Settings (**Settings → TestMate**):
+Settings (**Settings → ServiceDesk4u**):
 
 | Setting | Default | |
 |---|---|---|
-| `testmate.apiUrl` | `http://localhost:4000` | TestMate API address |
-| `testmate.appUrl` | `http://localhost:5173` | TestMate web app, for **Open in TestMate** |
-| `testmate.maxSteps` | `40` | Most steps per guide (5–80) |
+| `servicedesk4u.apiUrl` | `http://localhost:4000` | ServiceDesk4u API address |
+| `servicedesk4u.appUrl` | `http://localhost:5173` | ServiceDesk4u web app, for **Open in ServiceDesk4u** |
+| `servicedesk4u.maxSteps` | `40` | Most steps per guide (5–80) |
 
-Commands: *TestMate: Generate testing guide*, *Stop generating*, *Sign in*, *Sign out*, *Show log* (every step is also written to the **TestMate** output channel).
+Commands: *ServiceDesk4u: Generate testing guide*, *Stop generating*, *Sign in*, *Sign out*, *Show log* (every step is also written to the **ServiceDesk4u** output channel).
 
 ## Develop and install
 
@@ -51,7 +51,7 @@ npm run build        # bundles to dist/extension.js
 ```
 
 - **Debug:** open `vscode-extension/` in VS Code and press **F5**. A second VS Code window opens with the extension loaded.
-- **Install locally / share a beta:** run `npm run package` to build `testmate-vscode-0.1.0.vsix`. Install it with **Extensions → … → Install from VSIX**.
+- **Install locally / share a beta:** run `npm run package` to build `servicedesk4u-vscode-0.1.0.vsix`. Install it with **Extensions → … → Install from VSIX**.
 - **Publish:** create a Marketplace publisher and set `publisher` in `package.json` to match. Add a 128×128 PNG `icon`, a `repository` and a `LICENSE`. Then run `npx vsce publish`, and `npx ovsx publish` for Open VSX (Cursor, Windsurf, VSCodium).
 
 ## Run it from a terminal (CLI)
@@ -59,17 +59,17 @@ npm run build        # bundles to dist/extension.js
 ```bash
 cd vscode-extension
 npm install
-TESTMATE_API_URL=https://your-api.example.com \
-TESTMATE_EMAIL=you@company.com TESTMATE_PASSWORD='…' \
+SERVICEDESK4U_API_URL=https://your-api.example.com \
+SERVICEDESK4U_EMAIL=you@company.com SERVICEDESK4U_PASSWORD='…' \
 npm run guide -- --project <projectId> --root ../path/to/your/app \
   --request "Testing guide for <feature>, from login to the end"
 ```
 
-You can also sign in with `TESTMATE_TOKEN` (and optionally `TESTMATE_REFRESH_TOKEN`) instead of email and password. The project ID is shown on the project page in TestMate. Use `--max-steps` (default 40, max 80) for big features.
+You can also sign in with `SERVICEDESK4U_TOKEN` (and optionally `SERVICEDESK4U_REFRESH_TOKEN`) instead of email and password. The project ID is shown on the project page in ServiceDesk4u. Use `--max-steps` (default 40, max 80) for big features.
 
 Requirements:
 - The account needs the **Use AI** permission and must be a lead or member of the project.
-- The organisation (or the user) needs an AI key configured in TestMate.
+- The organisation (or the user) needs an AI key configured in ServiceDesk4u.
 
 ## Layout
 
@@ -77,7 +77,7 @@ Requirements:
 |---|---|
 | `src/agent/tools.ts` | Read-only file tools, sandbox and secret deny list |
 | `src/agent/loop.ts` | The agent loop: steps, history compaction, assembling and saving the guide |
-| `src/api/testmateClient.ts` | TestMate API client (sign-in, refresh, agent step, save guide) |
+| `src/api/servicedesk4uClient.ts` | ServiceDesk4u API client (sign-in, refresh, agent step, save guide) |
 | `src/cli.ts` | Terminal runner |
 | `src/extension.ts` | VS Code entry point: commands and the sidebar |
 | `src/vscode/auth.ts` | Sign-in; tokens in SecretStorage |

@@ -1,17 +1,17 @@
 // src/vscode/guidePanel.ts
-// The TestMate sidebar: sign in, pick the project and folder, say what the
-// guide should cover, watch the agent work, open the result in TestMate.
+// The ServiceDesk4u sidebar: sign in, pick the project and folder, say what the
+// guide should cover, watch the agent work, open the result in ServiceDesk4u.
 //
 // The run lives here, not in the webview, so hiding and re-opening the panel
 // (which rebuilds the webview) shows the same progress.
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
 import { runGuideAgent, type AgentEvent, type GuideAgentResult } from "../agent/loop";
-import { TestMateApiError } from "../api/testmateClient";
-import { TestMateAuth } from "./auth";
+import { ServiceDesk4uApiError } from "../api/servicedesk4uClient";
+import { ServiceDesk4uAuth } from "./auth";
 
-const CONSENT_KEY = "testmate.consentedFolders";
-const LAST_PROJECT_KEY = "testmate.lastProject";
+const CONSENT_KEY = "servicedesk4u.consentedFolders";
+const LAST_PROJECT_KEY = "servicedesk4u.lastProject";
 
 type RunState =
   | { status: "idle" }
@@ -32,7 +32,7 @@ type FromWebview =
   | { type: "openFile"; path: string };
 
 export class GuidePanel implements vscode.WebviewViewProvider {
-  static readonly viewId = "testmate.guidePanel";
+  static readonly viewId = "servicedesk4u.guidePanel";
 
   private view?: vscode.WebviewView;
   private run: RunState = { status: "idle" };
@@ -42,7 +42,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly auth: TestMateAuth,
+    private readonly auth: ServiceDesk4uAuth,
     private readonly log: vscode.OutputChannel,
     private readonly version: string
   ) {
@@ -81,7 +81,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
         await this.auth.signOut();
         return;
       case "openSettings":
-        await vscode.commands.executeCommand("workbench.action.openSettings", "testmate");
+        await vscode.commands.executeCommand("workbench.action.openSettings", "servicedesk4u");
         return;
       case "refreshProjects":
         this.projects = [];
@@ -121,7 +121,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
         this.projects = await client.listProjects();
       } catch (e) {
         this.projectsError = e instanceof Error ? e.message : String(e);
-        if (e instanceof TestMateApiError && e.statusCode === 401) await this.auth.signOut();
+        if (e instanceof ServiceDesk4uApiError && e.statusCode === 401) await this.auth.signOut();
       }
     }
     await this.postState();
@@ -133,7 +133,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       type: "state",
       signedIn: await this.auth.isSignedIn(),
       email: this.auth.email() ?? "",
-      apiUrl: vscode.workspace.getConfiguration("testmate").get<string>("apiUrl"),
+      apiUrl: vscode.workspace.getConfiguration("servicedesk4u").get<string>("apiUrl"),
       projects: this.projects,
       projectsError: this.projectsError,
       lastProjectId: this.context.workspaceState.get<string>(LAST_PROJECT_KEY) ?? "",
@@ -152,12 +152,12 @@ export class GuidePanel implements vscode.WebviewViewProvider {
     if (agreed.includes(folder)) return true;
     const always = "Continue, don't ask again for this folder";
     const choice = await vscode.window.showWarningMessage(
-      "Send code excerpts to TestMate?",
+      "Send code excerpts to ServiceDesk4u?",
       {
         modal: true,
         detail:
-          `To write the guide, TestMate's AI reads parts of ${folder}: folder listings, up to 300 lines of a file at a time, and search results. ` +
-          "These go to your TestMate server and the AI provider your organisation has set up.\n\n" +
+          `To write the guide, ServiceDesk4u's AI reads parts of ${folder}: folder listings, up to 300 lines of a file at a time, and search results. ` +
+          "These go to your ServiceDesk4u server and the AI provider your organisation has set up.\n\n" +
           "Secrets are never read (.env files, keys, certificates, credential files), and nothing outside this folder. " +
           "You'll see every file that was sent at the end.",
       },
@@ -179,7 +179,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
     if (!(await this.confirmFolder(folder))) return;
     await this.context.workspaceState.update(LAST_PROJECT_KEY, projectId);
 
-    const config = vscode.workspace.getConfiguration("testmate");
+    const config = vscode.workspace.getConfiguration("servicedesk4u");
     const maxSteps = config.get<number>("maxSteps") ?? 40;
     const appUrl = (config.get<string>("appUrl") ?? "").replace(/\/+$/, "");
     const events: AgentEvent[] = [];
@@ -204,14 +204,14 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       });
       const url = `${appUrl}/projects/${projectId}/guides/${result.guideId}`;
       this.setRun({ status: "done", events, folder, result, url });
-      const open = "Open in TestMate";
+      const open = "Open in ServiceDesk4u";
       vscode.window
         .showInformationMessage(`Testing guide "${result.title}" saved as a draft.`, open)
         .then((c) => c === open && vscode.env.openExternal(vscode.Uri.parse(url)));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       this.log.appendLine(`Stopped: ${message}`);
-      if (e instanceof TestMateApiError && e.statusCode === 401) await this.auth.signOut();
+      if (e instanceof ServiceDesk4uApiError && e.statusCode === 401) await this.auth.signOut();
       this.setRun({ status: "error", events, folder, message });
     } finally {
       this.abort = undefined;
@@ -249,7 +249,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link href="${style}" rel="stylesheet">
-<title>TestMate</title>
+<title>ServiceDesk4u</title>
 </head>
 <body>
 <div id="app"><p class="muted">Loading…</p></div>

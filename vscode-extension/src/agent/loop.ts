@@ -1,15 +1,15 @@
 // src/agent/loop.ts
-// Runs the testing-guide agent: ask TestMate for the next step, carry it out
+// Runs the testing-guide agent: ask ServiceDesk4u for the next step, carry it out
 // locally (read-only), repeat — until the agent finishes and the guide is
-// saved to TestMate as a draft.
+// saved to ServiceDesk4u as a draft.
 //
 // No VS Code imports: the extension shell and the CLI both drive this, and
 // report progress through onEvent.
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { RepoTools, ToolError } from "./tools";
-import type { AgentHistoryEntry, AgentStepReply, TestMateClient } from "../api/testmateClient";
-import { TestMateApiError } from "../api/testmateClient";
+import type { AgentHistoryEntry, AgentStepReply, ServiceDesk4uClient } from "../api/servicedesk4uClient";
+import { ServiceDesk4uApiError } from "../api/servicedesk4uClient";
 
 // Outputs kept in full for the most recent steps; older ones are dropped
 // (the agent's notes stay). Each output is also capped when recorded.
@@ -21,7 +21,7 @@ const MAX_REQUEST_CHARS = 850_000;
 const MAX_SAVE_ATTEMPTS = 3;
 
 export interface GuideAgentOptions {
-  client: TestMateClient;
+  client: ServiceDesk4uClient;
   root: string; // the repository on disk
   projectId: string;
   request: string; // "Generate a testing guide for community contacts, from login to the end"
@@ -97,7 +97,7 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
   });
 
   for (let n = 1; n <= maxSteps; n++) {
-    if (opts.signal?.aborted) throw new TestMateApiError("Cancelled", 0);
+    if (opts.signal?.aborted) throw new ServiceDesk4uApiError("Cancelled", 0);
 
     // Drop more old outputs if the request would be too large.
     let keep = KEEP_FULL_OUTPUTS;
@@ -164,9 +164,9 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
           saveAttempts++;
           opts.onEvent?.({ type: "save-refused", problems: saved.problems });
           if (saveAttempts >= MAX_SAVE_ATTEMPTS) {
-            throw new TestMateApiError(`TestMate refused the guide: ${saved.problems.slice(0, 5).join("; ")}`, 422);
+            throw new ServiceDesk4uApiError(`ServiceDesk4u refused the guide: ${saved.problems.slice(0, 5).join("; ")}`, 422);
           }
-          observation = `TestMate refused the guide — fix these with write_overview / write_section, then finish again:\n${saved.problems.join("\n")}`;
+          observation = `ServiceDesk4u refused the guide — fix these with write_overview / write_section, then finish again:\n${saved.problems.join("\n")}`;
           break;
         }
       }
@@ -195,9 +195,9 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
       opts.onEvent?.({ type: "done", ...result });
       return result;
     }
-    throw new TestMateApiError(`Ran out of steps and TestMate refused the partial guide: ${saved.problems.slice(0, 5).join("; ")}`, 422);
+    throw new ServiceDesk4uApiError(`Ran out of steps and ServiceDesk4u refused the partial guide: ${saved.problems.slice(0, 5).join("; ")}`, 422);
   }
-  throw new TestMateApiError(`Ran out of steps (${maxSteps}) before the guide was written. Try a narrower request or more steps.`, 0);
+  throw new ServiceDesk4uApiError(`Ran out of steps (${maxSteps}) before the guide was written. Try a narrower request or more steps.`, 0);
 }
 
 async function save(
@@ -225,7 +225,7 @@ async function save(
     });
     return { ok: true, id: guide.id };
   } catch (e) {
-    if (e instanceof TestMateApiError && e.statusCode === 422) {
+    if (e instanceof ServiceDesk4uApiError && e.statusCode === 422) {
       const problems = e.errors.length
         ? e.errors.map((x) => `${x.field.replace(/^body\.(content\.)?/, "")}: ${x.message}`)
         : [e.message];

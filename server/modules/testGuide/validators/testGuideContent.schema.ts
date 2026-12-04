@@ -1,6 +1,6 @@
 // modules/testGuide/validators/testGuideContent.schema.ts
 // The body of a testing guide — the contract between whatever writes a guide
-// (the TestMate VS Code extension's agent, or a person) and the app.
+// (the ServiceDesk4u VS Code extension's agent, or a person) and the app.
 //
 // Shape, top to bottom, mirroring a hand-written guide:
 //   intro              — what this guide covers, in plain words

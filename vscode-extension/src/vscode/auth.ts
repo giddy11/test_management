@@ -1,21 +1,21 @@
 // src/vscode/auth.ts
-// Signing in to TestMate from VS Code. Tokens are kept in SecretStorage (the
+// Signing in to ServiceDesk4u from VS Code. Tokens are kept in SecretStorage (the
 // OS keychain), one set per API address, never in settings or on disk.
 //
 // Sign-in is email + password for now. Accounts created with Google sign-in
 // have no password; they need the browser sign-in flow (a later step: a page
 // in the web app that hands a token back through a vscode:// link).
 import * as vscode from "vscode";
-import { TestMateClient, type Tokens } from "../api/testmateClient";
+import { ServiceDesk4uClient, type Tokens } from "../api/servicedesk4uClient";
 
-const secretKey = (apiUrl: string) => `testmate.tokens:${apiUrl}`;
-const emailKey = (apiUrl: string) => `testmate.email:${apiUrl}`;
+const secretKey = (apiUrl: string) => `servicedesk4u.tokens:${apiUrl}`;
+const emailKey = (apiUrl: string) => `servicedesk4u.email:${apiUrl}`;
 
 export function apiUrl(): string {
-  return (vscode.workspace.getConfiguration("testmate").get<string>("apiUrl") ?? "http://localhost:4000").replace(/\/+$/, "");
+  return (vscode.workspace.getConfiguration("servicedesk4u").get<string>("apiUrl") ?? "http://localhost:4000").replace(/\/+$/, "");
 }
 
-export class TestMateAuth {
+export class ServiceDesk4uAuth {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changed.event;
 
@@ -29,7 +29,7 @@ export class TestMateAuth {
         if (e.key === secretKey(apiUrl())) this.changed.fire();
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration("testmate.apiUrl")) this.changed.fire();
+        if (e.affectsConfiguration("servicedesk4u.apiUrl")) this.changed.fire();
       })
     );
   }
@@ -44,11 +44,11 @@ export class TestMateAuth {
 
   // A client for the current API address, or null when signed out. Refreshed
   // tokens are written back to SecretStorage.
-  async client(): Promise<TestMateClient | null> {
+  async client(): Promise<ServiceDesk4uClient | null> {
     const tokens = await this.tokens();
     if (!tokens) return null;
     const url = apiUrl();
-    return new TestMateClient({
+    return new ServiceDesk4uClient({
       baseUrl: url,
       tokens,
       clientVersion: `vscode-extension ${this.version}`,
@@ -61,15 +61,15 @@ export class TestMateAuth {
   async signIn(): Promise<boolean> {
     const url = apiUrl();
     const email = await vscode.window.showInputBox({
-      title: "Sign in to TestMate",
-      prompt: `Your TestMate email (${url})`,
+      title: "Sign in to ServiceDesk4u",
+      prompt: `Your ServiceDesk4u email (${url})`,
       value: this.email() ?? "",
       ignoreFocusOut: true,
       validateInput: (v) => (/^\S+@\S+\.\S+$/.test(v.trim()) ? null : "Enter an email address"),
     });
     if (!email) return false;
     const password = await vscode.window.showInputBox({
-      title: "Sign in to TestMate",
+      title: "Sign in to ServiceDesk4u",
       prompt: "Password",
       password: true,
       ignoreFocusOut: true,
@@ -78,16 +78,16 @@ export class TestMateAuth {
 
     try {
       const tokens = await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: "Signing in to TestMate…" },
-        () => TestMateClient.login(url, email.trim(), password)
+        { location: vscode.ProgressLocation.Notification, title: "Signing in to ServiceDesk4u…" },
+        () => ServiceDesk4uClient.login(url, email.trim(), password)
       );
       await this.context.secrets.store(secretKey(url), JSON.stringify(tokens));
       await this.context.globalState.update(emailKey(url), email.trim());
       this.changed.fire();
-      vscode.window.showInformationMessage(`Signed in to TestMate as ${email.trim()}.`);
+      vscode.window.showInformationMessage(`Signed in to ServiceDesk4u as ${email.trim()}.`);
       return true;
     } catch (e) {
-      vscode.window.showErrorMessage(`TestMate sign-in failed: ${e instanceof Error ? e.message : String(e)}`);
+      vscode.window.showErrorMessage(`ServiceDesk4u sign-in failed: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
   }
