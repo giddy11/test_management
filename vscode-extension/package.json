@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit",
     "build": "esbuild src/extension.ts --bundle --platform=node --target=node20 --format=cjs --external:vscode --outfile=dist/extension.js --sourcemap",
     "watch": "npm run build -- --watch",
-    "package": "npm run build -- --minify && vsce package --no-dependencies",
+    "package": "npm run build -- --minify && vsce package --no-dependencies --allow-missing-repository --skip-license",
     "vscode:prepublish": "npm run build -- --minify",
     "guide": "tsx src/cli.ts"
   },
