@@ -110,7 +110,7 @@ Phase 2 (credits) adds `entities/aiCreditAccount.entity.ts`, `aiCreditTransactio
 (the real `AiCreditCharger`, now `AiService`'s default), `domain/credits.ts`, and migration
 `1783520000000-AddAiCredits.ts` (tables + `ai.managecredits` grant).
 
-**Update — token balances.** A balance is now a number of model *tokens* (input + output, as the provider reports them), not credits priced per feature. `AiService` checks the balance before a request (402 `no_credits` when empty) and, after it succeeds, `charge.settle(tokens)` takes what it actually used — never below zero. A failed request costs nothing, so there is no refund step. Migration `1783790000000-AiTokenBalances.ts` adds `ai_settings.metered` and scales saved plan allowances ×10,000. The tables, routes, the `ai.managecredits` permission and the `creditsCharged` response field keep their original names.
+**Update — token balances.** A balance is now a number of model *tokens* (input + output, as the provider reports them), not credits priced per feature. `AiService` checks the balance before a request (402 `no_credits` when empty) and, after it succeeds, `charge.settle(tokens)` takes what it actually used — never below zero. A failed request costs nothing, so there is no refund step. Migration `1783790000000-AiTokenBalances.ts` adds `ai_settings.metered` and scales saved plan allowances ×10,000; `1783800000000-ScaleAiBalances.ts` applies the same ×10,000 to existing balances and the ledger (and widens them to `bigint`). The tables, routes, the `ai.managecredits` permission and the `creditsCharged` response field keep their original names.
 
 Token routes (under `/api/v1/ai`):
 

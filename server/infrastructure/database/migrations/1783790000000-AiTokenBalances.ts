@@ -20,9 +20,8 @@
 //                               the platform owner reworded is left as written. The
 //                               numbers on the cards come from the plan limits above.
 //
-// Not touched: existing balances and ledger rows. They keep their numbers, now
-// read as tokens, so an admin re-grants what people should have. The old
-// credit_prices column is left in place, unread.
+// Existing balances and ledger rows are converted by the next migration
+// (ScaleAiBalances). The old credit_prices column is left in place, unread.
 import type { MigrationInterface, QueryRunner } from "typeorm";
 
 const TOKENS_PER_CREDIT = 10_000;

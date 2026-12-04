@@ -22,7 +22,8 @@ const AiCreditAccount = new EntitySchema<AiCreditAccount>({
     id: { type: "uuid", primary: true, generated: "uuid" },
     userId: { name: "user_id", type: "uuid", unique: true },
     organizationId: { name: "organization_id", type: "uuid" },
-    balance: { type: "int", default: 0 },
+    // bigint: token counts outgrow an int. Read it as a number (Number(row.balance)).
+    balance: { type: "bigint", default: 0 },
     createdAt: { name: "created_at", type: "timestamptz", createDate: true },
     updatedAt: { name: "updated_at", type: "timestamptz", updateDate: true },
   },
