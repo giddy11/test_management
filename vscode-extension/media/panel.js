@@ -309,9 +309,20 @@
         )
     );
 
+    const lastEvent = run.events[run.events.length - 1];
+    const retrying = run.status === "running" && lastEvent && lastEvent.type === "retry" ? lastEvent : null;
+
     return h(
       "div",
       { className: "stack" },
+      retrying
+        ? h(
+            "div",
+            { className: "card warning" },
+            h("strong", null, `The AI didn't answer. Trying again (${retrying.attempt} of ${retrying.of})…`),
+            h("div", { className: "small muted" }, `Waiting ${retrying.waitSeconds} seconds first. ${retrying.message}`)
+          )
+        : null,
       run.status === "running"
         ? h(
             "div",
@@ -338,7 +349,16 @@
     return h(
       "div",
       { className: "stack" },
-      h("div", { className: "card success" }, h("strong", null, r.updatedExisting ? "Guide updated" : "Saved as a draft"), h("div", null, r.title)),
+      r.partial
+        ? h(
+            "div",
+            { className: "card warning" },
+            h("strong", null, "Stopped early. Saved what was written"),
+            h("div", null, r.title),
+            h("div", { className: "small" }, r.stoppedBecause || ""),
+            h("div", { className: "small muted" }, "It's in ServiceDesk4u as a draft. To cover the rest, click Extend next to it in the guide list and say what is missing.")
+          )
+        : h("div", { className: "card success" }, h("strong", null, r.updatedExisting ? "Guide updated" : "Saved as a draft"), h("div", null, r.title)),
       h("button", { onclick: () => send({ type: "openGuide" }) }, "Open in ServiceDesk4u"),
       h(
         "p",

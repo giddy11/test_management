@@ -122,6 +122,9 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
         case "part":
           console.log(e.ok ? `  ✓ wrote ${e.kind}: ${e.title}` : `  ✗ ${e.kind} refused: ${(e.problems ?? []).join("; ")}`);
           break;
+        case "retry":
+          console.log(`  the AI didn't answer (${e.message}); retry ${e.attempt} of ${e.of} in ${e.waitSeconds}s`);
+          break;
         case "saving":
           console.log("Saving the guide to ServiceDesk4u as a draft…");
           break;
@@ -134,6 +137,7 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
     },
   });
 
+  if (result.partial) console.log(`\nStopped early: ${result.stoppedBecause}. What was written is saved; use --extend to cover the rest.`);
   console.log(
     result.updatedExisting
       ? `\nUpdated "${result.title}" (guide ${result.guideId}) in ${result.steps} steps.`

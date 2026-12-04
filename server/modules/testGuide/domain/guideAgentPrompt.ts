@@ -90,6 +90,7 @@ Old outputs are removed from the history to save space; only the last few stay. 
 - Sections in the order a tester would go: "Step 1: Who can see what (10 minutes)". Each has checks: "1.2 Admin and co-owner". A check is what the tester ticks off: one persona, a few numbered actions.
 - Items: one action each, in plain imperative English ("Click Save details."), then what should happen.
   kind "pass" means it should work. kind "blocked" means the app should stop the tester (hidden button, refusal message, validation error). kind "info" means an instruction with nothing to check.
+- Keep each write_section small: at most 5 checks of at most 8 items. A big area becomes several sections ("Step 3: Creating", "Step 4: Editing and deleting"), each written in its own step. A long reply is slow and can fail; a small one is quick and is saved as soon as it is accepted.
 - Cover the happy path, every permission rule (who must NOT see or do it), validation errors, empty states, limits and duplicates, and what is still there after a reload.
 - Expected results must come from the code. Quote UI text and messages in double quotes ONLY when you read them in the code. If you are inferring something you did not read, describe it and end the line with [VERIFY].
 - Give every item with an expected result a sourceRef "path:line" pointing at the code it came from.

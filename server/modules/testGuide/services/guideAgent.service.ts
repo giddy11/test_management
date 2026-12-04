@@ -36,7 +36,9 @@ export interface AgentStepResult {
   creditsCharged: number;
 }
 
-const STEP_TIMEOUT_MS = 180_000;
+// The Gemini adapter retries a timed-out call once, so the worst case is twice
+// this: kept under the extension's 240-second wait.
+const STEP_TIMEOUT_MS = 110_000;
 const STEP_MAX_TOKENS = 16_000;
 
 function problemsOf(error: ZodError): string[] {

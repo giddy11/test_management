@@ -339,7 +339,9 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       const open = "Open in ServiceDesk4u";
       vscode.window
         .showInformationMessage(
-          result.updatedExisting
+          result.partial
+            ? `Stopped early, but "${result.title}" was saved with what was written (${result.stoppedBecause ?? "the AI stopped answering"}).`
+            : result.updatedExisting
             ? `Testing guide "${result.title}" updated${refresh?.mode === "extend" ? ` (${result.sectionsWritten ?? 0} sections added or changed)` : ""}.`
             : `Testing guide "${result.title}" saved as a draft.`,
           open
@@ -365,6 +367,9 @@ export class GuidePanel implements vscode.WebviewViewProvider {
         break;
       case "part":
         this.log.appendLine(e.ok ? `  wrote ${e.kind}: ${e.title}` : `  ${e.kind} refused: ${(e.problems ?? []).join("; ")}`);
+        break;
+      case "retry":
+        this.log.appendLine(`  the AI didn't answer (${e.message}); retry ${e.attempt} of ${e.of} in ${e.waitSeconds}s`);
         break;
       case "save-refused":
         this.log.appendLine(`  save refused: ${e.problems.join("; ")}`);

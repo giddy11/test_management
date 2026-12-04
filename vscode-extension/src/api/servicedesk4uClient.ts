@@ -7,7 +7,8 @@ export interface ApiEnvelope<T> {
   success: boolean;
   message: string;
   statusCode: number;
-  data: T | null;
+  // On an AI failure: { reason: "unreachable" | "busy" | "bad_output" | ... }.
+  data: (T & { reason?: string }) | null;
   errors: { field: string; message: string }[];
 }
 
@@ -15,7 +16,9 @@ export class ServiceDesk4uApiError extends Error {
   constructor(
     message: string,
     readonly statusCode: number,
-    readonly errors: { field: string; message: string }[] = []
+    readonly errors: { field: string; message: string }[] = [],
+    // Why an AI request failed (the server's reason), when it says.
+    readonly reason?: string
   ) {
     super(message);
     this.name = "ServiceDesk4uApiError";
@@ -184,7 +187,8 @@ export class ServiceDesk4uClient {
     }
     const envelope = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
     if (!res.ok || !envelope?.success) {
-      throw new ServiceDesk4uApiError(envelope?.message ?? `Request failed (${res.status})`, res.status, envelope?.errors ?? []);
+      const reason = typeof envelope?.data?.reason === "string" ? envelope.data.reason : undefined;
+      throw new ServiceDesk4uApiError(envelope?.message ?? `Request failed (${res.status})`, res.status, envelope?.errors ?? [], reason);
     }
     return envelope.data as T;
   }

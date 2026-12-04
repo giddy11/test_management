@@ -19,6 +19,9 @@ const MAX_OUTPUT_CHARS = 12_000;
 const MAX_REQUEST_CHARS = 850_000;
 // A save the API refuses goes back to the agent to fix, this many times.
 const MAX_SAVE_ATTEMPTS = 3;
+// A step the AI provider failed to answer (busy, down, timed out) is tried
+// again this many times, waiting a little longer each time.
+const STEP_RETRY_DELAYS_MS = [4_000, 12_000, 30_000];
 // The existing guide sent with every step of a refresh.
 const MAX_CURRENT_GUIDE_CHARS = 75_000;
 
@@ -43,14 +46,19 @@ export type AgentEvent =
   | { type: "start"; repository: string }
   | { type: "step"; n: number; maxSteps: number; action: string; target: string; thought: string; model: string }
   | { type: "part"; kind: "overview" | "section"; title: string; ok: boolean; problems?: string[] }
+  | { type: "retry"; attempt: number; of: number; waitSeconds: number; message: string }
   | { type: "saving" }
   | { type: "save-refused"; problems: string[] }
-  | { type: "done"; guideId: string; title: string; filesSent: string[]; steps: number; creditsCharged: number; updatedExisting?: boolean; sectionsWritten?: number };
+  | { type: "done"; guideId: string; title: string; filesSent: string[]; steps: number; creditsCharged: number; updatedExisting?: boolean; sectionsWritten?: number; partial?: boolean; stoppedBecause?: string };
 
 export interface GuideAgentResult {
   guideId: string;
   title: string;
   updatedExisting?: boolean; // a refresh/extend that replaced the guide's content
+  // The run stopped early (the AI kept failing) and what was written so far
+  // was saved; stoppedBecause says why.
+  partial?: boolean;
+  stoppedBecause?: string;
   sectionsWritten?: number; // sections the agent wrote or replaced in this run
   filesSent: string[];
   steps: number;
@@ -87,6 +95,22 @@ function target(step: AgentStepReply["step"]): string {
   return step.path || "";
 }
 
+// Worth asking again: the provider was busy, unreachable or cut its answer
+// off, or the network dropped. Not: a bad key, a retired model, no tokens left.
+function isTransient(e: unknown): boolean {
+  if (!(e instanceof ServiceDesk4uApiError)) return false;
+  if (e.message === "Cancelled") return false;
+  if (e.reason) return e.reason === "unreachable" || e.reason === "busy" || e.reason === "bad_output";
+  return e.statusCode === 0 || e.statusCode === 503 || e.statusCode === 504;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), resolve()), { once: true });
+  });
+}
+
 export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgentResult> {
   const maxSteps = Math.min(80, Math.max(5, opts.maxSteps ?? 40));
   const tools = await RepoTools.open(opts.root);
@@ -99,6 +123,8 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
   const sections: Section[] = [];
   let update: { mode: "refresh" | "extend"; changedFiles: string[]; currentGuide: string } | undefined;
   let sectionsWritten = 0;
+  // Why the run ended early, when the AI kept failing.
+  let stopped: unknown;
   if (opts.refresh) {
     // Start from the guide as it is; the agent replaces what changed.
     const g = opts.refresh.guide;
@@ -128,7 +154,30 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
       body = { ...body, history: compact(history, keep) };
     }
 
-    const reply = await opts.client.agentStep(body, opts.signal);
+    let reply: AgentStepReply | undefined;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        reply = await opts.client.agentStep(body, opts.signal);
+        break;
+      } catch (e) {
+        if (opts.signal?.aborted) throw new ServiceDesk4uApiError("Cancelled", 0);
+        if (!isTransient(e) || attempt >= STEP_RETRY_DELAYS_MS.length) {
+          stopped = e;
+          break;
+        }
+        const wait = STEP_RETRY_DELAYS_MS[attempt];
+        opts.onEvent?.({
+          type: "retry",
+          attempt: attempt + 1,
+          of: STEP_RETRY_DELAYS_MS.length,
+          waitSeconds: Math.round(wait / 1000),
+          message: e instanceof Error ? e.message : String(e),
+        });
+        await sleep(wait, opts.signal);
+        if (opts.signal?.aborted) throw new ServiceDesk4uApiError("Cancelled", 0);
+      }
+    }
+    if (!reply) break; // stopped: see after the loop
     const { step } = reply;
     creditsCharged += reply.creditsCharged;
     model = reply.model;
@@ -206,6 +255,32 @@ export async function runGuideAgent(opts: GuideAgentOptions): Promise<GuideAgent
       note: step.note,
       observation: capOutput(observation),
     });
+  }
+
+  // The AI kept failing. Don't throw away what was written: save it (a draft,
+  // or the existing guide as it was plus the new sections) and say why it stopped.
+  if (stopped !== undefined) {
+    const why = stopped instanceof Error ? stopped.message : String(stopped);
+    if (overview && sections.length && !opts.signal?.aborted) {
+      opts.onEvent?.({ type: "saving" });
+      const saved = await save(opts, overview, sections, tools).catch(() => null);
+      if (saved?.ok) {
+        const result = {
+          guideId: saved.id,
+          title: overview.title,
+          filesSent: [...tools.filesSent].sort(),
+          steps: history.length,
+          creditsCharged,
+          updatedExisting: saved.updatedExisting,
+          sectionsWritten,
+          partial: true,
+          stoppedBecause: why,
+        };
+        opts.onEvent?.({ type: "done", ...result });
+        return result;
+      }
+    }
+    throw stopped;
   }
 
   // Out of steps. Save what there is rather than lose it — it's a draft.
