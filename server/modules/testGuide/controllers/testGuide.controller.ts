@@ -1,5 +1,6 @@
 // modules/testGuide/controllers/testGuide.controller.ts
 import { TestGuideService } from "../services/testGuide.service";
+import { GuideAgentService } from "../services/guideAgent.service";
 
 const { ApiResponse } = require("../../../shared/response/apiResponse");
 
@@ -76,6 +77,16 @@ export class TestGuideController {
       const { page, limit } = req.validated.query;
       const { data, meta } = await TestGuideService.Instance.progress(req.user, req.validated.params.id, page, limit);
       res.status(200).json(ApiResponse.ok("Testing guide progress", data, meta));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // One step of the guide-writing agent (called repeatedly by the VS Code extension).
+  static async agentStep(req: any, res: any, next: any) {
+    try {
+      const data = await GuideAgentService.Instance.step(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Next step", data));
     } catch (err) {
       next(err);
     }

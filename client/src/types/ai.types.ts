@@ -33,6 +33,12 @@ export const AI_FEATURES = [
     label: "IT request triage",
     description: "Gives approvers and IT an advisory summary, risks and missing information for a request.",
   },
+  {
+    id: "test_guide_agent",
+    label: "Testing guide generator",
+    description:
+      "Reads a codebase from the TestMate VS Code extension and writes a step-by-step testing guide. Priced per step — one guide takes many steps.",
+  },
 ] as const
 
 export type AiFeature = (typeof AI_FEATURES)[number]["id"]

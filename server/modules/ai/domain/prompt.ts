@@ -26,6 +26,10 @@ export const PROMPT_TAGS = [
   "catalog",
   "request",
   "past_requests",
+  // Testing-guide agent
+  "repository",
+  "history",
+  "guide_so_far",
 ] as const;
 
 const TAG_PATTERN = new RegExp(`<\\/?(${PROMPT_TAGS.join("|")})\\b`, "gi");

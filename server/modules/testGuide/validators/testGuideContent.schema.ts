@@ -56,7 +56,7 @@ const checkSchema = z.object({
   sourceRefs: z.array(z.string().trim().max(300)).max(20).optional(),
 });
 
-const sectionSchema = z.object({
+export const guideSectionSchema = z.object({
   id: idString.optional(),
   title: text(200),
   estimatedMinutes: z.number().int().min(1).max(600).optional(),
@@ -66,25 +66,38 @@ const sectionSchema = z.object({
 
 const linkSchema = z.object({ label: text(200), url: text(500) });
 
+// Everything in a guide except its sections.
+const guideFrameFields = {
+  intro: optionalText(4000),
+  personas: z.array(personaSchema).max(30).default([]),
+  setup: z
+    .object({
+      links: z.array(linkSchema).max(30).default([]),
+      preconditions: z.array(text(1000)).max(50).default([]),
+      warnings: z.array(text(1000)).max(20).default([]),
+      resetInstructions: optionalText(1000),
+    })
+    .default({}),
+  knownBehaviours: z.array(text(1000)).max(50).default([]),
+  suspectedIssues: z
+    .array(z.object({ title: text(200), detail: text(2000), sourceRef }))
+    .max(30)
+    .default([]),
+  reportChecklist: z.array(text(300)).max(10).default([]),
+};
+
+// What the guide agent writes first: the title and everything but the
+// sections, which it then writes one at a time (guideSectionSchema).
+export const guideOverviewSchema = z.object({
+  title: text(200),
+  feature: optionalText(200),
+  ...guideFrameFields,
+});
+
 export const testGuideContentSchema = z
   .object({
-    intro: optionalText(4000),
-    personas: z.array(personaSchema).max(30).default([]),
-    setup: z
-      .object({
-        links: z.array(linkSchema).max(30).default([]),
-        preconditions: z.array(text(1000)).max(50).default([]),
-        warnings: z.array(text(1000)).max(20).default([]),
-        resetInstructions: optionalText(1000),
-      })
-      .default({}),
-    sections: z.array(sectionSchema).min(1).max(40),
-    knownBehaviours: z.array(text(1000)).max(50).default([]),
-    suspectedIssues: z
-      .array(z.object({ title: text(200), detail: text(2000), sourceRef }))
-      .max(30)
-      .default([]),
-    reportChecklist: z.array(text(300)).max(10).default([]),
+    ...guideFrameFields,
+    sections: z.array(guideSectionSchema).min(1).max(40),
   })
   .transform((c, ctx) => {
     // Fill missing ids from position, then insist every id is unique.

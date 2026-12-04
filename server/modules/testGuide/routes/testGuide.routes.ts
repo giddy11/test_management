@@ -13,13 +13,35 @@ import {
   setTestGuideStatusSchema,
   updateTestGuideSchema,
 } from "../validators/testGuide.schema";
+import { agentStepRequestSchema } from "../validators/guideAgent.schema";
 
 const router = require("express").Router();
 const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
-const { requireProjectAccess } = require("../../../shared/access/can");
+const { requireProjectAccess, requirePermission } = require("../../../shared/access/can");
+const { buildLimiter } = require("../../../shared/middleware/rateLimiter.middleware");
 
 const access = requireProjectAccess("Testing guides — decided by role in the project");
+
+// The agent makes one request per step and a guide takes many steps, so it
+// has its own allowance instead of the shared AI limiter (30 per 15 minutes).
+const agentStepLimiter = buildLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 200,
+  message: "The guide generator has made a lot of requests. Please wait a few minutes and try again.",
+  keyGenerator: (req: any) => (req.user?.id ? `guide-agent:${req.user.id}` : `guide-agent-ip:${req.ip}`),
+});
+
+// One agent step: ai.use like every AI feature, and the caller must take part
+// in the project (checked in GuideAgentService). Before "/:id" routes.
+router.post(
+  "/agent/step",
+  authMiddleware,
+  requirePermission("ai.use"),
+  agentStepLimiter,
+  validate(agentStepRequestSchema),
+  TestGuideController.agentStep
+);
 
 router.get("/", authMiddleware, access, validate(fetchTestGuidesSchema), TestGuideController.fetchAll);
 router.post("/", authMiddleware, access, validate(createTestGuideSchema), TestGuideController.create);

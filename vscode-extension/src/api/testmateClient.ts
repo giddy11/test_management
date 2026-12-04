@@ -1,0 +1,162 @@
+// src/api/testmateClient.ts
+// The TestMate API, as the extension uses it. Plain fetch (Node 20+), no
+// dependencies. Tokens are handed in by the caller — the VS Code shell keeps
+// them in SecretStorage, the CLI in environment variables.
+
+export interface ApiEnvelope<T> {
+  success: boolean;
+  message: string;
+  statusCode: number;
+  data: T | null;
+  errors: { field: string; message: string }[];
+}
+
+export class TestMateApiError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: number,
+    readonly errors: { field: string; message: string }[] = []
+  ) {
+    super(message);
+    this.name = "TestMateApiError";
+  }
+}
+
+export interface Tokens {
+  accessToken: string;
+  refreshToken?: string;
+}
+
+export interface ClientOptions {
+  baseUrl: string; // e.g. https://api.example.com (no /api/v1)
+  tokens: Tokens;
+  clientVersion?: string;
+  // Called after a refresh, so the caller can store the new tokens.
+  onTokens?: (tokens: Tokens) => void | Promise<void>;
+  timeoutMs?: number;
+}
+
+export interface AgentHistoryEntry {
+  action: string;
+  path: string;
+  pattern: string;
+  startLine: number;
+  thought: string;
+  note: string;
+  observation: string;
+}
+
+export interface AgentStepBody {
+  projectId: string;
+  request: string;
+  repository: { name: string; tree: string };
+  history: AgentHistoryEntry[];
+  outline: { overviewWritten: boolean; sections: { id: string; title: string; checks: string[] }[] };
+  maxSteps: number;
+}
+
+export interface AgentStepReply {
+  step: {
+    thought: string;
+    action: "list_dir" | "read_file" | "grep" | "write_overview" | "write_section" | "finish";
+    path: string;
+    pattern: string;
+    startLine: number;
+    payload: string;
+    note: string;
+  };
+  part: { ok: true; data: unknown } | { ok: false; problems: string[] } | null;
+  model: string;
+  creditsCharged: number;
+}
+
+export interface CreateGuideBody {
+  projectId: string;
+  title: string;
+  feature?: string | null;
+  content: unknown;
+  source?: unknown;
+}
+
+export class TestMateClient {
+  private tokens: Tokens;
+
+  constructor(private readonly opts: ClientOptions) {
+    this.tokens = opts.tokens;
+  }
+
+  static async login(baseUrl: string, email: string, password: string): Promise<Tokens> {
+    const res = await fetch(`${trim(baseUrl)}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    const body = (await res.json().catch(() => null)) as ApiEnvelope<{ tokens: Tokens }> | null;
+    if (!res.ok || !body?.data?.tokens) throw new TestMateApiError(body?.message ?? `Sign-in failed (${res.status})`, res.status);
+    return body.data.tokens;
+  }
+
+  agentStep(body: AgentStepBody, signal?: AbortSignal): Promise<AgentStepReply> {
+    return this.call<AgentStepReply>("POST", "/api/v1/test-guides/agent/step", body, { signal, timeoutMs: 240_000 });
+  }
+
+  createGuide(body: CreateGuideBody): Promise<{ id: string; projectId: string; title: string }> {
+    return this.call("POST", "/api/v1/test-guides", body);
+  }
+
+  listProjects(): Promise<{ id: string; name: string }[]> {
+    return this.call("GET", "/api/v1/projects?limit=100");
+  }
+
+  private async call<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    opts: { signal?: AbortSignal; timeoutMs?: number } = {},
+    retried = false
+  ): Promise<T> {
+    const timeout = AbortSignal.timeout(opts.timeoutMs ?? this.opts.timeoutMs ?? 60_000);
+    const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
+    let res: Response;
+    try {
+      res = await fetch(`${trim(this.opts.baseUrl)}${path}`, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${this.tokens.accessToken}`,
+          ...(this.opts.clientVersion ? { "X-TestMate-Client": this.opts.clientVersion } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+      });
+    } catch (e) {
+      if (opts.signal?.aborted) throw new TestMateApiError("Cancelled", 0);
+      throw new TestMateApiError(`Could not reach TestMate: ${e instanceof Error ? e.message : String(e)}`, 0);
+    }
+
+    if (res.status === 401 && !retried && (await this.refresh())) {
+      return this.call<T>(method, path, body, opts, true);
+    }
+    const envelope = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
+    if (!res.ok || !envelope?.success) {
+      throw new TestMateApiError(envelope?.message ?? `Request failed (${res.status})`, res.status, envelope?.errors ?? []);
+    }
+    return envelope.data as T;
+  }
+
+  private async refresh(): Promise<boolean> {
+    if (!this.tokens.refreshToken) return false;
+    const res = await fetch(`${trim(this.opts.baseUrl)}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: this.tokens.refreshToken }),
+    }).catch(() => null);
+    const body = (await res?.json().catch(() => null)) as ApiEnvelope<{ tokens: Tokens }> | null;
+    if (!res?.ok || !body?.data?.tokens) return false;
+    this.tokens = body.data.tokens;
+    await this.opts.onTokens?.(this.tokens);
+    return true;
+  }
+}
+
+const trim = (url: string) => url.replace(/\/+$/, "");

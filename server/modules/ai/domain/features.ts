@@ -10,6 +10,10 @@ export const AI_FEATURES = [
   // form from a description; an advisory triage for approvers and IT.
   "service_request_intake",
   "service_request_triage",
+  // Testing guides (modules/testGuide): one step of the agent that reads a
+  // codebase from the TestMate VS Code extension and writes a guide. A guide
+  // takes many steps, and each step is one request.
+  "test_guide_agent",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
