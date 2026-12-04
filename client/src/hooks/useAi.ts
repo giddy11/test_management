@@ -173,6 +173,8 @@ export function useAiCreditSummary(enabled = true) {
   return useQuery({
     queryKey: [AI_KEY, "credits", "summary"],
     queryFn: async () => unwrap(await AiEndpoints.creditSummary()),
+    // Also read by the app header on every page.
+    staleTime: 30_000,
     enabled,
   })
 }
