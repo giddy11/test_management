@@ -2,7 +2,7 @@
   "name": "servicedesk4u-vscode",
   "displayName": "ServiceDesk4u",
   "description": "Generate step-by-step testing guides from your code and send them to ServiceDesk4u.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
