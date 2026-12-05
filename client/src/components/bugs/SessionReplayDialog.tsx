@@ -38,7 +38,7 @@ export default function SessionReplayDialog({ fileUrl, title, onOpenChange }: Pr
         <DialogHeader>
           <DialogTitle>Session replay</DialogTitle>
           <DialogDescription>
-            {title ? `${title} · ` : ""}What the reporter saw and did, recorded by the ServiceDesk4u Chrome extension. Typed text is hidden.
+            {title ? `${title} · ` : ""}What the reporter saw and did, recorded by the ServiceDesk4u browser extension. Typed text is hidden.
           </DialogDescription>
         </DialogHeader>
         {fileUrl && <ReplayBody fileUrl={fileUrl} />}

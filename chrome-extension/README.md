@@ -1,4 +1,4 @@
-# ServiceDesk4u Chrome extension
+# ServiceDesk4u browser extension (Chrome and Edge)
 
 The browser side of ServiceDesk4u, for testers, support agents, approvers and anyone else who reports problems. The [VS Code extension](../vscode-extension/README.md) writes testing guides and investigates bugs from the code. This extension works on the app itself:
 
@@ -18,7 +18,7 @@ New in v3:
 - **Exploratory testing sessions.** Set a charter and a timebox, then test freely. Jot notes as 📝 note, 🐞 bug, ❓ question or 💡 idea. Pages, clicks, console errors, failed requests and screenshots are gathered for you on a timeline. At the end you get a report (download it as HTML or copy it as Markdown), each bug note can become a bug in one click, and the AI drafts test cases from the session.
 - **Accessibility check.** Runs axe-core on the page against WCAG 2.2 A/AA plus best practices. The failing elements are outlined on a screenshot, each rule comes with its WCAG criterion and how to fix it, and you file them as bugs, one per rule or all together. Rules already filed for that page are flagged.
 
-**Status:** v0.3.0. It isn't on the Chrome Web Store yet.
+**Status:** v0.3.1. v0.3.0 was submitted to the Chrome Web Store; 0.3.1 adds Microsoft Edge (see [Microsoft Edge](#microsoft-edge)) and is the build for Edge Add-ons and the next Chrome update.
 
 ## Using it
 
@@ -93,7 +93,7 @@ People who sign in to ServiceDesk4u with Google have no password to type into th
 
    The tab then closes by itself.
 
-To lock this to your published extension, set `VITE_CHROME_EXTENSION_IDS` in the web app's `.env` (comma-separated ids). If it's empty, any id is accepted, because the extension must have started the flow itself.
+To lock this to your published extension, set `VITE_CHROME_EXTENSION_IDS` in the web app's `.env` (comma-separated ids). The Chrome Web Store and Edge Add-ons give the extension different ids, so list both. If it's empty, any id is accepted, because the extension must have started the flow itself.
 
 ## What is recorded, and what leaves the browser
 
@@ -140,7 +140,7 @@ Open them from the popup (**Settings**) or from `chrome://extensions` → Servic
 - **Session replay:** on/off, and *Hide all page text in replays*.
 - **Desktop notifications:** on/off. Checked once a minute. Urgent ones (SLA, approvals) stay on screen until dismissed.
 - **Screenshots on any site:** see [Known limits](#known-limits).
-- **Keyboard shortcut:** **Change it** opens `chrome://extensions/shortcuts`.
+- **Keyboard shortcut:** **Change it** opens `chrome://extensions/shortcuts` (`edge://extensions/shortcuts` in Edge).
 
 ## Develop
 
@@ -157,6 +157,8 @@ npm run typecheck
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and choose `chrome-extension/dist`.
 3. After a rebuild, click the reload icon on the extension's card.
+
+**Load it in Edge:** the same, from `edge://extensions` (**Developer mode** is a switch on the left).
 
 **Debug:**
 
@@ -183,9 +185,23 @@ npm run typecheck
 | optional site access | recording, one site at a time; optionally screenshots on any site |
 | `externally_connectable` | the ServiceDesk4u website hands over a session (Google sign-in) |
 
-**Store images:** `node store/render.mjs` (after `npm run build`) writes the five 1280×800 screenshots and the 440×280 and 1400×560 promo tiles to `store/out/`. They are 24-bit PNGs with no alpha channel, as the store asks. They show the real pages from `dist/`, run in headless Chrome, with `store/shim.js` standing in for the `chrome.*` APIs and the ServiceDesk4u API. The sample data is for a made-up app, `store/app.html`, and nothing is sent anywhere. The accessibility results are a real axe run on that app. `node store/render.mjs --serve` serves the scenes at `http://127.0.0.1:4599/store/frame.html?scene=report` so you can adjust them.
+**Store images:** `node store/render.mjs` (after `npm run build`) writes the five 1280×800 screenshots and the 440×280 and 1400×560 promo tiles to `store/out/` for the Chrome Web Store, and the same set saying "Edge", plus the 300×300 extension logo, to `store/out/edge/` for Edge Add-ons (`node store/render.mjs edge` makes just that set). The screenshots and tiles are 24-bit PNGs with no alpha channel, as the Chrome Web Store asks; the logo has a transparent background. They show the real pages from `dist/`, run in headless Chrome, with `store/shim.js` standing in for the `chrome.*` APIs and the ServiceDesk4u API. The sample data is for a made-up app, `store/app.html`, and nothing is sent anywhere. The accessibility results are a real axe run on that app. `node store/render.mjs --serve` serves the scenes at `http://127.0.0.1:4599/store/frame.html?scene=report` so you can adjust them.
 
 **Icons:** `npm run icons` redraws `static/icons/*.png` from the brand mark (Windows, uses System.Drawing).
+
+## Microsoft Edge
+
+Edge runs Chrome extensions, so the same `dist/` and the same zip go to Edge Add-ons. The side panel, the shortcuts and the optional site access all work as they do in Chrome. The extension checks which browser it runs in (`src/shared/browser.ts`). In Edge its messages say "Edge", **Change it** opens `edge://extensions/shortcuts`, and Edge Add-ons pages are treated like the Chrome Web Store, as pages it can't record.
+
+To publish it:
+
+1. Register for the Microsoft Edge program in [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview). It's free.
+2. **Create new extension** and upload `servicedesk4u-chrome-<version>.zip` from `npm run package`.
+3. **Availability:** public, all markets.
+4. **Properties:** the category (Developer tools), the privacy policy URL `https://www.servicedesk4u.com/privacy`, and the website.
+5. **Store listing:** the description (the Chrome one works), the logo `store/out/edge/logo-300.png`, and the screenshots and promo tiles from `store/out/edge/`.
+6. **Submit.** In *Notes for certification*, give the testers a test account, because nothing works until they sign in.
+7. Once it's published, add the Edge id to `VITE_CHROME_EXTENSION_IDS` next to the Chrome one and redeploy the web app. If the variable is set and the Edge id isn't in it, signing in with Google through the website fails in Edge.
 
 ## How it fits together
 
@@ -269,12 +285,12 @@ Extension pages reach the API from a `chrome-extension://` origin. Hosts in `hos
 
 ## Known limits
 
-- **Restricted pages.** Chrome never lets extensions record or screenshot `chrome://` pages, the Chrome Web Store or other extensions' pages.
+- **Restricted pages.** The browser never lets extensions record or screenshot its own pages (`chrome://`, `edge://`), the extension stores (the Chrome Web Store, Edge Add-ons) or other extensions' pages.
 - **Cross-origin iframes** inside a recorded page show as empty boxes in replays.
 - **Replay length.** A replay only covers the last 30–60 seconds, and only from when recording was turned on and the page was reloaded.
 - **Google sign-in on custom addresses.** Sign-in through the website only works from addresses listed in the manifest's `externally_connectable`: the production site and localhost. For any other web-app address, add it there and rebuild.
 - **Notification delay.** Notifications can arrive up to a minute late.
 - **Automated accessibility checks** catch about a third of problems. Keyboard and screen-reader testing are still needed.
 - **Flows across sites.** A flow is recorded only on sites with recording on. Steps on another site (a payment page, say) aren't captured.
-- **Sessions and page titles.** Without the "capture any page" permission, Chrome hides the address and title of tabs on sites without recording on, so those pages don't appear on the timeline.
+- **Sessions and page titles.** Without the "capture any page" permission, the browser hides the address and title of tabs on sites without recording on, so those pages don't appear on the timeline.
 - **"Open bugs on this page"** matches the page address the extension writes into a bug's environment. Bugs filed elsewhere without it aren't found.

@@ -8,6 +8,7 @@
 // shortcut or the right-click menu; it lasts until the tab navigates) or the
 // optional "all sites" access the tester can switch on in Settings so the
 // side panel and the report page can take them too.
+import { BROWSER } from "../shared/browser";
 import type { CaptureReply, RetakeReply } from "../shared/messages";
 import { saveCapture, getCapture, updateCapture } from "../shared/captureStore";
 import type { Capture, EvidenceTarget, GuideContext, PageInfo, RunContext } from "../shared/types";
@@ -29,7 +30,7 @@ export async function capture(tab: chrome.tabs.Tab, opts: CaptureOptions = {}): 
 
   // The replay first: it's the moments *before* the click that matter.
   const replayPromise = capturable ? replayFrom(tab.id) : Promise.resolve(null);
-  const shot = capturable ? await screenshot(tab, Boolean(opts.fullPage)) : { dataUrl: null, fullPage: false, error: "Chrome doesn't let extensions capture this kind of page." };
+  const shot = capturable ? await screenshot(tab, Boolean(opts.fullPage)) : { dataUrl: null, fullPage: false, error: `${BROWSER} doesn't let extensions capture this kind of page.` };
 
   const [page, browser, log, recording, replay] = await Promise.all([
     capturable ? pageInfo(tab.id) : Promise.resolve(null),
@@ -109,7 +110,7 @@ async function screenshot(tab: chrome.tabs.Tab, fullPage: boolean): Promise<Shot
     return {
       dataUrl: null,
       fullPage: false,
-      error: needsPermission ? "Chrome only lets the extension screenshot a page right after you click its icon, use the shortcut or right-click the page." : message,
+      error: needsPermission ? `${BROWSER} only lets the extension screenshot a page right after you click its icon, use the shortcut or right-click the page.` : message,
       needsPermission,
     };
   }

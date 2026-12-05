@@ -19,7 +19,7 @@ export const PRODUCT_NAME = "ServiceDesk4u"
 
 /** Kept in sync manually — shown in both documents' title bands. */
 export const LAST_UPDATED = "25 August 2026"
-/** The Privacy Policy changed on its own (the Chrome extension section). */
+/** The Privacy Policy changed on its own (the browser extension section, Chrome and Edge). */
 export const PRIVACY_LAST_UPDATED = "5 December 2026"
 export const EFFECTIVE_DATE = "25 August 2026"
 

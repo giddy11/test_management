@@ -5,6 +5,7 @@
 // the ones to file: one bug per rule (with that rule's elements outlined on
 // the screenshot) or one bug for all of them. Rules that already have an open
 // bug on this page are flagged and left unticked.
+import { BROWSER } from "../shared/browser";
 import { type Client, errorText, getClient, onAuthChanged } from "../shared/api";
 import { getItem } from "../shared/captureStore";
 import { $, clear, h, openTab } from "../shared/dom";
@@ -114,7 +115,7 @@ function draw(ctx: CanvasRenderingContext2D, v: A11yViolation | null, all = fals
 function renderLeft(): void {
   const left = $("#left");
   if (!image) {
-    clear(left, h("div", { class: "notice info" }, "No screenshot was taken (Chrome refused it), so the failing elements can't be outlined. Use “Show on page” instead."));
+    clear(left, h("div", { class: "notice info" }, `No screenshot was taken (${BROWSER} refused it), so the failing elements can't be outlined. Use “Show on page” instead.`));
     return;
   }
   canvas.width = image.naturalWidth;
@@ -351,7 +352,7 @@ async function showOnPage(selector: string): Promise<void> {
 const fit = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1)}…`);
 const firstLine = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 2).join(" ");
 const environment = () => fit([scan.browser, `${scan.viewport.width}×${scan.viewport.height} viewport`, address(scan.url).replace(/^https?:\/\//, "")].join(" · "), 255);
-const footer = () => `Page: ${address(scan.url)}\nFound by ${scan.engine} with the ServiceDesk4u Chrome extension.`;
+const footer = () => `Page: ${address(scan.url)}\nFound by ${scan.engine} with the ServiceDesk4u ${BROWSER} extension.`;
 
 function ruleText(v: A11yViolation, maxNodes: number): string {
   return [

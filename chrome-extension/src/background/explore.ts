@@ -8,6 +8,7 @@
 // restart doesn't lose it) and moves to IndexedDB when it ends. Screenshots
 // go straight to IndexedDB. Automatic screenshots need Chrome's permission to
 // capture any page, which the side panel asks for when you start.
+import { BROWSER, BROWSER_PAGES, STORE_NAME } from "../shared/browser";
 import { putItem } from "../shared/captureStore";
 import { browserDescription } from "./capture";
 import type { ExploreSession, RecorderEvent, SessionEvent, SessionEventKind, SessionNoteKind } from "../shared/types";
@@ -129,7 +130,7 @@ export function manualShot(): Promise<{ ok: boolean; error?: string }> {
     if (!s) return { ok: false, error: "No session is running." };
     if (s.shotCount >= MAX_SHOTS) return { ok: false, error: `A session keeps ${MAX_SHOTS} screenshots.` };
     const ok = await shotInto(s.id, "manual");
-    return ok ? { ok } : { ok, error: (await canScreenshot()) ? "Chrome can't capture this page (a chrome:// or Web Store page, or the window is minimised)." : "Give the extension permission to capture pages (Start a session → automatic screenshots), or use the bug button." };
+    return ok ? { ok } : { ok, error: (await canScreenshot()) ? `${BROWSER} can't capture this page (a ${BROWSER_PAGES} or ${STORE_NAME} page, or the window is minimised).` : "Give the extension permission to capture pages (Start a session → automatic screenshots), or use the bug button." };
   });
 }
 

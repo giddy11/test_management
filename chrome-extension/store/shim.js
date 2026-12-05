@@ -1,5 +1,5 @@
 // store/shim.js — lets the extension's real pages (dist/*.html) run in an
-// ordinary tab for the Web Store screenshots. serve.mjs injects it before the
+// ordinary tab for the Chrome Web Store and Edge Add-ons screenshots. serve.mjs injects it before the
 // page's own script. It stands in for the chrome.* APIs the pages use, answers
 // the ServiceDesk4u API with sample data (fetch is never sent anywhere), seeds
 // IndexedDB with a capture, a flow, a session and an accessibility check, and
@@ -14,6 +14,8 @@
   const page = location.pathname.split("/").pop();
   const now = Date.now();
   const min = 60_000;
+  // render.mjs makes the Edge images by giving the page an Edge user agent.
+  const BROWSER = /\bEdg\//.test(navigator.userAgent) ? "Edge" : "Chrome";
 
   // ── Sample data ─────────────────────────────────────────────────────────────
   const projects = [
@@ -36,7 +38,7 @@
     stepsToReproduce: ["Open Contacts", "Fill in the New contact form with the email chidi.okafor@kestrel.example", "Click \"Save contact\""],
     expectedBehavior: "The contact is saved and appears at the top of the list.",
     actualBehavior: "A \"Couldn't save contact (Error 500)\" message appears and the contact isn't saved.",
-    environment: "Chrome 131 · Windows 11 · 1280×800 · app.novatech.example/contacts",
+    environment: `${BROWSER} 131 · Windows 11 · 1280×800 · app.novatech.example/contacts`,
     severity: "Major",
     priority: "High",
     severityReason: "Blocks adding contacts for a common kind of email address.",
@@ -194,7 +196,7 @@
         title: "Contacts · NovaTech Portal",
         screenshot: failed,
         screenshotError: null,
-        browser: "Chrome 131 · Windows 11",
+        browser: `${BROWSER} 131 · Windows 11`,
         page: { viewport: { width: 1280, height: 800 }, screen: { width: 1920, height: 1080 }, devicePixelRatio: 1, language: "en-GB" },
         log: {
           console: [{ t: now - 4000, level: "exception", message: "TypeError: Cannot read properties of undefined (reading 'split') at validateEmail (contacts.js:212)", url: PAGE }],
@@ -235,7 +237,7 @@
       autoShots: true,
       shotCount: 9,
       dropped: 0,
-      browser: "Chrome 131 · Windows 11",
+      browser: `${BROWSER} 131 · Windows 11`,
       events: [
         ev(0, "start", "Explore adding and importing contacts"),
         ev(0.2, "page", "Contacts · NovaTech Portal"),
@@ -280,7 +282,7 @@
     ]);
 
     const axe = await (await realFetch("/store/out/raw/axe.json")).json();
-    await put(db, "scans", [{ id: "scan1", createdAt: now, tabId: 7, url: PAGE, title: "Contacts · NovaTech Portal", browser: "Chrome 131 · Windows 11", screenshot: plain, ...axe }]);
+    await put(db, "scans", [{ id: "scan1", createdAt: now, tabId: 7, url: PAGE, title: "Contacts · NovaTech Portal", browser: `${BROWSER} 131 · Windows 11`, screenshot: plain, ...axe }]);
     db.close();
   }
   seed().then(seeded, (e) => {

@@ -8,6 +8,7 @@
 //     code (background/flow.ts, flow.html).
 //   - An accessibility check of the page (background/a11y.ts, a11y.html).
 // Plus the recent ones of each, to reopen.
+import { BROWSER } from "../shared/browser";
 import type { Client } from "../shared/api";
 import { listItems } from "../shared/captureStore";
 import { clear, h, openTab, timeAgo } from "../shared/dom";
@@ -109,7 +110,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
       clear(status);
       if (!reply.ok) return void status.append(h("div", { class: "notice bad" }, reply.error ?? "Couldn't add the note."));
       draft = note.value = "";
-      if (withShot.checked && !reply.shot) status.append(h("div", { class: "notice warn" }, "Note added, without a screenshot: Chrome couldn't capture this page."));
+      if (withShot.checked && !reply.shot) status.append(h("div", { class: "notice warn" }, `Note added, without a screenshot: ${BROWSER} couldn't capture this page.`));
       note.focus();
     };
     note.addEventListener("keydown", (e) => {
@@ -209,7 +210,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
       const win = await chrome.windows.getCurrent();
       const reply = await send({ type: "explore:start", charter: charter.value, timeboxMin: Number(timebox.value), projectId, autoShots, windowId: win.id! });
       if (!reply.ok) status.append(h("div", { class: "notice bad" }, reply.error ?? "Couldn't start."));
-      else if (shots.checked && !autoShots) status.append(h("div", { class: "notice warn" }, "Started without automatic screenshots (Chrome's permission wasn't given)."));
+      else if (shots.checked && !autoShots) status.append(h("div", { class: "notice warn" }, `Started without automatic screenshots (${BROWSER}'s permission wasn't given).`));
     });
     clear(
       sessionBox,
@@ -217,7 +218,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
       h("p", { class: "muted small", style: "margin:0" }, "Test freely against a charter, for a set time. Jot notes as you go; pages, clicks, errors and screenshots are gathered for you. At the end: a report, bugs from your bug notes, and AI-drafted test cases."),
       h("label", { class: "field" }, "Charter", charter),
       h("div", { class: "row" }, h("label", { class: "field" }, "Timebox", timebox), h("div", { class: "grow" }, projectBox)),
-      h("label", { class: "choice small" }, shots, "📸 Screenshots on page changes, errors and bug notes (Chrome asks to allow capturing pages)"),
+      h("label", { class: "choice small" }, shots, `📸 Screenshots on page changes, errors and bug notes (${BROWSER} asks to allow capturing pages)`),
       startButton,
       status
     );
@@ -292,14 +293,14 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
         h(
           "div",
           { class: "notice info stack" },
-          `Flows are recorded on sites with recording turned on. Turn it on for ${host}? Chrome will ask to allow it.`,
+          `Flows are recorded on sites with recording turned on. Turn it on for ${host}? ${BROWSER} will ask to allow it.`,
           h(
             "button",
             {
               class: "primary small",
               onclick: async () => {
                 const granted = await chrome.permissions.request({ origins: [pattern] }).catch(() => false);
-                if (!granted) return void status.append(h("div", { class: "notice warn" }, "Chrome's permission wasn't given."));
+                if (!granted) return void status.append(h("div", { class: "notice warn" }, `${BROWSER}'s permission wasn't given.`));
                 const on = await send({ type: "site:enable", pattern, tabId: tab?.id });
                 if (!on.ok) return void status.append(h("div", { class: "notice bad" }, on.error ?? "Couldn't turn recording on."));
                 await start(button);

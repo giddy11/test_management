@@ -69,9 +69,9 @@ export const AI_FEATURES = [
   },
   {
     id: "test_case_draft",
-    label: "Test cases from the browser (Chrome)",
+    label: "Test cases from the browser (Chrome, Edge)",
     description:
-      "From the ServiceDesk4u Chrome extension: turns a recorded flow, or the notes from an exploratory testing session, into test cases to review and save.",
+      "From the ServiceDesk4u browser extension for Chrome and Edge: turns a recorded flow, or the notes from an exploratory testing session, into test cases to review and save.",
   },
 ] as const
 

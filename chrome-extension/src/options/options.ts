@@ -2,6 +2,7 @@
 // Settings: production or test environment (and their addresses), the sites
 // with recording turned on, session replays, desktop notifications and
 // screenshots on any site.
+import { SHORTCUTS_URL } from "../shared/browser";
 import { $, clear, h } from "../shared/dom";
 import { send } from "../shared/messages";
 import { DEFAULT_SETTINGS, cleanUrl, getSettings, saveSettings, sitePattern, type EnvironmentName, type Settings } from "../shared/settings";
@@ -9,7 +10,7 @@ import { DEFAULT_SETTINGS, cleanUrl, getSettings, saveSettings, sitePattern, typ
 const form = $<HTMLFormElement>("#env-form");
 const status = $("#env-status");
 
-$("#shortcuts").addEventListener("click", () => void chrome.tabs.create({ url: "chrome://extensions/shortcuts" }));
+$("#shortcuts").addEventListener("click", () => void chrome.tabs.create({ url: SHORTCUTS_URL }));
 
 void load();
 

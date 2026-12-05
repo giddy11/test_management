@@ -47,9 +47,10 @@ export const PRIVACY_POLICY: LegalDocument = {
           </P>
           <P>
             This policy covers the {PRODUCT_NAME} web application, its public ticket portal,
-            the embeddable live-chat widget, the {PRODUCT_NAME} Chrome extension (see{" "}
+            the embeddable live-chat widget, the {PRODUCT_NAME} browser extension for Google
+            Chrome and Microsoft Edge (see{" "}
             <a href="#chrome-extension" className="font-medium text-brand hover:underline">
-              Chrome extension
+              Browser extension
             </a>
             ), and the documentation and marketing pages on this site. It does not cover anything your organisation builds on top of{" "}
             {PRODUCT_NAME}, or any third-party site that embeds our widget.
@@ -166,11 +167,11 @@ export const PRIVACY_POLICY: LegalDocument = {
             <li>
               <Strong>No third-party analytics.</Strong> There is no analytics SDK, tag
               manager, or heatmap tool in the product, and the web application does not
-              record your sessions. The optional Chrome extension can record a short replay,
+              record your sessions. The optional browser extension can record a short replay,
               but only on sites you switch recording on for, and it stays in your browser
               unless you attach it to a bug (see{" "}
               <a href="#chrome-extension" className="font-medium text-brand hover:underline">
-                Chrome extension
+                Browser extension
               </a>
               ).
             </li>
@@ -231,23 +232,29 @@ export const PRIVACY_POLICY: LegalDocument = {
             caption="Strictly necessary or preference storage only — none of it is used for advertising or profiling."
           />
           <P>
-            The Chrome extension keeps its own data in the extension&rsquo;s storage, described
+            The browser extension keeps its own data in the extension&rsquo;s storage, described
             in the next section.
           </P>
         </>
       ),
     },
     {
+      // The id stays "chrome-extension": store listings and older links point at it.
       id: "chrome-extension",
-      title: "Chrome extension",
+      title: "Browser extension",
       body: (
         <>
           <P>
-            The {PRODUCT_NAME} Chrome extension lets you report bugs, retest fixes, run test
+            The {PRODUCT_NAME} browser extension lets you report bugs, retest fixes, run test
             cases, record test flows, run exploratory testing sessions and accessibility checks,
             and answer tickets from the page you are working on. It has a single purpose:
             helping you test web applications and handle {PRODUCT_NAME} work in your browser.
             It works only while you are signed in to {PRODUCT_NAME}.
+          </P>
+          <P>
+            The same extension is published for Google Chrome (in the Chrome Web Store) and
+            for Microsoft Edge (in Edge Add-ons). Both versions work the same way, and
+            everything in this section applies to both.
           </P>
 
           <H3>What it reads, and when</H3>
@@ -255,9 +262,9 @@ export const PRIVACY_POLICY: LegalDocument = {
             <li>
               <Strong>Nothing on a site until you allow it.</Strong> The extension can only
               see a page after you click its icon, use its keyboard shortcut or right-click
-              menu, or switch recording on for that site. Chrome asks for your permission one
-              site at a time. You can switch a site off again, or remove the permission in
-              Chrome, at any time.
+              menu, or switch recording on for that site. Your browser asks for your permission
+              one site at a time. You can switch a site off again, or remove the permission in
+              your browser&rsquo;s extension settings, at any time.
             </li>
             <li>
               <Strong>Screenshots</Strong> of the page, only when you ask for one: to report a
@@ -368,8 +375,8 @@ export const PRIVACY_POLICY: LegalDocument = {
             </li>
           </UL>
           <Callout>
-            {PRODUCT_NAME}&rsquo;s use of information received from the Chrome extension
-            follows the{" "}
+            {PRODUCT_NAME}&rsquo;s use of information received from the browser extension, in
+            Chrome and in Edge, follows the{" "}
             <a
               href="https://developer.chrome.com/docs/webstore/program-policies/policies"
               target="_blank"
@@ -378,7 +385,8 @@ export const PRIVACY_POLICY: LegalDocument = {
             >
               Chrome Web Store User Data Policy
             </a>
-            , including its Limited Use requirements.
+            , including its Limited Use requirements, and the Microsoft Edge Add-ons developer
+            policies.
           </Callout>
         </>
       ),
@@ -553,8 +561,8 @@ export const PRIVACY_POLICY: LegalDocument = {
                 "Retained as an audit trail for the life of the organisation.",
               ],
               [
-                "Chrome extension data on your computer",
-                "Within the limits in the Chrome extension section; all of it is deleted when you remove the extension.",
+                "Browser extension data on your computer",
+                "Within the limits in the Browser extension section; all of it is deleted when you remove the extension.",
               ],
               [
                 "One-time ticket lookup codes",

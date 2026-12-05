@@ -4,6 +4,7 @@
 // desktop notifications.
 import { PENDING_SITE_KEY, type Message, type Replies, type SiteStatus } from "../shared/messages";
 import { onAuthChanged } from "../shared/api";
+import { STORE_PAGE } from "../shared/browser";
 import { saveDraft } from "../shared/captureStore";
 import { getSettings, onSettingsChanged, sitePattern } from "../shared/settings";
 import { scanAccessibility } from "./a11y";
@@ -207,7 +208,7 @@ async function openCreate(kind: "feature" | "it", selection: string, url: string
 async function siteStatus(tabId: number): Promise<SiteStatus> {
   const tab = await chrome.tabs.get(tabId);
   const pattern = tab.url ? sitePattern(tab.url) : null;
-  const restricted = !pattern || /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com)\//.test(tab.url ?? "");
+  const restricted = !pattern || STORE_PAGE.test(tab.url ?? "");
   if (restricted) return { pattern: null, enabled: false, counts: { errors: 0, failedRequests: 0, steps: 0 }, replay: false };
   const [sites, settings] = await Promise.all([activeSites(), getSettings()]);
   const enabled = sites.includes(pattern);

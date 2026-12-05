@@ -3,8 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <title>Store screenshot</title>
-    <!-- One 1280×800 Web Store screenshot: a headline over a window showing the
-         extension's real page (dist/, with shim.js). ?scene= picks which. -->
+    <!-- One 1280×800 store screenshot (Chrome Web Store and Edge Add-ons): a
+         headline over a window showing the extension's real page (dist/, with
+         shim.js). ?scene= picks which. -->
     <style>
       * { box-sizing: border-box; }
       html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; }
@@ -28,7 +29,7 @@
   <body>
     <div class="head">
       <div>
-        <div class="eyebrow"><img src="/dist/icons/icon32.png" alt="" />ServiceDesk4u for Chrome</div>
+        <div class="eyebrow"><img src="/dist/icons/icon32.png" alt="" /><span id="brand">ServiceDesk4u for Chrome</span></div>
         <h1 id="title"></h1>
         <p class="sub" id="sub"></p>
       </div>
@@ -82,6 +83,9 @@
           frames: [{ src: "/dist/a11y.html#scan1", w: WIDTH }],
         },
       };
+      // Edge or Chrome: render.mjs sets the user agent (?browser=edge to look at it in Chrome).
+      const BROWSER = /\bEdg\//.test(navigator.userAgent) || new URLSearchParams(location.search).get("browser") === "edge" ? "Edge" : "Chrome";
+      document.getElementById("brand").textContent = `ServiceDesk4u for ${BROWSER}`;
       const s = scenes[new URLSearchParams(location.search).get("scene") || "report"];
       document.getElementById("title").textContent = s.title;
       document.getElementById("sub").textContent = s.sub;

@@ -7,6 +7,7 @@
 // The screenshot is taken first, while Chrome's activeTab grant from your
 // click is fresh, and the position of each failing element is measured at the
 // same moment so it can be outlined on that screenshot.
+import { BROWSER } from "../shared/browser";
 import { putItem } from "../shared/captureStore";
 import type { A11yScan, A11yViolation } from "../shared/types";
 import { browserDescription } from "./capture";
@@ -37,7 +38,7 @@ export async function scanAccessibility(tab: chrome.tabs.Tab): Promise<ScanReply
     const needsPermission = /permission|Cannot access|activeTab|host/i.test(message);
     return {
       ok: false,
-      error: needsPermission ? "Chrome only lets the extension check a page right after you click its icon or right-click the page. Start the check from there." : `The check didn't run: ${message}`,
+      error: needsPermission ? `${BROWSER} only lets the extension check a page right after you click its icon or right-click the page. Start the check from there.` : `The check didn't run: ${message}`,
       needsPermission,
     };
   }

@@ -1,0 +1,136 @@
+# Edge Add-ons: what to fill in
+
+Everything for the Partner Center submission at https://partner.microsoft.com/dashboard/microsoftedge/overview,
+page by page. The images are in `store/out/edge/` (`node store/render.mjs edge` remakes them after `npm run build`).
+
+## Packages
+
+Upload `servicedesk4u-chrome-0.3.1.zip` (from `npm run package`). It's the same zip the Chrome Web Store takes:
+Edge runs Chrome extensions as they are.
+
+## Availability
+
+- **Visibility:** Public
+- **Markets:** all markets
+
+## Properties
+
+- **Category:** Developer tools
+- **Does your extension access, collect or transmit personal information?** Yes
+- **Privacy policy URL:** `https://www.servicedesk4u.com/privacy`
+- **Website URL:** `https://www.servicedesk4u.com`
+- **Support contact details:** `support@thegrowthplug.com` (the support address the site shows, `SUPPORT_EMAIL` in `client/src/components/legal/operator.tsx`)
+- **Mature content:** No
+
+## Store listings (English)
+
+**Description** (plain text, about 2,900 characters):
+
+```text
+ServiceDesk4u for Edge brings your testing and support work to the page you're on. It needs a ServiceDesk4u account (servicedesk4u.com).
+
+REPORT BUGS THAT DEVELOPERS CAN ACT ON
+• Press Alt+Shift+B, click the icon or right-click the page to report a bug.
+• Screenshot the visible part or the whole page, then mark it up: box, arrow, pen, text, or hide anything private.
+• On sites where you switch recording on, the report includes the steps you took, console errors, failed requests and a replay of the last 30–60 seconds, so developers see exactly what happened.
+• The AI can draft the report for you, and similar tickets are shown before you file, so you don't create duplicates.
+
+KNOWS THE PAGE YOU'RE ON
+• Picks the right project for each site automatically.
+• Shows the open bugs already reported on this page before you file a new one.
+
+RECORD A FLOW AS A TEST CASE
+• Click through a flow once and get numbered steps with checks (Shift+Alt+click any text to check it's shown).
+• Save it to a test suite as a test case. The AI can write it up for you.
+• Export the same flow as Cypress or Playwright code. Passwords are never recorded.
+
+EXPLORATORY TESTING SESSIONS
+• Set a charter and a timebox, then test freely.
+• Jot notes as you go: note, bug, question or idea. Pages, clicks, errors and screenshots are gathered on a timeline for you.
+• At the end you get a session report (HTML or Markdown), turn each bug note into a bug in one click, and have the AI draft test cases from the session.
+
+ACCESSIBILITY CHECKS
+• Check any page against WCAG 2.2 A and AA plus best practices, using axe-core.
+• Failing elements are outlined on a screenshot, with the WCAG criterion and how to fix each problem.
+• File them as bugs, one per rule or all together. Problems already reported for that page are flagged.
+
+RETEST FIXES AND RUN TEST CASES
+• When a bug you reported is fixed, you're notified. Try it and click "It's fixed" or "Still broken"; sending it back attaches fresh evidence.
+• Work through test runs in the side panel: Pass, Fail, Blocked or Skip. A failed case becomes a bug with its steps filled in.
+
+SUPPORT AND IT, TOO
+• Answer customer tickets with the AI's diagnosis and suggested reply.
+• Raise IT requests in plain words, and approve or reject requests without leaving the page you're on.
+• Turn selected text on any page into a feature request or an IT request.
+• Desktop notifications for fixes to retest, SLA warnings and approvals.
+
+PRIVACY
+• The extension only sees a site after you click it or switch recording on for that site. Edge asks you one site at a time, and you can switch it off whenever you like.
+• What it records stays in your browser until you choose to send it. Typed text isn't recorded (except the data in a flow you choose to record, never passwords), form inputs are masked in replays, and you can hide all page text from replays.
+• Nothing is sold or used for advertising.
+Full details: https://www.servicedesk4u.com/privacy
+```
+
+**Extension store logo:** `store/out/edge/logo-300.png` (300×300, transparent background)
+
+**Small promotional tile:** `store/out/edge/tile-small.png` (440×280)
+
+**Large promotional tile:** `store/out/edge/tile-marquee.png` (1400×560)
+
+**Screenshots**, in this order (1280×800):
+
+1. `store/out/edge/01-report.png`
+2. `store/out/edge/02-side-panel.png`
+3. `store/out/edge/03-flow.png`
+4. `store/out/edge/04-session.png`
+5. `store/out/edge/05-accessibility.png`
+
+**YouTube video URL:** leave empty.
+
+**Search terms** (optional), one per box:
+
+```text
+bug report
+test management
+session replay
+exploratory testing
+accessibility checker
+test case recorder
+service desk
+```
+
+The short description shown under the name comes from the manifest:
+"Report bugs with a replay, turn flows into tests, run exploratory sessions and accessibility checks, right from the page."
+
+## Submit: notes for certification
+
+The testers can't try anything without an account, so make one for them before you submit. Put it in an
+organisation with a project, a few bugs and a test suite, so the side panel isn't empty. Then fill in the
+two placeholders below.
+
+```text
+The extension is the browser companion to ServiceDesk4u (https://www.servicedesk4u.com), a test management and service desk platform. It needs a ServiceDesk4u account. Please use this test account:
+
+Email: <REVIEWER EMAIL>
+Password: <REVIEWER PASSWORD>
+
+How to try it:
+1. Click the toolbar icon and sign in with the email and password above.
+2. Open any website, for example https://example.com. Click the icon, then "Report a bug on this page": the screenshot opens on the report page, where you can mark it up and file the bug in the "Demo" project.
+3. Right-click the page and choose ServiceDesk4u > "Check accessibility of this page" to see the accessibility results.
+4. Open the side panel (icon > "Side panel"). The Explore tab starts an exploratory testing session or records a flow as a test case.
+5. Recording (steps, console errors and the replay) is optional and per site: in the popup, click "Record on <site>". Edge asks for access to that one site only.
+
+Permissions: activeTab takes the screenshot when you click. Site access is optional and requested one site at a time, only when you turn recording on. "All sites" is requested only if you turn on "Screenshots on any site" in Settings. All code, including axe-core, is in the package; the API returns data only.
+```
+
+Change "Demo" in step 2 to the name of the project you give the account.
+
+## After it's published
+
+- Copy the extension id from Partner Center (it differs from the Chrome Web Store id). If
+  `VITE_CHROME_EXTENSION_IDS` is set for the web app on Vercel, add the Edge id to it next to the Chrome id,
+  comma-separated, and redeploy. If it isn't, "Sign in with the ServiceDesk4u website" fails in Edge with
+  "This link isn't valid". Signing in with email and password works either way.
+- Later updates: bump `version` in `static/manifest.json` and `package.json`, run `npm run package`, and upload
+  the same zip to both stores.

@@ -1,5 +1,5 @@
 // pages/auth/ConnectExtensionPage.tsx — /connect-extension?ext=<id>&state=<s>
-// Connects the ServiceDesk4u Chrome extension to the signed-in account. The
+// Connects the ServiceDesk4u browser extension (Chrome or Edge) to the signed-in account. The
 // extension opens this page (its "Sign in with the ServiceDesk4u website"
 // button) because people who sign in with Google have no password to type into
 // it. After an explicit click, this asks the API for a session of the
@@ -19,9 +19,10 @@ type ChromeRuntime = {
   lastError?: { message?: string }
 }
 
-// Comma-separated ids of the published extension (and a developer's unpacked
-// one). Unset: any extension id is accepted — the extension still has to have
-// started this flow itself, with its own one-time state.
+// Comma-separated ids of the published extension — the Chrome Web Store and
+// Edge Add-ons each give it a different id, so list both (and a developer's
+// unpacked one). Unset: any extension id is accepted — the extension still has
+// to have started this flow itself, with its own one-time state.
 const ALLOWED_IDS = (import.meta.env.VITE_CHROME_EXTENSION_IDS as string | undefined)
   ?.split(",")
   .map((s) => s.trim())
@@ -47,7 +48,7 @@ export default function ConnectExtensionPage() {
     const runtime = chromeRuntime()
     if (!runtime) {
       setStatus("error")
-      setError("Open this page in Chrome, with the ServiceDesk4u extension installed.")
+      setError("Open this page in Chrome or Edge, with the ServiceDesk4u extension installed.")
       return
     }
     setStatus("working")
@@ -79,7 +80,7 @@ export default function ConnectExtensionPage() {
 
   if (!validLink || !allowed) {
     return (
-      <AuthShell title="Connect the Chrome extension" description="This link isn't valid.">
+      <AuthShell title="Connect the browser extension" description="This link isn't valid.">
         <p className="text-center text-sm text-muted-foreground">
           Start again from the extension: click its icon, then “Sign in with the ServiceDesk4u website”.
         </p>
@@ -102,7 +103,7 @@ export default function ConnectExtensionPage() {
 
   return (
     <AuthShell
-      title="Connect the Chrome extension"
+      title="Connect the browser extension"
       description={
         <>
           Sign the ServiceDesk4u extension in as <span className="font-medium">{user?.email}</span>?

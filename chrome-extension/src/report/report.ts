@@ -5,6 +5,7 @@
 // ServiceDesk4u, uploads the attachments, and links it to the guide step or
 // test case it came from. In evidence mode (a fix that didn't work) it adds
 // the new capture to the existing bug instead.
+import { BROWSER } from "../shared/browser";
 import { ApiError, Client, errorText, getClient, onAuthChanged } from "../shared/api";
 import { $, clear, h, openTab } from "../shared/dom";
 import { deleteCapture, getCapture } from "../shared/captureStore";
@@ -61,7 +62,7 @@ function blankCapture(): Capture {
     url: "",
     title: "",
     screenshot: null,
-    screenshotError: "This capture has expired (Chrome was restarted or newer captures replaced it).",
+    screenshotError: `This capture has expired (${BROWSER} was restarted or newer captures replaced it).`,
     browser: "",
     page: null,
     log: { console: [], network: [], steps: [] },
@@ -186,7 +187,7 @@ async function retakeFromPage(fullPage: boolean): Promise<void> {
       h(
         "div",
         { class: "notice warn" },
-        "Chrome needs your OK for the extension to take screenshots without you clicking its icon first. ",
+        `${BROWSER} needs your OK for the extension to take screenshots without you clicking its icon first. `,
         h(
           "button",
           {
@@ -206,7 +207,7 @@ async function retakeFromPage(fullPage: boolean): Promise<void> {
 }
 
 function friendlyScreenshotError(error: string): string {
-  if (/activeTab|all_urls|permission/i.test(error)) return "Chrome only lets the extension screenshot a page right after you click its icon, use the shortcut or right-click the page.";
+  if (/activeTab|all_urls|permission/i.test(error)) return `${BROWSER} only lets the extension screenshot a page right after you click its icon, use the shortcut or right-click the page.`;
   return error;
 }
 
@@ -456,7 +457,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
       g ? `Found while testing the guide "${g.guideTitle}", step "${g.checkTitle}".` : "",
       r ? `Found in the test run "${r.runName}", test case "${r.caseTitle}".` : "",
       capture.url ? `Page: ${pageAddress(capture.url)}` : "",
-      "Reported with the ServiceDesk4u Chrome extension.",
+      `Reported with the ServiceDesk4u ${BROWSER} extension.`,
     ].filter(Boolean);
     try {
       const bug = await client.createBug({

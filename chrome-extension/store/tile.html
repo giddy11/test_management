@@ -37,6 +37,8 @@
       const size = new URLSearchParams(location.search).get("size") || "small";
       document.body.className = size;
       const icon = "/dist/icons/icon128.png";
+      // Edge or Chrome: render.mjs sets the user agent (?browser=edge to look at it in Chrome).
+      const BROWSER = /\bEdg\//.test(navigator.userAgent) || new URLSearchParams(location.search).get("browser") === "edge" ? "Edge" : "Chrome";
       if (size === "small") {
         document.body.innerHTML = `
           <div class="glow"></div>
@@ -45,7 +47,7 @@
           <div class="tags"><span>🐞 Bug replays</span><span>⏺️ Flows → tests</span><span>♿ Accessibility</span></div>`;
       } else {
         document.body.innerHTML = `
-          <div class="brand"><img src="${icon}" alt="">ServiceDesk4u for Chrome</div>
+          <div class="brand"><img src="${icon}" alt="">ServiceDesk4u for ${BROWSER}</div>
           <h1>Report, test and fix, right from the page</h1>
           <ul class="lines">
             <li><b>🐞</b>Bug reports with a replay, drafted by AI</li>

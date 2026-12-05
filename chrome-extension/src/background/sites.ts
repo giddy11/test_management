@@ -5,6 +5,7 @@
 // site two content scripts are registered to run at document_start, so the
 // console errors and failed requests from page load onwards are there when a
 // bug is reported.
+import { BROWSER } from "../shared/browser";
 import { DEFAULT_SETTINGS, endpointsOf, getSettings, sitePattern } from "../shared/settings";
 
 const SITES_KEY = "recordingSites";
@@ -32,7 +33,7 @@ export async function isRecording(url: string | undefined): Promise<boolean> {
 }
 
 export async function enableSite(pattern: string, tabId?: number): Promise<{ ok: boolean; error?: string }> {
-  if (!(await permitted(pattern))) return { ok: false, error: "Chrome didn't give access to this site." };
+  if (!(await permitted(pattern))) return { ok: false, error: `${BROWSER} didn't give access to this site.` };
   const sites = await recordingSites();
   if (!sites.includes(pattern)) await chrome.storage.local.set({ [SITES_KEY]: [...sites, pattern] });
   await syncContentScripts();

@@ -2,6 +2,7 @@
 // Evidence mode: a fix that didn't work. The bug has already been sent back
 // (Reopened) from the side panel; this adds the retest's screenshot, log and
 // replay to it, with a comment saying what's still wrong and where.
+import { BROWSER } from "../shared/browser";
 import { type Client, errorText } from "../shared/api";
 import { deleteCapture } from "../shared/captureStore";
 import { clear, h } from "../shared/dom";
@@ -30,7 +31,7 @@ export function buildEvidenceForm(right: HTMLElement, client: Client, capture: C
         `Retested: still not fixed. ${note.value.trim()}`.trim(),
         capture.url ? `Page: ${pageAddress(capture.url)}` : "",
         capture.url ? `Environment: ${environmentLine(capture)}` : "",
-        "New screenshot, browser log and replay attached (ServiceDesk4u Chrome extension).",
+        `New screenshot, browser log and replay attached (ServiceDesk4u ${BROWSER} extension).`,
       ].filter(Boolean);
       await client.addBugComment(target.id, lines.join("\n"));
       const { files, skipped } = await attach.files(annotator());
