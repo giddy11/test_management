@@ -4,6 +4,9 @@
 // the ServiceDesk4u API with sample data (fetch is never sent anywhere), seeds
 // IndexedDB with a capture, a flow, a session and an accessibility check, and
 // then does what a person would (draw a box, click "Draft with AI").
+// ?scene=ai (frame.html): the side panel opens a test run and clicks "Run with
+// AI"; a scripted stand-in for the AI fills in the form in the app frame next
+// to it (chrome.scripting runs there) and fails the case on the error toast.
 (() => {
   const API = "https://testmate-api-drd1.onrender.com";
   const PAGE = "https://app.novatech.example/contacts";
@@ -48,6 +51,41 @@
     imagesIgnored: false,
     creditsCharged: 1,
   };
+  const R1 = "3e7b1d90-2c4a-4b8f-9d1e-7a5c3b2e1f01";
+  const TC1 = "9b2e4c71-5d3a-4e8f-a1b2-c3d4e5f60a01";
+  const SCENE = (() => {
+    try {
+      return new URLSearchParams(parent.location.search).get("scene");
+    } catch {
+      return null;
+    }
+  })();
+  const runs = [{ id: R1, name: "Release 2.14 regression", projectId: P1, status: "in_progress", createdByName: "Ngozi Eze", testers: [], createdAt: new Date(now - 2 * 3600_000).toISOString() }];
+  const result = (id, testCaseId, caseTitle, caseSteps, caseExpectedResult, status = null, casePriority = "High") =>
+    ({ id, runId: R1, testCaseId, caseTitle, caseDescription: null, casePriority, caseSteps, caseExpectedResult, status, actualResult: null, notes: null });
+  const runResults = [
+    result("rr1", TC1, "Add a new contact with a company", ["Open Contacts", 'Type "Chidi Okafor" in Full name', 'Type "chidi.okafor@kestrel.example" in Email', 'Choose "Kestrel Logistics" in Company', "Click Save contact"], "The contact is saved and shown first in the list."),
+    result("rr2", "tc2", "Search finds contacts by company", ['Type "Kestrel" in the search box'], "Only contacts at Kestrel Logistics are listed.", null, "Medium"),
+    result("rr3", "tc3", "Sign in with a work email", ["Open the sign-in page", "Sign in as a tester"], "The dashboard opens.", "pass"),
+  ];
+  // The AI, scripted: one action per call, worked out from the page outline
+  // the side panel sends (so the refs are the real ones), then a verdict.
+  const aiStep = (body) => {
+    const outline = body.page?.outline ?? "";
+    const ref = (name) => Number(outline.match(new RegExp(String.raw`^\[(\d+)\] \S+ "${name}"`, "m"))?.[1] ?? 0);
+    const base = { thought: "", caseStep: 0, action: "finish", ref: 0, text: "", key: "", direction: "", url: "", irreversible: false, verdict: "", actual: "", summary: "" };
+    const plan = [
+      { thought: "The Contacts page is open. Step 2: the Full name field.", caseStep: 2, action: "type", ref: ref("Full name"), text: "Chidi Okafor" },
+      { thought: "Step 3: the email address.", caseStep: 3, action: "type", ref: ref("Email"), text: "chidi.okafor@kestrel.example" },
+      { thought: "Step 4: Kestrel Logistics in the Company dropdown.", caseStep: 4, action: "select", ref: ref("Company"), text: "Kestrel Logistics" },
+      { thought: "Step 5: save the contact.", caseStep: 5, action: "click", ref: ref("Save contact") },
+    ];
+    const n = body.history?.length ?? 0;
+    if (n < plan.length) return { ...base, ...plan[n] };
+    return /Couldn't save contact/.test(outline)
+      ? { ...base, thought: "An error message is on screen and the contact isn't in the list.", caseStep: 5, verdict: "fail", summary: "The form was filled in as the case says, but saving failed.", actual: "Clicking Save contact shows \"Couldn't save contact: Something went wrong. Please try again. (Error 500)\" and the email field is marked in red. The contact isn't added to the list." }
+      : { ...base, thought: "The contact was saved.", caseStep: 5, verdict: "pass", summary: "Every step worked and the contact was saved." };
+  };
   const sessionCases = {
     cases: [
       { title: "Save a contact whose email has a subdomain", description: "Regression check for the error 500 found in the session.", steps: ["Open Contacts", "Fill in New contact with the email name@team.company.example", "Click Save contact"], expectedResult: "The contact is saved and shown first in the list.", priority: "High", tags: ["contacts", "regression"], basedOn: "BUG note at 6:12" },
@@ -67,7 +105,7 @@
       [`tokens:${API}`]: { accessToken: "sample", refreshToken: "sample" },
       [`email:${API}`]: "ada.obi@novatech.example",
       "projectFor:app.novatech.example": P1,
-      "sidepanel:tab": "explore",
+      "sidepanel:tab": SCENE === "ai" ? "runs" : "explore",
       "sidepanel:project": P1,
       "testCases:suite": S1,
     },
@@ -103,7 +141,7 @@
     },
   });
   const event = () => ({ addListener() {}, removeListener() {} });
-  const tab = { id: 7, windowId: 1, index: 0, active: true, url: PAGE, title: "Contacts · NovaTech Portal" };
+  const tab = { id: 7, windowId: 1, index: 0, active: true, status: "complete", url: PAGE, title: "Contacts · NovaTech Portal" };
   window.chrome = {
     storage: { local: area("local"), session: area("session"), sync: area("sync"), onChanged: { addListener: (fn) => listeners.push(fn), removeListener() {} } },
     runtime: {
@@ -127,9 +165,23 @@
       onUpdated: event(),
       onRemoved: event(),
     },
-    windows: { getCurrent: async () => ({ id: 1 }) },
+    windows: { getCurrent: async () => ({ id: 1 }), get: async () => ({ id: 1, state: "normal" }) },
     permissions: { request: async () => true, contains: async () => true, onAdded: event(), onRemoved: event() },
-    scripting: { executeScript: async () => [] },
+    // Runs the function in the sample app when it's in the frame next to this
+    // one (frame.html), as chrome.scripting would in the tab.
+    scripting: {
+      async executeScript({ func, args = [] }) {
+        let app;
+        try {
+          app = [...parent.document.querySelectorAll("iframe")].find((f) => f.src.includes("/store/app.html"))?.contentWindow;
+        } catch {
+          /* not in frame.html */
+        }
+        if (!app || !func) return [];
+        const result = await app.eval(`(${func.toString()})`)(...args);
+        return [{ frameId: 0, result: result === undefined ? undefined : JSON.parse(JSON.stringify(result)) }];
+      },
+    },
     sidePanel: { open: async () => undefined },
   };
 
@@ -155,6 +207,11 @@
         reported: [{ kind: "bug", open: 4, waiting: 2, done: 9 }],
       });
     if (path === "/service-desk/counts") return new Response("{}", { status: 404 });
+    if (path === "/test-runs") return ok(runs);
+    if (path === "/test-run-results") return ok(runResults);
+    if (path.startsWith("/test-run-results/") && method === "PATCH") return ok({ ...runResults.find((r) => path.endsWith(r.id)), ...JSON.parse(init.body || "{}") });
+    if (path === "/ai/browser-test-step" && method === "POST")
+      return slow(900).then(() => ok({ step: aiStep(JSON.parse(init.body || "{}")), provider: "anthropic", model: "claude-sonnet-5-5", creditsCharged: 3, imagesIgnored: false }));
     return ok([]);
   };
 
@@ -342,6 +399,31 @@
       await new Promise((r) => setTimeout(r, 600)); // suites loaded
       go?.click();
     },
+  };
+  // The ai scene's side panel: open the run, then Run with AI on its first case.
+  scenes["sidepanel.html"] = async () => {
+    if (SCENE !== "ai") return;
+    (await wait(() => byText(".guide-row", runs[0].name)))?.click();
+    (await wait(() => byText("button", "Run with AI")))?.click();
+    await new Promise((r) => setTimeout(r, 300)); // the panel looks up the tab
+    (await wait(() => byText("button", "Start")))?.click();
+    // Keep the AI's card in view, and show what it did once it's done.
+    // (Not scrollIntoView: that would scroll frame.html too.)
+    const card = await wait(() => byText(".card.soft strong", "The AI is running")?.closest(".card"));
+    const toCard = () => {
+      if (!card) return;
+      let box = card.parentElement;
+      while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      box ??= document.scrollingElement;
+      // frame.html's window runs 48 px past the bottom of the 800-px image.
+      box.scrollTop += card.getBoundingClientRect().bottom - Math.min(box.getBoundingClientRect?.().bottom ?? innerHeight, innerHeight) + 48 + 8;
+    };
+    const follow = setInterval(toCard, 200);
+    await wait(() => byText(".card.soft strong", "The AI says"), 30000);
+    clearInterval(follow);
+    const log = document.querySelector(".card.soft details");
+    if (log) log.open = true;
+    toCard();
   };
   if (scenes[page]) addEventListener("load", () => void scenes[page]());
 })();

@@ -13,6 +13,7 @@ import {
   bugReportDraftSchema,
   featureRequestDraftSchema,
   testCaseDraftSchema,
+  browserTestStepSchema,
   usageReportSchema,
   clearCreditHistorySchema,
   creditAccountsSchema,
@@ -30,7 +31,7 @@ import {
 const router = require("express").Router();
 const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
-const { aiRateLimiter } = require("../../../shared/middleware/rateLimiter.middleware");
+const { aiRateLimiter, buildLimiter } = require("../../../shared/middleware/rateLimiter.middleware");
 const { requirePermission } = require("../../../shared/access/can");
 
 router.get("/status", authMiddleware, requirePermission("ai.use"), validate(statusSchema), AiController.status);
@@ -42,6 +43,17 @@ router.post("/bug-report-draft", authMiddleware, requirePermission("ai.use"), ai
 router.post("/feature-request-draft", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(featureRequestDraftSchema), AiController.featureRequestDraft);
 // Test cases from a flow recorded, or a session explored, in the Chrome extension.
 router.post("/test-case-draft", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(testCaseDraftSchema), AiController.testCaseDraft);
+
+// "Run with AI" in the browser extension. A run takes one request per action,
+// so it has its own allowance (like the VS Code agents) rather than the shared
+// AI limiter.
+const browserStepLimiter = buildLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  message: "The AI test runner has made a lot of requests. Please wait a few minutes and try again.",
+  keyGenerator: (req: any) => (req.user?.id ? `browser-test:${req.user.id}` : `browser-test-ip:${req.ip}`),
+});
+router.post("/browser-test-step", authMiddleware, requirePermission("ai.use"), browserStepLimiter, validate(browserTestStepSchema), AiController.browserTestStep);
 
 function keyRoutes(base: string, permission: string, scope: AiKeyScope) {
   const c = aiCredentialController(scope);

@@ -35,6 +35,10 @@ export const AI_FEATURES = [
   // Test cases from the Chrome extension: a flow the tester recorded, or the
   // notes and actions of an exploratory testing session.
   "test_case_draft",
+  // "Run with AI" in the browser extension: one action of the agent that
+  // carries out a test case in the tester's own browser tab and says whether it
+  // passed. A run takes many actions, and each is one request. Priced per step.
+  "browser_test_agent",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

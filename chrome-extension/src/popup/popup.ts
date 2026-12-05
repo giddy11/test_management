@@ -104,8 +104,8 @@ async function render(): Promise<void> {
       h("button", { onclick: create("feature") }, h("span", { class: "icon" }, "💡"), "Feature idea"),
       h("button", { onclick: create("it") }, h("span", { class: "icon" }, "🖥️"), "IT request"),
       a11y,
-      h("button", { onclick: explore, title: "Timed exploratory session, or record a flow as a test case" }, h("span", { class: "icon" }, "🧭"), "Explore"),
-      h("button", { onclick: explore, title: "Record what you do as a test case, with Cypress and Playwright code" }, h("span", { class: "icon" }, "⏺️"), "Record flow")
+      h("button", { onclick: explore, title: "Look for bugs in a timed session, save a path as a repeatable test, or check accessibility" }, h("span", { class: "icon" }, "🧭"), "Explore"),
+      h("button", { onclick: explore, title: "Save one path as a repeatable test, with Cypress and Playwright code" }, h("span", { class: "icon" }, "⏺️"), "Record flow")
     ),
     work
   );

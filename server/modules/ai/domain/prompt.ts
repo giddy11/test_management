@@ -56,6 +56,8 @@ export const PROMPT_TAGS = [
   "attachments",
   // Test cases from the Chrome extension (a recorded flow, a testing session)
   "recorded_flow",
+  // Running a test case in the browser (the page as the agent sees it)
+  "page",
 ] as const;
 
 const TAG_PATTERN = new RegExp(`<\\/?(${PROMPT_TAGS.join("|")})\\b`, "gi");

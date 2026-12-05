@@ -39,6 +39,8 @@ import type {
   TicketItem,
   TestCaseDraft,
   TestCaseDraftBody,
+  BrowserTestStepBody,
+  BrowserTestStepReply,
   TestSuite,
   Tokens,
   WorkItem,
@@ -197,6 +199,11 @@ export class Client {
 
   draftTestCases(body: TestCaseDraftBody): Promise<TestCaseDraft> {
     return this.call("POST", "/api/v1/ai/test-case-draft", body, 120_000);
+  }
+
+  // "Run with AI": the agent's next action on the page (or its verdict).
+  browserTestStep(body: BrowserTestStepBody): Promise<BrowserTestStepReply> {
+    return this.call("POST", "/api/v1/ai/browser-test-step", body, 100_000);
   }
 
   // ── Bugs and feature requests: retesting a fix ───────────────────────────

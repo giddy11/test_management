@@ -4,6 +4,7 @@
 import { AiService } from "../services/ai.service";
 import { TicketDraftService } from "../services/ticketDraft.service";
 import { AiUsageService } from "../services/aiUsage.service";
+import { BrowserTestAgentService } from "../services/browserTestAgent.service";
 
 const { ApiResponse } = require("../../../shared/response/apiResponse");
 
@@ -30,6 +31,15 @@ export class AiController {
     try {
       const data = await TicketDraftService.Instance.testCases(req.user, req.validated.body);
       res.status(200).json(ApiResponse.ok("Test cases drafted", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async browserTestStep(req: any, res: any, next: any) {
+    try {
+      const data = await BrowserTestAgentService.Instance.step(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Next action", data));
     } catch (err) {
       next(err);
     }

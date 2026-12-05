@@ -673,3 +673,54 @@ export interface TestCaseDraftBody {
   pageTitle?: string;
   pageAddress?: string;
 }
+
+// ── v4: running a test case with AI ──────────────────────────────────────────
+
+export type BrowserActionKind = "click" | "type" | "select" | "press" | "scroll" | "navigate" | "wait" | "finish";
+export type BrowserVerdict = "pass" | "fail" | "blocked";
+
+// One action the agent asked for (server: modules/ai/domain/browserTestAgent.ts).
+export interface BrowserStep {
+  thought: string;
+  caseStep: number;
+  action: BrowserActionKind;
+  ref: number;
+  text: string;
+  key: "" | "Enter" | "Tab" | "Escape";
+  direction: "down" | "up";
+  url: string;
+  irreversible: boolean;
+  verdict: BrowserVerdict | null;
+  actual: string;
+  summary: string;
+}
+
+// What was done, sent back with every request so the agent knows where it is.
+export interface BrowserHistoryEntry {
+  action: BrowserActionKind;
+  caseStep: number;
+  ref: number;
+  label: string;
+  text: string;
+  key: string;
+  url: string;
+  thought: string;
+  outcome: string;
+}
+
+export interface BrowserTestStepBody {
+  projectId: string;
+  testCaseId: string;
+  notes?: string;
+  page: { url: string; title: string; outline: string };
+  images?: { mimeType: "image/jpeg"; data: string }[];
+  history: BrowserHistoryEntry[];
+  maxSteps: number;
+}
+
+export interface BrowserTestStepReply {
+  step: BrowserStep;
+  model: string;
+  creditsCharged: number;
+  imagesIgnored: boolean;
+}

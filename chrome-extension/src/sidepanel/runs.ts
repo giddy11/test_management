@@ -4,11 +4,14 @@
 // results as the web app's run page, PATCH /test-run-results/:id). A failed
 // case can be reported as a bug with the case's steps, expected result and
 // what actually happened already filled in, linked to the case and the run.
+// "Run with AI" lets an AI agent carry out the case on the page instead
+// (aiRun.ts); the tester accepts its verdict before anything is saved.
 import { type Client, errorText } from "../shared/api";
 import { clear, h, timeAgo } from "../shared/dom";
 import { send } from "../shared/messages";
 import type { ResultStatus, RunContext, RunResult, TestRun } from "../shared/types";
 import { activeTab, appLink, empty, loading, plural, problem, projectPicker, segmentBar } from "./ui";
+import { aiRunPanel } from "./aiRun";
 
 const STATUS_LABEL: Record<ResultStatus, string> = { pass: "Passed", fail: "Failed", blocked: "Blocked", skipped: "Skipped" };
 const STATUS_BADGE: Record<ResultStatus, string> = { pass: "ok", fail: "bad", blocked: "warn", skipped: "" };
@@ -137,6 +140,24 @@ async function showRun(client: Client, pane: HTMLElement, run: TestRun): Promise
 function resultCard(client: Client, run: TestRun, r: RunResult, open: boolean, onChange: () => void): HTMLElement {
   const card = h("details", { class: "check result", open });
   let editing: ResultStatus | null = null;
+  // "Run with AI", while it's open: shown in place of the result buttons.
+  let ai: HTMLElement | null = null;
+  const openAi = () => {
+    ai = aiRunPanel(
+      client,
+      { projectId: run.projectId, testCaseId: r.testCaseId },
+      async (v) => {
+        ai = null;
+        await save(v.status, v.status === "pass" ? undefined : `${v.actual || v.summary} (Found by running the case with AI.)`);
+      },
+      () => {
+        ai = null;
+        paint();
+      }
+    );
+    paint();
+  };
+  const aiButton = () => h("button", { class: "small", title: "The AI carries out the steps on this page and says whether it passed", onclick: openAi }, "🤖 Run with AI");
 
   const paint = () => {
     card.className = `check result${r.status === "pass" ? " done" : r.status === "fail" ? " issue" : r.status === "blocked" ? " blocked" : ""}`;
@@ -153,8 +174,8 @@ function resultCard(client: Client, run: TestRun, r: RunResult, open: boolean, o
       r.caseDescription ? h("p", { class: "small muted" }, r.caseDescription) : null,
       steps.length ? h("ol", { class: "items" }, steps.map((s, i) => h("li", {}, h("span", { class: "n" }, `${i + 1}.`), h("span", {}, s)))) : null,
       r.caseExpectedResult ? h("div", { class: "expected-box small" }, h("strong", {}, "Expected: "), r.caseExpectedResult) : null,
-      r.actualResult && !editing ? h("div", { class: "note" }, h("strong", {}, "Actual: "), r.actualResult) : null,
-      actions()
+      r.actualResult && !editing && !ai ? h("div", { class: "note" }, h("strong", {}, "Actual: "), r.actualResult) : null,
+      ai ?? actions()
     );
   };
 
@@ -194,6 +215,7 @@ function resultCard(client: Client, run: TestRun, r: RunResult, open: boolean, o
         h("button", { class: "primary small", onclick: () => void reportBug(run, r, card) }, "🐞 Report a bug"),
         h("button", { class: "small", onclick: () => ((editing = "fail"), paint()) }, "Edit"),
         h("button", { class: "ok small", onclick: () => void save("pass") }, "✓ Passes now"),
+        aiButton(),
         h("button", { class: "link small", onclick: () => void save(null) }, "Clear")
       );
     }
@@ -203,7 +225,8 @@ function resultCard(client: Client, run: TestRun, r: RunResult, open: boolean, o
       h("button", { class: `ok small${r.status === "pass" ? " on" : ""}`, onclick: () => void save(r.status === "pass" ? null : "pass") }, "✓ Pass"),
       h("button", { class: "bad small", onclick: () => ((editing = "fail"), paint()) }, "✕ Fail"),
       h("button", { class: `warn small${r.status === "blocked" ? " on" : ""}`, onclick: () => (r.status === "blocked" ? void save(null) : ((editing = "blocked"), paint())) }, "⛔ Blocked"),
-      h("button", { class: `small${r.status === "skipped" ? " on" : ""}`, onclick: () => void save(r.status === "skipped" ? null : "skipped") }, "Skip")
+      h("button", { class: `small${r.status === "skipped" ? " on" : ""}`, onclick: () => void save(r.status === "skipped" ? null : "skipped") }, "Skip"),
+      aiButton()
     );
   };
 

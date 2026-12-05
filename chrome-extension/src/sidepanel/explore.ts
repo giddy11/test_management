@@ -32,7 +32,8 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
   const flowBox = h("section", { class: "card stack" });
   const a11yBox = h("section", { class: "card stack" });
   const recentBox = h("section", { class: "stack" });
-  clear(pane, h("div", { class: "stack" }, sessionBox, flowBox, a11yBox, recentBox));
+  const intro = h("p", { class: "muted small", style: "margin:0" }, "Three ways to test the page you're on: look for bugs, save a path as a repeatable test, or check its accessibility.");
+  clear(pane, h("div", { class: "stack" }, intro, sessionBox, flowBox, a11yBox, recentBox));
 
   let session: ExploreSession | null = null;
   let flow: Flow | null = null;
@@ -192,7 +193,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
   }
 
   function paintSessionStart(): void {
-    const charter = h("textarea", { rows: 3, maxlength: 1000, placeholder: "Explore <area> with <resources> to discover <information>\ne.g. Explore checkout with expired cards to discover how payment errors are shown" });
+    const charter = h("textarea", { rows: 3, maxlength: 1000, placeholder: "e.g. The checkout with an expired card, to see how payment errors are shown" });
     const timebox = h("select", {}, [15, 30, 45, 60, 90, 120].map((m) => h("option", { value: m }, `${m} min`)));
     timebox.value = "30";
     const shots = h("input", { type: "checkbox", checked: true });
@@ -203,22 +204,27 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
     const startButton = h("button", { class: "primary block" }, "▶ Start session");
     startButton.addEventListener("click", async () => {
       clear(status);
-      if (!charter.value.trim()) return void status.append(h("div", { class: "notice warn" }, "Write a charter first: what you'll explore and what you hope to find out."));
+      if (!charter.value.trim()) return void status.append(h("div", { class: "notice warn" }, "First say what you'll test, and what you want to find out."));
       // Asked straight from the click: Chrome needs the gesture.
       let autoShots = shots.checked;
       if (autoShots) autoShots = await chrome.permissions.request({ origins: ["<all_urls>"] }).catch(() => false);
       const win = await chrome.windows.getCurrent();
       const reply = await send({ type: "explore:start", charter: charter.value, timeboxMin: Number(timebox.value), projectId, autoShots, windowId: win.id! });
       if (!reply.ok) status.append(h("div", { class: "notice bad" }, reply.error ?? "Couldn't start."));
-      else if (shots.checked && !autoShots) status.append(h("div", { class: "notice warn" }, `Started without automatic screenshots (${BROWSER}'s permission wasn't given).`));
+      else if (shots.checked && !autoShots) status.append(h("div", { class: "notice warn" }, `Started without automatic screenshots, because ${BROWSER}'s permission wasn't given.`));
     });
     clear(
       sessionBox,
       h("strong", {}, "🧭 Exploratory session"),
-      h("p", { class: "muted small", style: "margin:0" }, "Test freely against a charter, for a set time. Jot notes as you go; pages, clicks, errors and screenshots are gathered for you. At the end: a report, bugs from your bug notes, and AI-drafted test cases."),
-      h("label", { class: "field" }, "Charter", charter),
-      h("div", { class: "row" }, h("label", { class: "field" }, "Timebox", timebox), h("div", { class: "grow" }, projectBox)),
-      h("label", { class: "choice small" }, shots, `📸 Screenshots on page changes, errors and bug notes (${BROWSER} asks to allow capturing pages)`),
+      h("p", { class: "muted small", style: "margin:0" }, "Look for bugs when you don't know yet what's broken. Test freely and jot down what you find; the pages, clicks and errors are kept for you. At the end you get a report, and your bug notes become bugs in one click."),
+      h("label", { class: "field" }, "What will you test?", charter),
+      h("div", { class: "row" }, h("label", { class: "field" }, "How long", timebox), h("div", { class: "grow" }, projectBox)),
+      h(
+        "div",
+        {},
+        h("label", { class: "choice small" }, shots, "📸 Take screenshots for me"),
+        h("div", { class: "muted small", style: "margin-left:24px" }, `When the page changes, when there's an error, and with bug notes. ${BROWSER} asks your permission the first time.`)
+      ),
       startButton,
       status
     );
@@ -248,7 +254,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
     clear(
       flowBox,
       h("div", { class: "row between" }, h("strong", {}, "⏺️ Recording a flow"), flowCount),
-      h("p", { class: "muted small", style: "margin:0" }, "Do the steps on the page. ", h("span", { class: "kbd" }, "Shift"), "+", h("span", { class: "kbd" }, "Alt"), "+click text to check it's shown. Passwords are never recorded."),
+      h("p", { class: "muted small", style: "margin:0" }, "Do the steps on the page; each one appears below. To check that some text is shown, ", h("span", { class: "kbd" }, "Shift"), "+", h("span", { class: "kbd" }, "Alt"), "+click it, or type it below. Passwords are never recorded."),
       flowList,
       h("div", { class: "row" }, check, h("button", { onclick: () => void addCheck() }, "+ Check")),
       status,
@@ -293,7 +299,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
         h(
           "div",
           { class: "notice info stack" },
-          `Flows are recorded on sites with recording turned on. Turn it on for ${host}? ${BROWSER} will ask to allow it.`,
+          `To record here, the extension needs access to ${host}. ${BROWSER} will ask you to allow it.`,
           h(
             "button",
             {
@@ -306,16 +312,16 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
                 await start(button);
               },
             },
-            `Turn on for ${host} and record`
+            `Allow ${host} and start recording`
           )
         )
       );
     };
-    const button: HTMLButtonElement = h("button", { class: "primary block", onclick: () => void start(button) }, "⏺️ Record a flow on this page");
+    const button: HTMLButtonElement = h("button", { class: "primary block", onclick: () => void start(button) }, "⏺️ Start recording on this page");
     clear(
       flowBox,
-      h("strong", {}, "⏺️ Record a flow as a test case"),
-      h("p", { class: "muted small", style: "margin:0" }, "Click through a flow once. You get numbered steps with checks to save as a test case (AI can write it up), and the same flow as Cypress and Playwright code."),
+      h("strong", {}, "⏺️ Record a test"),
+      h("p", { class: "muted small", style: "margin:0" }, "Save one path, like signing up, as a test you can repeat on every release. Do it once and the exact steps are written down. Save them as a test case, or copy them as Cypress or Playwright code that reruns it for you."),
       button,
       status
     );
@@ -325,7 +331,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
 
   function paintA11y(): void {
     const status = h("div");
-    const button = h("button", { class: "block" }, "♿ Check this page's accessibility");
+    const button = h("button", { class: "block" }, "♿ Check this page");
     button.addEventListener("click", async () => {
       clear(status);
       button.disabled = true;
@@ -333,13 +339,13 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
       const tab = await activeTab();
       const r = await send({ type: "a11y:scan", tabId: tab?.id });
       button.disabled = false;
-      button.textContent = "♿ Check this page's accessibility";
+      button.textContent = "♿ Check this page";
       if (!r.ok) status.append(h("div", { class: r.needsPermission ? "notice warn" : "notice bad" }, r.error, r.needsPermission ? " (Or turn recording on for this site: then the side panel can check it too.)" : ""));
     });
     clear(
       a11yBox,
       h("strong", {}, "♿ Accessibility check"),
-      h("p", { class: "muted small", style: "margin:0" }, "WCAG 2.2 A/AA and best practices with axe-core: failing elements outlined on a screenshot, and one click to file them as bugs."),
+      h("p", { class: "muted small", style: "margin:0" }, "Finds what makes this page hard to use for people with disabilities, like missing labels or text that's too faint. Each problem is shown on a screenshot with how to fix it, and you can file them as bugs."),
       button,
       status
     );
@@ -362,7 +368,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
       .slice(0, 8);
     clear(
       recentBox,
-      items.length ? h("strong", { class: "small muted" }, "Recent (kept on this computer)") : null,
+      items.length ? h("strong", { class: "small muted" }, "Your recent sessions, recordings and checks (saved on this computer)") : null,
       items.map((it) =>
         h(
           "a",

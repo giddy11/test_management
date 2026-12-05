@@ -246,7 +246,7 @@ export const PRIVACY_POLICY: LegalDocument = {
         <>
           <P>
             The {PRODUCT_NAME} browser extension lets you report bugs, retest fixes, run test
-            cases, record test flows, run exploratory testing sessions and accessibility checks,
+            cases (yourself, or by having an AI carry them out), record test flows, run exploratory testing sessions and accessibility checks,
             and answer tickets from the page you are working on. It has a single purpose:
             helping you test web applications and handle {PRODUCT_NAME} work in your browser.
             It works only while you are signed in to {PRODUCT_NAME}.
@@ -268,7 +268,8 @@ export const PRIVACY_POLICY: LegalDocument = {
             </li>
             <li>
               <Strong>Screenshots</Strong> of the page, only when you ask for one: to report a
-              bug, to run an accessibility check, or during a testing session you started.
+              bug, to run an accessibility check, during a testing session you started, or
+              while a test case you started runs with AI, if you let the AI see screenshots.
             </li>
             <li>
               <Strong>On sites where you switch recording on:</Strong>
@@ -311,6 +312,16 @@ export const PRIVACY_POLICY: LegalDocument = {
               <Strong>Accessibility checks</Strong> run inside the page you are checking. They
               read the page&rsquo;s structure to find accessibility problems.
             </li>
+            <li>
+              <Strong>Running a test case with AI.</Strong> Only while a run you started is
+              going, and only on that tab and site, the extension reads the page before each
+              action: its address and title, its visible text, and its buttons, links and
+              fields with their current values. It never reads the values of password,
+              card-number or one-time-code fields, and the AI cannot type into them. It then
+              clicks, types or chooses on the page as the AI asks, and asks you first before
+              anything that may not be undoable, such as deleting, paying or sending. You can
+              stop the run at any time.
+            </li>
           </UL>
 
           <H3>What stays in your browser</H3>
@@ -342,14 +353,15 @@ export const PRIVACY_POLICY: LegalDocument = {
           <P>
             The extension only sends data to {PRODUCT_NAME}, and only when you act. That
             means clicking <Strong>Create bug</Strong>, <Strong>Save test case</Strong>,{" "}
-            <Strong>File bugs</Strong>, a send button, or one of the AI drafting buttons. What
+            <Strong>File bugs</Strong>, a send button, <Strong>Run with AI</Strong>, or one of
+            the AI drafting buttons. What
             you send becomes part of your organisation&rsquo;s content, and is handled as
             described in the rest of this policy. Attachments are stored with Cloudinary.
             Separately, while you are signed in, the extension checks your notifications once
             a minute.
           </P>
           <P>
-            The AI drafting buttons send a limited amount of material to the AI provider your
+            The AI features send a limited amount of material to the AI provider your
             organisation has set up (Anthropic, OpenAI or Google Gemini), through{" "}
             {PRODUCT_NAME}, using your organisation&rsquo;s or your own API key:
           </P>
@@ -362,6 +374,14 @@ export const PRIVACY_POLICY: LegalDocument = {
               <Strong>Drafting test cases:</Strong> the steps (which, for a recorded flow,
               include the text you typed), your session notes and charter, and page titles and
               paths. Never screenshots, errors or requests.
+            </li>
+            <li>
+              <Strong>Running a test case with AI:</Strong> for each action, what the extension
+              read from the page (above, without secret field values), a screenshot of the
+              visible part of the page if you allowed it, your notes for the run, and the
+              actions taken so far. {PRODUCT_NAME} adds the test case and passes them on; it
+              keeps only a count of what was used. The result is saved only when you choose to
+              save it.
             </li>
           </UL>
 

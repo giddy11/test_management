@@ -29,13 +29,15 @@ const OUT = join(ROOT, "store", "out");
 const RAW = join(OUT, "raw");
 const PORT = 4599;
 const BASE = `http://127.0.0.1:${PORT}`;
-// What ends up in each set's folder: [page, width, height, file].
+// What ends up in each set's folder: [page, width, height, file, wait in ms].
+// The Chrome Web Store takes five screenshots, Edge Add-ons up to ten.
 const FINAL = [
   ["/store/frame.html?scene=report", 1280, 800, "01-report.png"],
   ["/store/frame.html?scene=panel", 1280, 800, "02-side-panel.png"],
   ["/store/frame.html?scene=flow", 1280, 800, "03-flow.png"],
   ["/store/frame.html?scene=session", 1280, 800, "04-session.png"],
   ["/store/frame.html?scene=a11y", 1280, 800, "05-accessibility.png"],
+  ["/store/frame.html?scene=ai", 1280, 800, "06-run-with-ai.png", 16000], // the scripted AI run takes ~10 s
   ["/store/tile.html?size=small", 440, 280, "tile-small.png"],
   ["/store/tile.html?size=marquee", 1400, 560, "tile-marquee.png"],
 ];
@@ -141,8 +143,8 @@ async function render() {
     for (const [name, set] of sets) {
       console.log(`${name}: screenshots and tiles${set.logo ? ", and the logo" : ""}:`);
       await pretend(set);
-      for (const [url, w, h, file] of FINAL) {
-        await shot(url, w, h, `${name}-${file}`);
+      for (const [url, w, h, file, wait] of FINAL) {
+        await shot(url, w, h, `${name}-${file}`, wait);
         flatten.push([join(RAW, `${name}-${file}`), join(set.dir, file)]);
       }
       if (set.logo) {

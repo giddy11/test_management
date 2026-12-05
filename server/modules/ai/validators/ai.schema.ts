@@ -4,6 +4,7 @@ import { z } from "zod";
 import { AI_PROVIDERS } from "../../../infrastructure/ai/aiProvider";
 import { AI_FEATURES } from "../domain/features";
 import { MAX_CREDIT_GRANT } from "../domain/credits";
+import { BROWSER_ACTIONS, DEFAULT_BROWSER_STEPS, MAX_BROWSER_STEPS } from "../domain/browserTestAgent";
 
 const provider = z.enum(AI_PROVIDERS);
 const feature = z.enum(AI_FEATURES);
@@ -155,6 +156,42 @@ export const testCaseDraftSchema = z.object({
 });
 
 export type TestCaseDraftBody = z.infer<typeof testCaseDraftSchema>["body"];
+
+// "Run with AI" in the browser extension: one action of the agent that carries
+// out a test case in the tester's tab. Sized to fit the API's 1 MB body limit:
+// the page outline, one screenshot and the actions so far.
+const browserHistoryEntry = z.object({
+  action: z.enum(BROWSER_ACTIONS),
+  caseStep: z.number().int().min(0).max(200).default(0),
+  ref: z.number().int().min(0).max(100_000).default(0),
+  label: z.string().max(300).default(""),
+  text: z.string().max(500).default(""),
+  key: z.string().max(20).default(""),
+  url: z.string().max(500).default(""),
+  thought: z.string().max(400).default(""),
+  outcome: z.string().max(500).default(""),
+});
+
+export const browserTestStepSchema = z.object({
+  body: z
+    .object({
+      projectId: z.string().uuid(),
+      testCaseId: z.string().uuid(),
+      // What the tester told the AI (test data to use, say).
+      notes: optionalText(2000),
+      page: z.object({
+        url: z.string().trim().min(1).max(2000),
+        title: z.string().trim().max(300).default(""),
+        outline: z.string().max(40_000),
+      }),
+      images: draftImages,
+      history: z.array(browserHistoryEntry).max(MAX_BROWSER_STEPS),
+      maxSteps: z.number().int().min(5).max(MAX_BROWSER_STEPS).default(DEFAULT_BROWSER_STEPS),
+    })
+    .refine((b) => b.history.length < b.maxSteps, { message: "This run has used all its actions", path: ["history"] }),
+});
+
+export type BrowserTestStepBody = z.infer<typeof browserTestStepSchema>["body"];
 
 // ── Usage report ──────────────────────────────────────────────────────────────
 

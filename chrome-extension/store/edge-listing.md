@@ -57,6 +57,7 @@ ACCESSIBILITY CHECKS
 RETEST FIXES AND RUN TEST CASES
 • When a bug you reported is fixed, you're notified. Try it and click "It's fixed" or "Still broken"; sending it back attaches fresh evidence.
 • Work through test runs in the side panel: Pass, Fail, Blocked or Skip. A failed case becomes a bug with its steps filled in.
+• Or let AI run a case for you: it follows the steps on the page, clicking and typing like a tester, asks you before anything that can't be undone, and says whether the case passed. You watch, and you decide what's saved.
 
 SUPPORT AND IT, TOO
 • Answer customer tickets with the AI's diagnosis and suggested reply.
@@ -84,6 +85,7 @@ Full details: https://www.servicedesk4u.com/privacy
 3. `store/out/edge/03-flow.png`
 4. `store/out/edge/04-session.png`
 5. `store/out/edge/05-accessibility.png`
+6. `store/out/edge/06-run-with-ai.png` (Edge takes up to ten; the Chrome Web Store only five, so leave one out there)
 
 **YouTube video URL:** leave empty.
 
@@ -121,7 +123,7 @@ How to try it:
 4. Open the side panel (icon > "Side panel"). The Explore tab starts an exploratory testing session or records a flow as a test case.
 5. Recording (steps, console errors and the replay) is optional and per site: in the popup, click "Record on <site>". Edge asks for access to that one site only.
 
-Permissions: activeTab takes the screenshot when you click. Site access is optional and requested one site at a time, only when you turn recording on. "All sites" is requested only if you turn on "Screenshots on any site" in Settings. All code, including axe-core, is in the package; the API returns data only.
+Permissions: activeTab takes the screenshot when you click. Site access is optional and requested one site at a time, only when you turn recording on or run a test case with AI. "All sites" is requested only if you turn on "Screenshots on any site" in Settings, or let the AI see screenshots when you run a test case with AI. All code, including axe-core, is in the package; the API returns data only. "Run with AI" (side panel > Runs > a test case) gets each next action from the API as data, such as "click element 4" or "type this text into element 2", and carries it out with the extension's own packaged code, on the one tab and site the tester started it on.
 ```
 
 Change "Demo" in step 2 to the name of the project you give the account.

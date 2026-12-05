@@ -61,6 +61,16 @@
             { src: "/dist/sidepanel.html", w: 380, scale: 1, cls: "panel-edge" },
           ],
         },
+        ai: {
+          title: "Let AI run your test cases",
+          sub: "It follows the steps on the real page, clicking and typing like a tester, then says whether the case passed. You watch, and you save the result.",
+          chips: ["Run with AI", "Asks before risky clicks"],
+          url: "🔒 app.novatech.example/contacts",
+          frames: [
+            { src: "/store/app.html", w: WIDTH - 380, scale: 0.72 },
+            { src: "/dist/sidepanel.html", w: 380, scale: 1, cls: "panel-edge" },
+          ],
+        },
         flow: {
           title: "Record a flow. Get the test case and the code.",
           sub: "Click through once: numbered steps with checks, saved to a test suite, or exported as Playwright and Cypress tests.",
@@ -86,6 +96,13 @@
       // Edge or Chrome: render.mjs sets the user agent (?browser=edge to look at it in Chrome).
       const BROWSER = /\bEdg\//.test(navigator.userAgent) || new URLSearchParams(location.search).get("browser") === "edge" ? "Edge" : "Chrome";
       document.getElementById("brand").textContent = `ServiceDesk4u for ${BROWSER}`;
+      // Nothing here scrolls, even when a page in a frame calls scrollIntoView
+      // (the AI's clicks do), which would otherwise move the window too.
+      document.addEventListener("scroll", (e) => {
+        const el = e.target === document ? document.scrollingElement : e.target;
+        el.scrollTop = 0;
+        el.scrollLeft = 0;
+      }, true);
       const s = scenes[new URLSearchParams(location.search).get("scene") || "report"];
       document.getElementById("title").textContent = s.title;
       document.getElementById("sub").textContent = s.sub;

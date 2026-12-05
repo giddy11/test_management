@@ -4,7 +4,8 @@
     <meta charset="utf-8" />
     <title>Contacts · NovaTech Portal</title>
     <!-- A made-up app (NovaTech, the demo org) for the Web Store screenshots.
-         ?state=error shows a failed save; ?measure=1 runs axe and writes the
+         ?state=error shows a failed save (so does clicking Save contact, for
+         the "Run with AI" screenshot); ?measure=1 runs axe and writes the
          results into #axe-results for render.mjs to read. It has a few
          accessibility mistakes on purpose, for the accessibility screenshot. -->
     <style>
@@ -91,14 +92,17 @@
         </form>
       </div>
     </main>
-    <div class="toast" id="toast" hidden><strong>Couldn't save contact</strong><span>Something went wrong. Please try again. (Error 500)</span></div>
+    <div class="toast" id="toast" role="alert" hidden><strong>Couldn't save contact</strong><span>Something went wrong. Please try again. (Error 500)</span></div>
     <pre id="axe-results"></pre>
     <script>
       const q = new URLSearchParams(location.search);
-      if (q.get("state") === "error") {
+      const fail = () => {
         document.getElementById("toast").hidden = false;
         document.getElementById("email").classList.add("field-error");
-      }
+      };
+      if (q.get("state") === "error") fail();
+      // The bug the screenshots are about: saving a contact always fails.
+      document.querySelector("form").addEventListener("submit", () => setTimeout(fail, 400));
       // Runs axe the way background/a11y.ts does, and writes the same shape.
       if (q.get("measure")) {
         const s = document.createElement("script");

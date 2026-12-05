@@ -18,7 +18,11 @@ New in v3:
 - **Exploratory testing sessions.** Set a charter and a timebox, then test freely. Jot notes as 📝 note, 🐞 bug, ❓ question or 💡 idea. Pages, clicks, console errors, failed requests and screenshots are gathered for you on a timeline. At the end you get a report (download it as HTML or copy it as Markdown), each bug note can become a bug in one click, and the AI drafts test cases from the session.
 - **Accessibility check.** Runs axe-core on the page against WCAG 2.2 A/AA plus best practices. The failing elements are outlined on a screenshot, each rule comes with its WCAG criterion and how to fix it, and you file them as bugs, one per rule or all together. Rules already filed for that page are flagged.
 
-**Status:** v0.3.1. v0.3.0 was submitted to the Chrome Web Store; 0.3.1 adds Microsoft Edge (see [Microsoft Edge](#microsoft-edge)) and is the build for Edge Add-ons and the next Chrome update.
+New in v4:
+
+- **Run a test case with AI.** In the Runs tab, **🤖 Run with AI** has an AI agent carry out the case on the page in front of you, clicking, typing and choosing like a tester, and say whether it passed. You watch it work, it asks before anything that can't be undone, and you decide whether to save its verdict. See [Running a case with AI](#running-a-case-with-ai).
+
+**Status:** v0.4.0. v0.3.0 was submitted to the Chrome Web Store; 0.3.1 added Microsoft Edge (see [Microsoft Edge](#microsoft-edge)); 0.4.0 adds **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first.
 
 ## Using it
 
@@ -43,7 +47,7 @@ New in v3:
 | Tab | What |
 |---|---|
 | 📋 Guides | Testing guides: tick each step **Done** or flag an **Issue**; report a bug from an issue |
-| 🧪 Runs | Test runs in progress: **Pass / Fail / Blocked / Skip**; report a failed case as a bug |
+| 🧪 Runs | Test runs in progress: **Pass / Fail / Blocked / Skip**, or **🤖 Run with AI**; report a failed case as a bug |
 | 🔁 Retest | Bugs you reported that are Fixed, and feature requests ready for review; **It's fixed** or **Still broken** |
 | 🎫 Tickets | Customer tickets assigned to you, with the AI diagnosis and suggested reply |
 | 🖥️ IT | Approvals waiting for you, your open IT requests, **Raise an IT request**. Only shown where the service desk is in use |
@@ -70,6 +74,26 @@ The numbers on the tabs are what's waiting. The popup also shows a green banner 
 - **File N bugs**. Critical and serious rules are ticked to start with. Each bug gets the failing elements, how to fix them, the outlined screenshot and the raw results as JSON.
 
 Severity follows axe's impact: critical → Critical/High, serious → Major/Medium, moderate → Minor/Low, minor → Trivial/Low.
+
+### Running a case with AI
+
+1. Open the app you're testing in the tab, at the page where the case starts (sign in first: the AI never types passwords).
+2. In the side panel's **Runs** tab, open the run and the case, and click **🤖 Run with AI**.
+3. Optionally add notes, such as test data to use. Leave **📸 Let the AI see screenshots** ticked unless you'd rather it didn't: the AI does better with them. The first time, the browser asks for access to the site (or to all sites, for screenshots).
+4. Click **▶ Start**. A badge on the page says the AI is testing it. The side panel lists each action as it happens, and **■ Stop** ends the run at any point.
+5. At the end the AI says **Passed**, **Failed** or **Blocked**, with what actually happened. Check it, then **Save as failed** (or whichever is right). A failed or blocked result gets the AI's account as its actual result, noted as found with AI. Nothing is saved until you click.
+
+Each turn, the side panel reads the page (its text and a numbered list of the buttons, links and fields on screen), takes a screenshot if allowed, and sends them with the case to `POST /api/v1/ai/browser-test-step`. The server reads the case's steps and expected result itself, asks the organisation's AI model for one action, and returns it. The side panel carries it out with a page script, waits for the page to settle and goes again.
+
+The limits are kept by the extension, not left to the AI:
+
+- **One tab.** The run pauses while another tab is in front, and ends if the tab is closed.
+- **One site.** The AI can only go to addresses on the site it started on, and the run ends if the tab leaves it.
+- **No secrets.** Password, card and one-time-code fields are listed without their values, and the AI can't type into them.
+- **You approve risky clicks.** Before a click on anything like *Delete*, *Pay*, *Send* or *Publish*, or any action the AI itself says can't be undone, you're asked **Allow it** or **Stop the run**.
+- **At most 25 actions** a run, and at most 300 a quarter of an hour per person on the server. Closing the side panel stops the run.
+
+It uses the AI feature **Run test cases with AI** in the web app's AI settings, which charges AI tokens for each action. Pick a model that can see images; one that can't works from the page text alone (the result says so).
 
 **New requests:**
 
@@ -121,6 +145,7 @@ How each part is handled:
 - **Recording a flow** (only while you record one, on that tab) also records what you type, because a test needs its data. Password and card fields are never recorded. **✨ Write it up with AI** sends the step texts, which include those typed values: check them on the Steps list first.
 - **Exploratory sessions** keep their timeline and screenshots on this computer (the newest 20 sessions; screenshots as JPEG). Drafting test cases sends the charter, your notes, the page titles and paths, and the step texts. It doesn't send screenshots, errors or requests.
 - **Accessibility checks** run axe-core inside the page. Nothing leaves the browser until you file a bug.
+- **Running a case with AI** sends, for each action: the page's address and title, its visible text and a list of its buttons, links and fields with their current values (passwords and similar fields are left out), a screenshot of the visible part if you allowed screenshots, your notes, and what the AI has done so far. They go to ServiceDesk4u and the AI provider your organisation has set up, and aren't stored by ServiceDesk4u.
 
 Turning a site off gives its permission back to Chrome. The extension can reach two sites without asking: the production ServiceDesk4u API and Cloudinary, where bug attachments are stored (needed to play replays). Your sign-in is kept in `chrome.storage.local`, one per API address.
 
@@ -185,7 +210,7 @@ npm run typecheck
 | optional site access | recording, one site at a time; optionally screenshots on any site |
 | `externally_connectable` | the ServiceDesk4u website hands over a session (Google sign-in) |
 
-**Store images:** `node store/render.mjs` (after `npm run build`) writes the five 1280×800 screenshots and the 440×280 and 1400×560 promo tiles to `store/out/` for the Chrome Web Store, and the same set saying "Edge", plus the 300×300 extension logo, to `store/out/edge/` for Edge Add-ons (`node store/render.mjs edge` makes just that set). The screenshots and tiles are 24-bit PNGs with no alpha channel, as the Chrome Web Store asks; the logo has a transparent background. They show the real pages from `dist/`, run in headless Chrome, with `store/shim.js` standing in for the `chrome.*` APIs and the ServiceDesk4u API. The sample data is for a made-up app, `store/app.html`, and nothing is sent anywhere. The accessibility results are a real axe run on that app. `node store/render.mjs --serve` serves the scenes at `http://127.0.0.1:4599/store/frame.html?scene=report` so you can adjust them.
+**Store images:** `node store/render.mjs` (after `npm run build`) writes the six 1280×800 screenshots (the Chrome Web Store takes five, so leave one out there; Edge takes all six) and the 440×280 and 1400×560 promo tiles to `store/out/` for the Chrome Web Store, and the same set saying "Edge", plus the 300×300 extension logo, to `store/out/edge/` for Edge Add-ons (`node store/render.mjs edge` makes just that set). The screenshots and tiles are 24-bit PNGs with no alpha channel, as the Chrome Web Store asks; the logo has a transparent background. They show the real pages from `dist/`, run in headless Chrome, with `store/shim.js` standing in for the `chrome.*` APIs and the ServiceDesk4u API. The sample data is for a made-up app, `store/app.html`, and nothing is sent anywhere. The accessibility results are a real axe run on that app. `node store/render.mjs --serve` serves the scenes at `http://127.0.0.1:4599/store/frame.html?scene=report` so you can adjust them.
 
 **Icons:** `npm run icons` redraws `static/icons/*.png` from the brand mark (Windows, uses System.Drawing).
 
@@ -219,6 +244,7 @@ To publish it:
 | `src/replay/replay.ts` | `replay.html`: plays a replay from a capture or an attached zip, with what happened alongside |
 | `src/create/create.ts` | `create.html`: feature request (AI write-up) and IT request (AI intake and catalog form) |
 | `src/sidepanel/` | Side panel shell and tabs: guides (`sidepanel.ts`), `runs.ts`, `retest.ts`, `tickets.ts`, `it.ts`, `explore.ts` |
+| `src/sidepanel/aiRun.ts`, `agentPage.ts` | **Run with AI**: the loop, its limits and its panel (`aiRun.ts`); the page scripts that read the page and carry out an action (`agentPage.ts`, run with `chrome.scripting`, so each function is self-contained) |
 | `src/background/a11y.ts` | Accessibility check: screenshot, injects `axe.min.js` (from `axe-core`, MPL-2.0), runs it, measures each failing element → IndexedDB, opens `a11y.html#<id>` |
 | `src/background/flow.ts` | The flow being recorded (`chrome.storage.session`), turning recorder actions into steps, saving it to IndexedDB and opening `flow.html#<id>` |
 | `src/background/explore.ts` | The running session (`chrome.storage.local`, so it survives a restart): notes, timeline, screenshots (IndexedDB), the timebox alarm |
@@ -243,6 +269,11 @@ To publish it:
 
 - `GET /api/v1/bugs?searchBy=page&search=<host/path>`: open bugs whose environment or description holds that page address. `%` and `_` are matched literally (`server/modules/bug`).
 - `POST /api/v1/ai/test-case-draft`, AI feature `test_case_draft`: one case from a recorded flow, or up to 8 from a session (`server/modules/ai/domain/testCaseDraft.ts`), with tests in `server/modules/ai/tests/testCaseDraft.spec.ts`. The feature shows in the web app's AI settings as *Test cases from the browser (Chrome)*.
+
+**Server and web-app changes made for v4:**
+
+- `POST /api/v1/ai/browser-test-step`, AI feature `browser_test_agent`: the next action for a test case, from the page outline, an optional screenshot and the actions so far (`server/modules/ai/domain/browserTestAgent.ts`, `services/browserTestAgent.service.ts`). The case is read on the server, and the caller must be able to use AI in its project. Rate limit 300 per 15 minutes per person. Tests in `server/modules/ai/tests/browserTestAgent.spec.ts`.
+- `client/src/types/ai.types.ts`: the feature shows in the web app's AI settings as *Run test cases with AI (Chrome, Edge)*.
 
 **Other endpoints used:**
 
@@ -282,6 +313,7 @@ Extension pages reach the API from a `chrome-extension://` origin. Hosts in `hos
 | A busy session could fill storage | Up to 300 notes and 600 other events (the dropped count is shown), 80 screenshots per session, the newest 20 sessions and 400 screenshots overall |
 | Typing in the same field fires many events | One step per field. Typing in it again replaces the step; **Enter** writes the text down before the key |
 | Generated ids (`:r1:`, long hex) change between builds | The recorder skips them for selectors and prefers test ids, `name`, `aria-label` and `href` |
+| A page can have thousands of elements, and the AI's request takes at most 40,000 characters of page | **Run with AI** lists the first 300 visible elements (marking the ones you'd scroll to), then the visible text, within 30,000 characters. Each action's screenshot is a JPEG of at most 1280 px wide, made smaller until it fits |
 
 ## Known limits
 
@@ -294,3 +326,4 @@ Extension pages reach the API from a `chrome-extension://` origin. Hosts in `hos
 - **Flows across sites.** A flow is recorded only on sites with recording on. Steps on another site (a payment page, say) aren't captured.
 - **Sessions and page titles.** Without the "capture any page" permission, the browser hides the address and title of tabs on sites without recording on, so those pages don't appear on the timeline.
 - **"Open bugs on this page"** matches the page address the extension writes into a bug's environment. Bugs filed elsewhere without it aren't found.
+- **Run with AI** works with what's in the page's own document. It can't reach into iframes or closed shadow DOM, drag things, draw, upload files or handle the browser's own dialogs (`alert`, file pickers, sign-in pop-ups). Its clicks and typing are synthetic events, which a few sites ignore. When it gets stuck it should say **Blocked**: check what it did before trusting a verdict.

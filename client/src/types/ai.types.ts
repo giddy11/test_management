@@ -73,6 +73,12 @@ export const AI_FEATURES = [
     description:
       "From the ServiceDesk4u browser extension for Chrome and Edge: turns a recorded flow, or the notes from an exploratory testing session, into test cases to review and save.",
   },
+  {
+    id: "browser_test_agent",
+    label: "Run test cases with AI (Chrome, Edge)",
+    description:
+      "From the ServiceDesk4u browser extension: carries out a test case on the real app in the tester's own tab, one action at a time, and says whether it passed. Sees the page's text and, if the tester allows it, screenshots. Priced per step; works best with a capable model that can see images.",
+  },
 ] as const
 
 export type AiFeature = (typeof AI_FEATURES)[number]["id"]
