@@ -103,7 +103,7 @@ npm run build        # bundles to dist/extension.js
 ```
 
 - **Debug:** open `vscode-extension/` in VS Code and press **F5**. A second VS Code window opens with the extension loaded.
-- **Install locally / share a beta:** run `npm run package` to build `servicedesk4u-vscode-0.1.0.vsix`. Install it with **Extensions → … → Install from VSIX**.
+- **Install locally / share a beta:** run `npm run package` to build `servicedesk4u-vscode-0.1.5.vsix`. Install it with **Extensions → … → Install from VSIX**.
 - **Publish:** create a Marketplace publisher and set `publisher` in `package.json` to match. Add a 128×128 PNG `icon`, a `repository` and a `LICENSE`. Then run `npx vsce publish`, and `npx ovsx publish` for Open VSX (Cursor, Windsurf, VSCodium).
 
 ## Run it from a terminal (CLI)

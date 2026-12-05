@@ -2,7 +2,7 @@
   "name": "servicedesk4u-vscode",
   "displayName": "ServiceDesk4u",
   "description": "Generate step-by-step testing guides from your code, investigate, test, fix and verify bug reports, and rate feature requests against your code, with ServiceDesk4u.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
@@ -26,7 +26,7 @@
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   },
-  "publisher": "ServiceDeck4u",
+  "publisher": "ServiceDesk4u",
   "main": "./dist/extension.js",
   "categories": [
     "Testing",
