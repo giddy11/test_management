@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Store screenshot</title>
+    <!-- One 1280×800 Web Store screenshot: a headline over a window showing the
+         extension's real page (dist/, with shim.js). ?scene= picks which. -->
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; }
+      body { font-family: "Segoe UI", system-ui, sans-serif; background: radial-gradient(1200px 600px at 85% -10%, #3b6ff0 0%, transparent 60%), linear-gradient(160deg, #1f52d6 0%, #163b9e 55%, #0f2a72 100%); color: #fff; position: relative; }
+      .head { position: absolute; left: 64px; right: 64px; top: 38px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+      .eyebrow { font-size: 15px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #bcd0ff; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+      .eyebrow img { width: 22px; height: 22px; }
+      h1 { margin: 0; font-size: 38px; line-height: 1.12; font-weight: 700; letter-spacing: -.01em; }
+      .sub { margin: 8px 0 0; font-size: 18px; color: #dbe5ff; max-width: 820px; }
+      .chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 300px; }
+      .chips span { background: rgb(255 255 255 / .14); border: 1px solid rgb(255 255 255 / .22); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+      .window { position: absolute; left: 64px; right: 64px; top: 188px; height: 660px; background: #fff; border-radius: 14px 14px 0 0; overflow: hidden; box-shadow: 0 30px 80px rgb(4 12 40 / .45); }
+      .bar { height: 38px; background: #eef1f6; border-bottom: 1px solid #dde2ea; display: flex; align-items: center; gap: 8px; padding: 0 14px; }
+      .bar i { width: 11px; height: 11px; border-radius: 50%; background: #d5dae3; display: block; }
+      .bar .url { margin-left: 14px; flex: 0 1 520px; height: 24px; background: #fff; border-radius: 999px; font-size: 12px; color: #5f6774; display: flex; align-items: center; padding: 0 12px; gap: 6px; }
+      .view { position: absolute; top: 38px; left: 0; right: 0; bottom: 0; overflow: hidden; display: flex; }
+      iframe { border: 0; transform-origin: 0 0; flex: none; background: #fff; }
+      .panel-edge { border-left: 1px solid #dde2ea; }
+    </style>
+  </head>
+  <body>
+    <div class="head">
+      <div>
+        <div class="eyebrow"><img src="/dist/icons/icon32.png" alt="" />ServiceDesk4u for Chrome</div>
+        <h1 id="title"></h1>
+        <p class="sub" id="sub"></p>
+      </div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="window">
+      <div class="bar"><i></i><i></i><i></i><div class="url" id="url"></div></div>
+      <div class="view" id="view"></div>
+    </div>
+    <script>
+      const SCALE = 0.8;
+      const WIDTH = 1152; // the window's inner width
+      const HEIGHT = 622;
+      const scenes = {
+        report: {
+          title: "Report bugs developers can act on",
+          sub: "Screenshot and mark up the page. Steps, console errors, failed requests and a replay are attached, and AI drafts the report.",
+          chips: ["Alt+Shift+B", "Session replay", "AI draft"],
+          url: "🐞 Report a bug · ServiceDesk4u",
+          frames: [{ src: "/dist/report.html#cap1", w: WIDTH }],
+        },
+        panel: {
+          title: "Right beside the app you're testing",
+          sub: "The side panel knows the page: the right project, the bugs already open on it, and a timed exploratory session that takes notes for you.",
+          chips: ["Open bugs on this page", "Exploratory sessions"],
+          url: "🔒 app.novatech.example/contacts",
+          frames: [
+            { src: "/store/app.html?state=error", w: WIDTH - 380, scale: 0.72 },
+            { src: "/dist/sidepanel.html", w: 380, scale: 1, cls: "panel-edge" },
+          ],
+        },
+        flow: {
+          title: "Record a flow. Get the test case and the code.",
+          sub: "Click through once: numbered steps with checks, saved to a test suite, or exported as Playwright and Cypress tests.",
+          chips: ["Playwright", "Cypress", "Test suites"],
+          url: "⏺️ Recorded flow · ServiceDesk4u",
+          frames: [{ src: "/dist/flow.html#flow1", w: WIDTH }],
+        },
+        session: {
+          title: "Exploratory sessions, written up for you",
+          sub: "A timeline of notes, pages, errors and screenshots. Turn bug notes into bugs, and let AI draft the test cases worth keeping.",
+          chips: ["Charter + timebox", "AI test cases"],
+          url: "🧭 Testing session · ServiceDesk4u",
+          frames: [{ src: "/dist/session.html#sess1", w: WIDTH }],
+        },
+        a11y: {
+          title: "Accessibility checks, filed in one click",
+          sub: "WCAG 2.2 A/AA with axe-core: failing elements outlined on the page, how to fix each one, and bugs filed for you.",
+          chips: ["WCAG 2.2", "axe-core"],
+          url: "♿ Accessibility check · ServiceDesk4u",
+          frames: [{ src: "/dist/a11y.html#scan1", w: WIDTH }],
+        },
+      };
+      const s = scenes[new URLSearchParams(location.search).get("scene") || "report"];
+      document.getElementById("title").textContent = s.title;
+      document.getElementById("sub").textContent = s.sub;
+      document.getElementById("url").textContent = s.url;
+      for (const c of s.chips) document.getElementById("chips").append(Object.assign(document.createElement("span"), { textContent: c }));
+      for (const f of s.frames) {
+        const scale = f.scale ?? SCALE;
+        const frame = document.createElement("iframe");
+        frame.src = f.src;
+        frame.width = Math.round(f.w / scale);
+        frame.height = Math.round(HEIGHT / scale);
+        frame.style.transform = `scale(${scale})`;
+        const box = document.createElement("div");
+        box.style.cssText = `width:${f.w}px;height:${HEIGHT}px;overflow:hidden;flex:none`;
+        if (f.cls) box.className = f.cls;
+        box.append(frame);
+        document.getElementById("view").append(box);
+      }
+    </script>
+  </body>
+</html>

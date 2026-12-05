@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Contacts · NovaTech Portal</title>
+    <!-- A made-up app (NovaTech, the demo org) for the Web Store screenshots.
+         ?state=error shows a failed save; ?measure=1 runs axe and writes the
+         results into #axe-results for render.mjs to read. It has a few
+         accessibility mistakes on purpose, for the accessibility screenshot. -->
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: #1e293b; background: #f1f5f9; display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+      aside { background: #0f172a; color: #cbd5e1; padding: 18px 14px; display: flex; flex-direction: column; gap: 4px; }
+      .logo { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 16px; margin: 0 6px 22px; }
+      .logo span.mark { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #14b8a6, #0ea5e9); display: grid; place-items: center; font-size: 15px; }
+      aside a { color: #cbd5e1; text-decoration: none; padding: 9px 12px; border-radius: 8px; display: flex; gap: 10px; }
+      aside a.on { background: #1e293b; color: #fff; font-weight: 600; }
+      main { padding: 0 32px 32px; }
+      header { display: flex; align-items: center; gap: 12px; height: 64px; }
+      header .search { flex: 1; max-width: 420px; }
+      header input { width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; background: #fff; }
+      .icon-btn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid #cbd5e1; background: #fff; display: grid; place-items: center; cursor: pointer; }
+      .avatar { width: 36px; height: 36px; border-radius: 50%; }
+      h1 { font-size: 22px; margin: 8px 0 4px; }
+      .sub { color: #a3aab4; margin: 0 0 18px; } /* too faint: a contrast failure on purpose */
+      .grid { display: grid; grid-template-columns: 1fr 360px; gap: 20px; align-items: start; }
+      .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+      table { width: 100%; border-collapse: collapse; }
+      th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #64748b; padding: 12px 16px; border-bottom: 1px solid #e2e8f0; }
+      td { padding: 12px 16px; border-bottom: 1px solid #f1f5f9; }
+      td .who { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+      td .who i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-style: normal; color: #fff; font-size: 12px; }
+      .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #ecfeff; color: #0e7490; }
+      .tag.lead { background: #fef9c3; color: #a16207; }
+      form.card { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+      form h2 { font-size: 16px; margin: 0; }
+      label { font-size: 13px; font-weight: 600; display: flex; flex-direction: column; gap: 5px; }
+      form input, form select { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+      .save { background: #0d9488; color: #fff; border: 0; border-radius: 8px; padding: 10px 14px; font: 600 14px inherit; font-family: inherit; }
+      .toast { position: fixed; right: 28px; bottom: 28px; background: #fff; border: 1px solid #fecaca; border-left: 4px solid #dc2626; border-radius: 10px; padding: 12px 16px; box-shadow: 0 10px 30px rgb(15 23 42 / .15); width: 330px; }
+      .toast strong { color: #b91c1c; display: block; }
+      .toast span { color: #64748b; font-size: 13px; }
+      .field-error { border-color: #dc2626 !important; }
+      #axe-results { display: none; }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <div class="logo"><span class="mark">✦</span>NovaTech Portal</div>
+      <a href="#">🏠 Dashboard</a>
+      <a href="#" class="on">👥 Contacts</a>
+      <a href="#">💼 Deals</a>
+      <a href="#">🧾 Invoices</a>
+      <a href="#">📈 Reports</a>
+      <a href="#">⚙️ Settings</a>
+    </aside>
+    <main>
+      <header>
+        <div class="search"><input type="search" placeholder="Search contacts, deals, invoices…" /></div>
+        <button class="icon-btn">🔔</button>
+        <img class="avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Ccircle cx='18' cy='18' r='18' fill='%236366f1'/%3E%3Ctext x='18' y='23' font-size='14' text-anchor='middle' fill='white' font-family='Segoe UI'%3EAO%3C/text%3E%3C/svg%3E" />
+      </header>
+      <h1>Contacts</h1>
+      <p class="sub">1,284 people across 312 companies · updated 2 minutes ago</p>
+      <div class="grid">
+        <div class="card">
+          <table>
+            <thead><tr><th>Name</th><th>Company</th><th>Stage</th><th>Owner</th></tr></thead>
+            <tbody>
+              <tr><td><div class="who"><i style="background:#0ea5e9">AB</i>Amara Bello</div></td><td>Kestrel Logistics</td><td><span class="tag">Customer</span></td><td>Tobi</td></tr>
+              <tr><td><div class="who"><i style="background:#f97316">JM</i>Jonas Meyer</div></td><td>Fjord Analytics</td><td><span class="tag lead">Lead</span></td><td>Ada</td></tr>
+              <tr><td><div class="who"><i style="background:#22c55e">LC</i>Lucía Castro</div></td><td>Solano Foods</td><td><span class="tag">Customer</span></td><td>Tobi</td></tr>
+              <tr><td><div class="who"><i style="background:#a855f7">KN</i>Kwame Nkansah</div></td><td>Harbor Freight Co-op</td><td><span class="tag lead">Lead</span></td><td>Ngozi</td></tr>
+              <tr><td><div class="who"><i style="background:#ef4444">MS</i>Mei Suzuki</div></td><td>Lantern Studio</td><td><span class="tag">Customer</span></td><td>Ada</td></tr>
+              <tr><td><div class="who"><i style="background:#14b8a6">OE</i>Omar El-Sayed</div></td><td>Dune Energy</td><td><span class="tag lead">Lead</span></td><td>Ngozi</td></tr>
+              <tr><td><div class="who"><i style="background:#64748b">RP</i>Rosa Pereira</div></td><td>Atlas Clinics</td><td><span class="tag">Customer</span></td><td>Tobi</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <form class="card" onsubmit="return false">
+          <h2>New contact</h2>
+          <label>Full name <input value="Chidi Okafor" /></label>
+          <label>Email <input id="email" value="chidi.okafor@kestrel.example" /></label>
+          <input placeholder="Phone" value="+234 801 234 5678" />
+          <label>Company
+            <select><option>Kestrel Logistics</option></select>
+          </label>
+          <button class="save">Save contact</button>
+        </form>
+      </div>
+    </main>
+    <div class="toast" id="toast" hidden><strong>Couldn't save contact</strong><span>Something went wrong. Please try again. (Error 500)</span></div>
+    <pre id="axe-results"></pre>
+    <script>
+      const q = new URLSearchParams(location.search);
+      if (q.get("state") === "error") {
+        document.getElementById("toast").hidden = false;
+        document.getElementById("email").classList.add("field-error");
+      }
+      // Runs axe the way background/a11y.ts does, and writes the same shape.
+      if (q.get("measure")) {
+        const s = document.createElement("script");
+        s.src = "/dist/axe.min.js";
+        s.onload = async () => {
+          const r = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] }, resultTypes: ["violations"] });
+          const rect = (t) => {
+            if (t.length !== 1 || typeof t[0] !== "string") return null;
+            const el = document.querySelector(t[0]);
+            if (!el) return null;
+            const b = el.getBoundingClientRect();
+            return b.width < 1 || b.height < 1 || b.bottom < 0 || b.top > innerHeight ? null : { x: b.left, y: b.top, w: b.width, h: b.height };
+          };
+          const out = {
+            violations: r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, description: v.description, helpUrl: v.helpUrl, tags: v.tags, nodeCount: v.nodes.length,
+              nodes: v.nodes.slice(0, 25).map((n) => ({ target: n.target.map((t) => (Array.isArray(t) ? t.join(" ⟫ ") : t)).join(" → "), html: n.html.slice(0, 400), failureSummary: (n.failureSummary || "").slice(0, 800), rect: rect(n.target) })) })),
+            passes: r.passes.length, incomplete: r.incomplete.length, engine: `axe-core ${r.testEngine.version}`, viewport: { width: innerWidth, height: innerHeight, dpr: 1 },
+          };
+          document.getElementById("axe-results").textContent = JSON.stringify(out);
+        };
+        document.head.append(s);
+      }
+    </script>
+  </body>
+</html>
