@@ -40,9 +40,11 @@ export async function record(tabId: number, event: RecorderEvent): Promise<void>
   } else if (event.kind === "network") {
     const { kind: _k, ...entry } = event;
     log.network.push(entry);
-  } else {
+  } else if (event.kind === "step") {
     const { kind: _k, ...entry } = event;
     log.steps.push(entry);
+  } else {
+    return; // flow actions go to the flow being recorded, not the page log
   }
   prune(log);
   dirty.add(tabId);

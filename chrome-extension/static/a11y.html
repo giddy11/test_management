@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Accessibility check · ServiceDesk4u</title>
+    <link rel="icon" href="icons/icon32.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      body { background: var(--bg-soft); }
+      .top { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: var(--bg); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 3; }
+      .top #page { flex: 1; text-align: right; }
+      .layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(380px, 1fr); gap: 20px; padding: 20px; align-items: start; }
+      @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } .left { position: static !important; } }
+      .left { position: sticky; top: 64px; display: flex; flex-direction: column; gap: 10px; }
+      .shot { position: relative; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--bg); }
+      .shot canvas { display: block; width: 100%; height: auto; }
+      .right { display: flex; flex-direction: column; gap: 12px; }
+      .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+      .stat { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; text-align: center; }
+      .stat .n { font-size: 22px; font-weight: 700; line-height: 1.1; }
+      .stat.critical .n { color: #b91c1c; } .stat.serious .n { color: #c2410c; } .stat.moderate .n { color: #a16207; } .stat.minor .n { color: var(--muted); }
+      .score { display: flex; align-items: center; gap: 14px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+      .ring { --p: 0; width: 64px; height: 64px; border-radius: 50%; background: conic-gradient(var(--c, var(--ok)) calc(var(--p) * 1%), var(--bg-soft) 0); display: grid; place-items: center; flex: none; }
+      .ring span { width: 50px; height: 50px; border-radius: 50%; background: var(--bg); display: grid; place-items: center; font-weight: 700; font-size: 16px; }
+      .rule { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+      .rule.selected { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
+      .rule.filed { opacity: 0.75; }
+      .rule .head { display: flex; gap: 8px; align-items: flex-start; }
+      .rule .head input { margin-top: 3px; }
+      .impact { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; text-transform: capitalize; white-space: nowrap; }
+      .impact.critical { background: #fee2e2; color: #b91c1c; } .impact.serious { background: #ffedd5; color: #c2410c; } .impact.moderate { background: #fef9c3; color: #a16207; } .impact.minor { background: var(--bg-soft); color: var(--muted); }
+      @media (prefers-color-scheme: dark) { .impact.critical { background: #3b1414; color: #fca5a5; } .impact.serious { background: #3a2010; color: #fdba74; } .impact.moderate { background: #33290e; color: #fde047; } }
+      .node { border-top: 1px dashed var(--border); padding-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+      .node code { white-space: pre-wrap; word-break: break-all; display: block; padding: 4px 6px; }
+      .file-bar { position: sticky; bottom: 0; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 -4px 12px rgb(0 0 0 / 0.06); }
+      code { font: 12px ui-monospace, Consolas, monospace; background: var(--bg-soft); border-radius: 4px; }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brandbar">
+        <img src="icons/icon32.png" alt="" />
+        <span class="name">Accessibility check</span>
+        <span id="env" class="badge test hidden">TEST</span>
+      </div>
+      <div id="page" class="muted small ellipsis"></div>
+    </header>
+    <div class="layout">
+      <section class="left" id="left"></section>
+      <section class="right" id="right"><div class="loading"><span class="spinner"></span> Loading…</div></section>
+    </div>
+    <script src="a11y.js"></script>
+  </body>
+</html>

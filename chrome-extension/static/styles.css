@@ -139,3 +139,10 @@ label.choice { display: flex; gap: 8px; align-items: flex-start; font-weight: 40
 .expected-box { background: var(--ok-soft); border-radius: 6px; padding: 6px 8px; }
 .or { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+/* v3: page awareness */
+.page-aware { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-soft); }
+.page-aware select.small { padding: 3px 6px; font-size: 12px; width: auto; max-width: 100%; flex: 1; min-width: 0; }
+.page-bugs { display: flex; flex-direction: column; gap: 3px; }
+.page-bug { display: flex; gap: 6px; align-items: baseline; color: var(--text); }
+.page-bug:hover { color: var(--brand); }

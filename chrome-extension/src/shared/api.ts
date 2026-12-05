@@ -21,6 +21,7 @@ import type {
   CheckStatus,
   CatalogCategory,
   CreateBugBody,
+  CreateTestCaseBody,
   FeatureDraft,
   FeatureRequestItem,
   GuideDetail,
@@ -36,6 +37,9 @@ import type {
   TestRun,
   TicketDiagnosis,
   TicketItem,
+  TestCaseDraft,
+  TestCaseDraftBody,
+  TestSuite,
   Tokens,
   WorkItem,
   WorkKind,
@@ -174,6 +178,25 @@ export class Client {
     const form = new FormData();
     for (const f of files) form.append("images", f.blob, f.name);
     return this.call("POST", `/api/v1/bugs/${bugId}/attachments`, form, 120_000);
+  }
+
+  // Open (not yet fixed) bugs whose page address contains `page`.
+  bugsOnPage(projectId: string, page: string): Promise<BugItem[]> {
+    return this.call("GET", `/api/v1/bugs?projectId=${encodeURIComponent(projectId)}&pending=true&searchBy=page&search=${encodeURIComponent(page.slice(0, 300))}&limit=20`);
+  }
+
+  // ── Test cases (v3: recorded flows and testing sessions) ─────────────────
+
+  listSuites(projectId: string): Promise<TestSuite[]> {
+    return this.call("GET", `/api/v1/test-suites?projectId=${encodeURIComponent(projectId)}&limit=100`);
+  }
+
+  createTestCase(body: CreateTestCaseBody): Promise<{ id: string; title: string }> {
+    return this.call("POST", "/api/v1/test-cases", body);
+  }
+
+  draftTestCases(body: TestCaseDraftBody): Promise<TestCaseDraft> {
+    return this.call("POST", "/api/v1/ai/test-case-draft", body, 120_000);
   }
 
   // ── Bugs and feature requests: retesting a fix ───────────────────────────

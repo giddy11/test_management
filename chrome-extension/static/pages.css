@@ -1,0 +1,52 @@
+/* pages.css: layout shared by flow.html and session.html (v3). */
+body { background: var(--bg-soft); }
+.top { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: var(--bg); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 3; }
+.top #page { flex: 1; text-align: right; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 1fr); gap: 20px; padding: 20px; align-items: start; }
+@media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+.panel { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.panel > h2 { margin: 0; font-size: 15px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: -4px -4px 4px; }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 10px; }
+.tabs button.on { border-bottom-color: var(--brand); color: var(--brand); font-weight: 600; }
+pre.code { margin: 0; padding: 12px; background: #0f172a; color: #e2e8f0; border-radius: var(--radius); font: 12px/1.5 ui-monospace, Consolas, monospace; overflow: auto; max-height: 60vh; white-space: pre; }
+pre.code .c { color: #94a3b8; }
+pre.code .s { color: #86efac; }
+pre.code .todo { color: #fbbf24; }
+code { font: 12px ui-monospace, Consolas, monospace; background: var(--bg-soft); border-radius: 4px; padding: 0 3px; }
+
+/* Recorded steps */
+.steps { display: flex; flex-direction: column; gap: 6px; counter-reset: step; }
+.step { display: grid; grid-template-columns: 28px 22px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.step.check { border-left: 3px solid var(--ok); }
+.step .n { counter-increment: step; color: var(--muted); font-size: 12px; text-align: right; padding-top: 6px; }
+.step .n::before { content: counter(step) "."; }
+.step .icon { padding-top: 4px; text-align: center; }
+.step .body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.step .body input { width: 100%; }
+.step .tools { display: flex; gap: 2px; }
+.step .tools button { padding: 2px 6px; font-size: 12px; }
+.step .where { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Session timeline */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+.stat { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; text-align: center; }
+.stat .n { font-size: 20px; font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips button { border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+.chips button.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.timeline { display: flex; flex-direction: column; gap: 0; border-left: 2px solid var(--border); margin-left: 52px; }
+.ev { position: relative; padding: 6px 0 6px 16px; display: flex; flex-direction: column; gap: 4px; }
+.ev .at { position: absolute; left: -54px; top: 7px; width: 44px; text-align: right; font: 11px ui-monospace, Consolas, monospace; color: var(--muted); }
+.ev::before { content: ""; position: absolute; left: -6px; top: 11px; width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
+.ev.bug::before { background: var(--bad); } .ev.question::before { background: #7c3aed; } .ev.idea::before { background: #f59e0b; } .ev.note::before { background: var(--brand); }
+.ev.error::before, .ev.request::before { background: #fca5a5; } .ev.page::before { background: var(--ok); }
+.ev.minor { color: var(--muted); font-size: 12px; }
+.ev .note-text { white-space: pre-wrap; }
+.ev.bug .note-text, .ev.question .note-text, .ev.idea .note-text, .ev.note .note-text { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
+.ev.bug .note-text { border-color: var(--bad); }
+.ev img.thumb { max-width: 260px; border: 1px solid var(--border); border-radius: 6px; cursor: zoom-in; }
+.lightbox { position: fixed; inset: 0; background: rgb(0 0 0 / 0.8); display: grid; place-items: center; z-index: 10; cursor: zoom-out; padding: 20px; }
+.lightbox img { max-width: 100%; max-height: 100%; border-radius: 6px; }
+.case-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); }
+.case-card.saved { border-color: var(--ok); }

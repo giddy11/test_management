@@ -134,6 +134,28 @@ export const featureRequestDraftSchema = z.object({
 
 export type FeatureRequestDraftBody = z.infer<typeof featureRequestDraftSchema>["body"];
 
+// Test cases from the Chrome extension: a recorded flow (its actions) or an
+// exploratory session (notes, plus the actions taken).
+export const testCaseDraftSchema = z.object({
+  body: z
+    .object({
+      projectId: z.string().uuid(),
+      suiteId: z.string().uuid().optional(),
+      source: z.enum(["flow", "session"]),
+      steps: z.array(z.string().trim().max(300)).max(120).optional(),
+      notes: optionalText(8000),
+      intent: optionalText(1000),
+      pageTitle: optionalText(200),
+      pageAddress: optionalText(500),
+    })
+    .refine((b) => Boolean(b.steps?.some((s) => s) || b.notes), {
+      message: "Record some steps or write some notes first",
+      path: ["steps"],
+    }),
+});
+
+export type TestCaseDraftBody = z.infer<typeof testCaseDraftSchema>["body"];
+
 // ── Usage report ──────────────────────────────────────────────────────────────
 
 export const usageReportSchema = z.object({

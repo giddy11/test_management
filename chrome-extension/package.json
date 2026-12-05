@@ -1,7 +1,7 @@
 {
   "name": "servicedesk4u-chrome",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "ServiceDesk4u for Chrome: report bugs from the page you're testing, follow testing guides in the side panel, and keep an eye on your work.",
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
     "typescript": "^5.6.0"
   },
   "dependencies": {
+    "axe-core": "^4.14.1",
     "rrweb": "^2.3.1",
     "rrweb-player": "^2.3.1"
   }

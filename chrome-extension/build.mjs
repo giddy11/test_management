@@ -9,7 +9,11 @@ const minify = process.argv.includes("--minify");
 
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist", { recursive: true });
-const copyStatic = () => cpSync("static", "dist", { recursive: true });
+const copyStatic = () => {
+  cpSync("static", "dist", { recursive: true });
+  // The accessibility engine, injected into the page only when you run a check.
+  cpSync("node_modules/axe-core/axe.min.js", "dist/axe.min.js");
+};
 copyStatic();
 
 const options = {
@@ -21,6 +25,9 @@ const options = {
     options: "src/options/options.ts",
     replay: "src/replay/replay.ts",
     create: "src/create/create.ts",
+    a11y: "src/a11y/a11y.ts",
+    flow: "src/flow/flow.ts",
+    session: "src/session/session.ts",
     // Content scripts: the hook runs in the page's own world (to see its
     // console and requests), the recorder in the extension's isolated world.
     "content/pageHook": "src/content/pageHook.ts",

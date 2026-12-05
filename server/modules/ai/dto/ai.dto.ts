@@ -6,6 +6,7 @@ import type { AiCredential } from "../entities/aiCredential.entity";
 import type { AiKeySource } from "../domain/aiErrors";
 import type { BugReportDraft } from "../domain/bugReportDraft";
 import type { FeatureRequestDraft } from "../domain/featureRequestDraft";
+import type { TestCaseDraft } from "../domain/testCaseDraft";
 
 export interface AiCredentialDTO {
   provider: AiProviderId;
@@ -48,6 +49,7 @@ export interface AiModelListDTO {
 // imagesIgnored: the model couldn't read the screenshots and answered without them.
 export type BugReportDraftDTO = BugReportDraft & AiDraftMeta & { imagesIgnored: boolean };
 export type FeatureRequestDraftDTO = FeatureRequestDraft & AiDraftMeta;
+export type TestCaseDraftDTO = TestCaseDraft & AiDraftMeta;
 
 export interface AiDraftMeta {
   provider: AiProviderId;

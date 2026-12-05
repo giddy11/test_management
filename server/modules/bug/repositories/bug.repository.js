@@ -69,6 +69,10 @@ class BugRepository {
         qb.innerJoin("bug.testCase", "testCase", "testCase.deletedAt IS NULL")
           .innerJoin("testCase.suite", "suite", "suite.deletedAt IS NULL")
           .andWhere("suite.name ILIKE :search", { search: `%${search}%` });
+      } else if (searchBy === "page") {
+        // A literal match: % and _ in an address are not wildcards.
+        const literal = search.replace(/[\\%_]/g, (c) => `\\${c}`);
+        qb.andWhere("(bug.environment ILIKE :page OR bug.description ILIKE :page)", { page: `%${literal}%` });
       } else {
         qb.andWhere("bug.title ILIKE :search", { search: `%${search}%` });
       }

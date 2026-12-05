@@ -54,6 +54,8 @@ export const PROMPT_TAGS = [
   "known_tickets",
   // Attachments the agents can open (bugs, feature requests, tickets)
   "attachments",
+  // Test cases from the Chrome extension (a recorded flow, a testing session)
+  "recorded_flow",
 ] as const;
 
 const TAG_PATTERN = new RegExp(`<\\/?(${PROMPT_TAGS.join("|")})\\b`, "gi");

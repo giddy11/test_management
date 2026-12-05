@@ -7,10 +7,17 @@
 import type { Capture, Draft } from "./types";
 
 const DB = "servicedesk4u";
-const VERSION = 1;
+// 2: v3 added accessibility scans, recorded flows and testing sessions.
+const VERSION = 2;
 const CAPTURES = "captures";
 const DRAFTS = "drafts";
 const KEEP_CAPTURES = 8;
+
+// v3 stores, all keyed by id with a createdAt index. Session screenshots are
+// kept apart from their session so adding a note doesn't rewrite megabytes.
+export type ItemStore = "scans" | "flows" | "sessions" | "shots";
+const ITEM_STORES: ItemStore[] = ["scans", "flows", "sessions", "shots"];
+const KEEP: Record<ItemStore, number> = { scans: 10, flows: 20, sessions: 20, shots: 400 };
 
 let opening: Promise<IDBDatabase> | null = null;
 
@@ -21,6 +28,7 @@ function db(): Promise<IDBDatabase> {
       const d = req.result;
       if (!d.objectStoreNames.contains(CAPTURES)) d.createObjectStore(CAPTURES, { keyPath: "id" }).createIndex("createdAt", "createdAt");
       if (!d.objectStoreNames.contains(DRAFTS)) d.createObjectStore(DRAFTS, { keyPath: "id" });
+      for (const name of ITEM_STORES) if (!d.objectStoreNames.contains(name)) d.createObjectStore(name, { keyPath: "id" }).createIndex("createdAt", "createdAt");
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => {
@@ -87,4 +95,27 @@ export async function deleteDraft(id: string): Promise<void> {
 export async function takeDraft(id: string): Promise<Draft | undefined> {
   const draft = (await run<Draft>(DRAFTS, "readonly", (s) => s.get(id))) ?? undefined;
   return draft;
+}
+
+// ── v3: scans, flows, sessions ───────────────────────────────────────────────
+
+export async function putItem<T extends { id: string; createdAt: number }>(store: ItemStore, item: T): Promise<void> {
+  await run(store, "readwrite", (s) => s.put(item));
+  const keys = ((await run(store, "readonly", (s) => s.index("createdAt").getAllKeys())) ?? []) as string[];
+  const extra = keys.slice(0, Math.max(0, keys.length - KEEP[store]));
+  if (extra.length) await run(store, "readwrite", (s) => void extra.forEach((k) => s.delete(k)));
+}
+
+export async function getItem<T>(store: ItemStore, id: string): Promise<T | undefined> {
+  return ((await run<T>(store, "readonly", (s) => s.get(id))) ?? undefined) as T | undefined;
+}
+
+export async function deleteItem(store: ItemStore, id: string): Promise<void> {
+  await run(store, "readwrite", (s) => s.delete(id));
+}
+
+// Newest first.
+export async function listItems<T extends { createdAt: number }>(store: ItemStore): Promise<T[]> {
+  const all = ((await run<T[]>(store, "readonly", (s) => s.getAll())) ?? []) as T[];
+  return all.sort((a, b) => b.createdAt - a.createdAt);
 }

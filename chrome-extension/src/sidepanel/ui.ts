@@ -3,6 +3,7 @@
 import { type Client, errorText } from "../shared/api";
 import { clear, h, openTab } from "../shared/dom";
 import { endpoints } from "../shared/settings";
+import { siteProject } from "../shared/siteProject";
 import type { Project } from "../shared/types";
 
 export const PROJECT_KEY = "sidepanel:project";
@@ -43,9 +44,11 @@ export async function projectPicker(client: Client, box: HTMLElement, onPick: (p
     clear(box, h("p", { class: "muted" }, "You're not in any project yet."));
     return;
   }
+  // The project of the site you're on, else the one picked last.
+  const onSite = await siteProject((await activeTab())?.url);
   const remembered = (await chrome.storage.local.get(PROJECT_KEY))[PROJECT_KEY] as string | undefined;
   const select = h("select", {}, projects.map((p) => h("option", { value: p.id }, p.name)));
-  select.value = projects.some((p) => p.id === remembered) ? remembered! : projects[0]!.id;
+  select.value = [onSite, remembered].find((id) => id && projects.some((p) => p.id === id)) ?? projects[0]!.id;
   select.addEventListener("change", () => {
     void chrome.storage.local.set({ [PROJECT_KEY]: select.value });
     onPick(select.value, projects);

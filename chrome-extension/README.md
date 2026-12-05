@@ -11,7 +11,14 @@ The browser side of ServiceDesk4u, for testers, support agents, approvers and an
 - **Desktop notifications.** You get the same notifications as the bell in the web app (a fix to retest, an SLA about to breach, an approval waiting) even with no ServiceDesk4u tab open.
 - **Testing guides** in the side panel, as in v1.
 
-**Status:** v0.2.0. It isn't on the Chrome Web Store yet.
+New in v3:
+
+- **It knows the page you're on.** The popup and the side panel pick the project that goes with the site, and show **"🐞 N open bugs on this page"** so you check before filing a duplicate. The report page asks *"Already open on this page: is it one of these?"*
+- **Record a flow as a test case.** Click through a flow once. You get numbered steps you can edit, with checks (**Shift+Alt+click** any text to check that it's shown). Save it to a suite as a test case, with the AI writing it up if you like, or copy it as **Cypress** or **Playwright** code.
+- **Exploratory testing sessions.** Set a charter and a timebox, then test freely. Jot notes as 📝 note, 🐞 bug, ❓ question or 💡 idea. Pages, clicks, console errors, failed requests and screenshots are gathered for you on a timeline. At the end you get a report (download it as HTML or copy it as Markdown), each bug note can become a bug in one click, and the AI drafts test cases from the session.
+- **Accessibility check.** Runs axe-core on the page against WCAG 2.2 A/AA plus best practices. The failing elements are outlined on a screenshot, each rule comes with its WCAG criterion and how to fix it, and you file them as bugs, one per rule or all together. Rules already filed for that page are flagged.
+
+**Status:** v0.3.0. It isn't on the Chrome Web Store yet.
 
 ## Using it
 
@@ -31,7 +38,7 @@ The browser side of ServiceDesk4u, for testers, support agents, approvers and an
 
    Developers click **Watch replay** on the bug's attachments in the web app.
 
-**The side panel** has five tabs. Open it from the icon → **Side panel**, or right-click → **ServiceDesk4u** → **Open the side panel**.
+**The side panel** has six tabs. Open it from the icon → **Side panel**, or right-click → **ServiceDesk4u** → **Open the side panel**. A strip at the top follows the tab you're on: the project for that site (change it there, and it's remembered for the site) and the open bugs reported on that page.
 
 | Tab | What |
 |---|---|
@@ -40,8 +47,29 @@ The browser side of ServiceDesk4u, for testers, support agents, approvers and an
 | 🔁 Retest | Bugs you reported that are Fixed, and feature requests ready for review; **It's fixed** or **Still broken** |
 | 🎫 Tickets | Customer tickets assigned to you, with the AI diagnosis and suggested reply |
 | 🖥️ IT | Approvals waiting for you, your open IT requests, **Raise an IT request**. Only shown where the service desk is in use |
+| 🧭 Explore | Exploratory sessions, **Record a flow**, the accessibility check, and your recent ones of each |
 
 The numbers on the tabs are what's waiting. The popup also shows a green banner when fixes are waiting for you to retest.
+
+**Record a flow as a test case:**
+
+1. On a site with recording on, go to **Explore** → **Record a flow on this page**. The popup's **Record flow** button opens the same place. If recording is off for the site, it offers to turn it on. The toolbar icon shows **REC** on that tab.
+2. Do the steps. Text you type is recorded (it's the test data), but passwords never are: the exported tests read them from `PASSWORD` in the environment. To add a check, **Shift+Alt+click** text on the page, or type it into **+ Check**. A page that loads straight after a click is added as an address check.
+3. Click **Stop and turn into a test**. `flow.html` opens:
+   - **Steps:** reword them, change the typed values, reorder, delete, add checks
+   - **📋 Test case:** pick a project and suite, optionally **✨ Write it up with AI**, then **Save test case**
+   - **Cypress / Playwright:** **Copy**, or download a `.cy.ts` / `.spec.ts` file. Locators prefer a `data-testid`, then role and name, then a CSS selector that doesn't depend on position. A selector based on position is flagged with a `TODO` comment.
+
+**Exploratory session:** **Explore** → write a charter (*Explore <area> with <resources> to discover <information>*), pick a timebox and **▶ Start session**. Add notes as you go (**Enter** adds). Everything in that browser window goes on the timeline. When the timebox runs out you get a desktop notification, but the session keeps going until you click **■ End session**. Closing the window also ends it, and nothing is lost. `session.html` then shows the timeline with filters, **Report as bug…** on each bug note, **✨ Draft test cases with AI**, **⬇ Download report (HTML)** and **Copy as Markdown**.
+
+**Accessibility check:** start it from the popup (**♿ Accessibility**), right-click → **ServiceDesk4u** → **Check accessibility of this page**, or the Explore tab. `a11y.html` opens with:
+
+- a score and a count of problems by impact
+- the screenshot, with the selected rule's elements outlined and numbered
+- **Show on page** for each element
+- **File N bugs**. Critical and serious rules are ticked to start with. Each bug gets the failing elements, how to fix them, the outlined screenshot and the raw results as JSON.
+
+Severity follows axe's impact: critical → Critical/High, serious → Major/Medium, moderate → Minor/Low, minor → Trivial/Low.
 
 **New requests:**
 
@@ -90,6 +118,9 @@ How each part is handled:
   - each attachment can be unticked
 - **Privacy settings:** **Settings → Session replay** turns replays off, or hides all page text in them (for pages showing customer data).
 - **What the AI sees:** a smaller copy of the marked-up screenshot, plus a short list of the errors and failed requests. It never sees the replay.
+- **Recording a flow** (only while you record one, on that tab) also records what you type, because a test needs its data. Password and card fields are never recorded. **✨ Write it up with AI** sends the step texts, which include those typed values: check them on the Steps list first.
+- **Exploratory sessions** keep their timeline and screenshots on this computer (the newest 20 sessions; screenshots as JPEG). Drafting test cases sends the charter, your notes, the page titles and paths, and the step texts. It doesn't send screenshots, errors or requests.
+- **Accessibility checks** run axe-core inside the page. Nothing leaves the browser until you file a bug.
 
 Turning a site off gives its permission back to Chrome. The extension can reach two sites without asking: the production ServiceDesk4u API and Cloudinary, where bug attachments are stored (needed to play replays). Your sign-in is kept in `chrome.storage.local`, one per API address.
 
@@ -144,7 +175,7 @@ npm run typecheck
 | `activeTab` | screenshot the page when you ask |
 | `scripting` | read the window size; record on the sites you allowed |
 | `storage` | sign-in, settings, the 20-minute log |
-| `sidePanel` | guides, runs, retests, tickets, IT |
+| `sidePanel` | guides, runs, retests, tickets, IT, exploratory sessions and flow recording |
 | `alarms` | refresh the badge, check for notifications |
 | `contextMenus` | the right-click items |
 | `notifications` | desktop notifications |
@@ -169,11 +200,19 @@ npm run typecheck
 | `src/report/` | The report page: markup (`annotate.ts`), attachments and replay zip (`attachments.ts`), adding evidence to a reopened bug (`evidence.ts`), the form (`report.ts`) |
 | `src/replay/replay.ts` | `replay.html`: plays a replay from a capture or an attached zip, with what happened alongside |
 | `src/create/create.ts` | `create.html`: feature request (AI write-up) and IT request (AI intake and catalog form) |
-| `src/sidepanel/` | Side panel shell and tabs: guides (`sidepanel.ts`), `runs.ts`, `retest.ts`, `tickets.ts`, `it.ts` |
+| `src/sidepanel/` | Side panel shell and tabs: guides (`sidepanel.ts`), `runs.ts`, `retest.ts`, `tickets.ts`, `it.ts`, `explore.ts` |
+| `src/background/a11y.ts` | Accessibility check: screenshot, injects `axe.min.js` (from `axe-core`, MPL-2.0), runs it, measures each failing element → IndexedDB, opens `a11y.html#<id>` |
+| `src/background/flow.ts` | The flow being recorded (`chrome.storage.session`), turning recorder actions into steps, saving it to IndexedDB and opening `flow.html#<id>` |
+| `src/background/explore.ts` | The running session (`chrome.storage.local`, so it survives a restart): notes, timeline, screenshots (IndexedDB), the timebox alarm |
+| `src/a11y/a11y.ts` | `a11y.html`: results, outlines, filing bugs |
+| `src/flow/` | `flow.html`: editing steps, saving a test case (`flow.ts`); Cypress and Playwright code (`exporters.ts`) |
+| `src/session/session.ts` | `session.html`: timeline, report bug notes, AI test cases, HTML and Markdown export |
+| `src/shared/siteProject.ts`, `pageAware.ts` | The project for each site, and the "open bugs on this page" box |
+| `src/shared/testCases.ts` | The test case form and project → suite picker that flows and sessions share |
 | `src/popup/popup.ts` | Report buttons, recording, quick requests, retest banner, assigned work |
 | `src/options/options.ts` | Environment, recorded sites, replay, notifications, screenshot access |
 | `src/shared/api.ts` | API client. The server rotates refresh tokens, so refreshes are serialised across all extension pages with a Web Lock |
-| `src/shared/captureStore.ts` | IndexedDB for captures and drafts |
+| `src/shared/captureStore.ts` | IndexedDB for captures, drafts and (v3) accessibility checks, flows, sessions and session screenshots |
 | `src/shared/zip.ts` | Minimal zip writer and reader (CompressionStream) |
 
 **Server and web-app changes made for v2:**
@@ -181,6 +220,11 @@ npm run typecheck
 - `POST /api/v1/auth/extension-session` (`server/modules/auth`), with unit tests in `auth.service.spec.js`
 - `client/src/pages/auth/ConnectExtensionPage.tsx` (route `/connect-extension`)
 - `client/src/components/bugs/SessionReplayDialog.tsx`: **Watch replay** on bug attachments; uses `rrweb-player`, loaded lazily
+
+**Server changes made for v3:**
+
+- `GET /api/v1/bugs?searchBy=page&search=<host/path>`: open bugs whose environment or description holds that page address. `%` and `_` are matched literally (`server/modules/bug`).
+- `POST /api/v1/ai/test-case-draft`, AI feature `test_case_draft`: one case from a recorded flow, or up to 8 from a session (`server/modules/ai/domain/testCaseDraft.ts`), with tests in `server/modules/ai/tests/testCaseDraft.spec.ts`. The feature shows in the web app's AI settings as *Test cases from the browser (Chrome)*.
 
 **Other endpoints used:**
 
@@ -194,7 +238,8 @@ npm run typecheck
   - `bugs/:id/attachments` (GET and POST)
   - `POST bugs/:id/comments`, `POST bugs/:id/review`
 - **Feature requests:** `GET feature-requests/:id`, `POST feature-requests`, `POST feature-requests/:id/review`
-- **AI drafts:** `ai/bug-report-draft`, `ai/feature-request-draft`
+- **AI drafts:** `ai/bug-report-draft`, `ai/feature-request-draft`, `ai/test-case-draft`
+- **Test cases:** `GET test-suites?projectId`, `POST test-cases`
 - **Tickets:** `GET feedback/:id`, `PATCH feedback/:id`, `ticket-agent/tickets/:id/diagnoses`, `ticket-links`, `ticket-links/similar`
 - **Service desk:** `service-desk/counts`, `/catalog`, `/ai/intake`, `/requests`, `/approvals`; `requests/:id/approve`, `requests/:id/reject`
 
@@ -211,6 +256,14 @@ Extension pages reach the API from a `chrome-extension://` origin. Hosts in `hos
 | CSS-in-JS apps change styles without touching the DOM | The replay recorder runs in the page's own world, so it sees those style changes |
 | A service worker can't keep a live connection | Notifications are polled once a minute. The first check after sign-in only records where to start, so you don't get a burst of old ones. At most 3 are shown at once, with the rest rolled into one |
 | Google-only accounts have no password | Sign in through the website (above) |
+| A bug description holds 3,000 characters; environment 255 | Accessibility bugs list up to 8 elements per rule, then 3, then cut. One bug for many rules shows fewer elements per rule until it fits. The full results go in `a11y-results.json` |
+| axe can report hundreds of elements for one rule | 25 per rule are kept (the total is shown), and only those on screen are outlined |
+| Elements in iframes or shadow DOM can't be outlined or shown | They're listed with their path (`frame → element`), without **Show on page** |
+| The side panel can't take screenshots or inject scripts on its own (`activeTab` comes from the icon, the shortcut or the right-click menu) | The check from the side panel works on sites with recording on, and says so otherwise. Session screenshots ask for **capture any page** when you start; without it the session runs with no screenshots |
+| A test case takes at least one step and an expected result; the AI takes 120 steps × 300 characters and 8,000 characters of notes | Flows stop at 150 steps. The AI gets the first 120 steps of a flow, or an even spread of a session's steps. Session notes drop page lines first, then get trimmed. The form checks before saving |
+| A busy session could fill storage | Up to 300 notes and 600 other events (the dropped count is shown), 80 screenshots per session, the newest 20 sessions and 400 screenshots overall |
+| Typing in the same field fires many events | One step per field. Typing in it again replaces the step; **Enter** writes the text down before the key |
+| Generated ids (`:r1:`, long hex) change between builds | The recorder skips them for selectors and prefers test ids, `name`, `aria-label` and `href` |
 
 ## Known limits
 
@@ -219,3 +272,7 @@ Extension pages reach the API from a `chrome-extension://` origin. Hosts in `hos
 - **Replay length.** A replay only covers the last 30–60 seconds, and only from when recording was turned on and the page was reloaded.
 - **Google sign-in on custom addresses.** Sign-in through the website only works from addresses listed in the manifest's `externally_connectable`: the production site and localhost. For any other web-app address, add it there and rebuild.
 - **Notification delay.** Notifications can arrive up to a minute late.
+- **Automated accessibility checks** catch about a third of problems. Keyboard and screen-reader testing are still needed.
+- **Flows across sites.** A flow is recorded only on sites with recording on. Steps on another site (a payment page, say) aren't captured.
+- **Sessions and page titles.** Without the "capture any page" permission, Chrome hides the address and title of tabs on sites without recording on, so those pages don't appear on the timeline.
+- **"Open bugs on this page"** matches the page address the extension writes into a bug's environment. Bugs filed elsewhere without it aren't found.

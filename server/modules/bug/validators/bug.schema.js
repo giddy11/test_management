@@ -66,8 +66,10 @@ const fetchBugsSchema = z.object({
     priority: z.enum(enums.bugPriority).optional(),
     assignedToId: z.string().uuid().optional(),
     search: z.string().optional(),
-    // Which field `search` is matched against.
-    searchBy: z.enum(["title", "reporter", "assignee", "suite"]).default("title"),
+    // Which field `search` is matched against. "page": a page address in the
+    // bug's environment or description (the Chrome extension writes the page
+    // into both), for "open bugs on this page".
+    searchBy: z.enum(["title", "reporter", "assignee", "suite", "page"]).default("title"),
     // Narrows to bugs not yet Fixed/Verified/Closed — the tab-count "pending" figure.
     pending: z.coerce.boolean().optional(),
   }),

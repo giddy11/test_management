@@ -67,6 +67,12 @@ export const AI_FEATURES = [
     description:
       "From the ServiceDesk4u VS Code extension: reads the code to work out what a customer ticket really is, and drafts the reply. Read-only; the customer's contact details are never sent. Priced per step.",
   },
+  {
+    id: "test_case_draft",
+    label: "Test cases from the browser (Chrome)",
+    description:
+      "From the ServiceDesk4u Chrome extension: turns a recorded flow, or the notes from an exploratory testing session, into test cases to review and save.",
+  },
 ] as const
 
 export type AiFeature = (typeof AI_FEATURES)[number]["id"]

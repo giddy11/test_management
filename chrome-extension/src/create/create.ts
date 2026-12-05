@@ -14,6 +14,7 @@ import { deleteDraft, takeDraft } from "../shared/captureStore";
 import { $, clear, h, openTab } from "../shared/dom";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
+import { setSiteProject, siteProject } from "../shared/siteProject";
 import type { CatalogCategory, CatalogField, CatalogItem, Draft, FeatureDraft, IntakeSuggestion, Project, RequestPriority, SimilarTicket } from "../shared/types";
 
 const main = $("#main");
@@ -99,9 +100,10 @@ async function buildFeature(client: Client): Promise<void> {
     return;
   }
   const { appUrl } = await endpoints();
+  const onSite = await siteProject(draft.url);
   const remembered = (await chrome.storage.local.get(PROJECT_KEY))[PROJECT_KEY] as string | undefined;
   const project = h("select", {}, projects.map((p) => h("option", { value: p.id }, p.name)));
-  project.value = projects.some((p) => p.id === remembered) ? remembered! : projects[0]!.id;
+  project.value = [onSite, remembered].find((id) => id && projects.some((p) => p.id === id)) ?? projects[0]!.id;
   project.addEventListener("change", () => void chrome.storage.local.set({ [PROJECT_KEY]: project.value }));
 
   const rough = h("textarea", { rows: 4, maxlength: 3000, placeholder: "What would you like, and why? A sentence or two is enough." });
@@ -208,6 +210,7 @@ async function buildFeature(client: Client): Promise<void> {
         ...(category.value.trim() ? { category: category.value.trim() } : {}),
         ...(includeLink.checked && /^https?:\/\//.test(draft.url) ? { referenceLinks: [draft.url.slice(0, 2000)] } : {}),
       });
+      await setSiteProject(draft.url, fr.projectId);
       showDone(`${fr.referenceCode} sent`, `${appUrl}/projects/${fr.projectId}/feature-requests/${fr.id}`);
     } catch (e) {
       submit.disabled = false;

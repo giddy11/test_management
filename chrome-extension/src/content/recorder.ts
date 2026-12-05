@@ -6,8 +6,12 @@
 //     reproduce": "Click the "Save" button", "Type in the "Email" field",
 //     "Choose "Lagos" in "City"". What was typed is never recorded, only
 //     which field; password fields are named but nothing more.
+//   - while you record a flow on this tab (and only then), also sends each
+//     action with a way to find its element again and what was typed, so it
+//     can become a test case and Cypress/Playwright code. Password values are
+//     still never sent. Shift+Alt+click on text adds a check that it's shown.
 import { getSettings, onSettingsChanged } from "../shared/settings";
-import type { RecorderEvent } from "../shared/types";
+import type { FlowActionEvent, FlowTarget, RecorderEvent } from "../shared/types";
 import { REPLAY_CONFIG, REPLAY_HELLO, REPLAY_REQUEST, REPLAY_RESPONSE, type ReplayConfig } from "./bridge";
 
 const EVENT = "__servicedesk4u_recorder";
@@ -98,6 +102,190 @@ declare global {
 
   // A full page load is a step too ("Open /contacts").
   step(`Open ${location.pathname}${location.search ? "?…" : ""}`);
+
+  // ── Flow recording ──────────────────────────────────────────────────────────
+  let flowOn = false;
+  const typed = new WeakMap<Element, string>(); // the value last sent per field
+  const here = () => `${location.origin}${location.pathname}`;
+  const flow = (action: FlowActionEvent) => {
+    if (flowOn) send({ kind: "flow", action });
+  };
+  const setFlow = (on: boolean) => {
+    const was = flowOn;
+    flowOn = on;
+    if (on && !was) flow({ kind: "load", t: Date.now(), url: here(), title: document.title.slice(0, 200) });
+  };
+  chrome.runtime.onMessage.addListener((message: { type?: string; on?: boolean }) => {
+    if (message?.type === "flow:mode") setFlow(Boolean(message.on));
+    return false;
+  });
+  try {
+    chrome.runtime.sendMessage({ type: "flow:query" }).then((r: { on?: boolean } | undefined) => setFlow(Boolean(r?.on)), () => undefined);
+  } catch {
+    /* orphaned */
+  }
+
+  const fill = (el: HTMLInputElement | HTMLTextAreaElement) => {
+    const secret = el instanceof HTMLInputElement && (el.type === "password" || /cc-|one-time-code/.test(el.autocomplete));
+    const value = secret ? "" : el.value.slice(0, 500);
+    if (typed.get(el) === (secret ? `•${el.value.length}` : value)) return;
+    typed.set(el, secret ? `•${el.value.length}` : value);
+    const name = fieldName(el);
+    flow({ kind: "fill", t: Date.now(), url: here(), target: targetOf(el), value, secret, text: secret ? `Enter the password in the ${quote(name)} field` : value ? `Type ${quote(clip(value, 80))} in the ${quote(name)} field` : `Clear the ${quote(name)} field` });
+  };
+
+  // Shift+Alt+click: "check this text is shown", instead of clicking.
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!flowOn || !e.shiftKey || !e.altKey) return;
+      const el = e.target instanceof Element ? e.target : null;
+      const text = el ? ((el as HTMLElement).innerText || el.textContent || "").replace(/\s+/g, " ").trim() : "";
+      if (!el || !text) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const value = clip(text, 120);
+      flow({ kind: "expectText", t: Date.now(), url: here(), target: targetOf(el), value, text: `Check the page shows ${quote(value)}` });
+      const box = el as HTMLElement;
+      const before = box.style.outline;
+      box.style.outline = "3px solid #16a34a";
+      setTimeout(() => (box.style.outline = before), 900);
+    },
+    true
+  );
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!flowOn || (e.shiftKey && e.altKey)) return;
+      const target = e.target instanceof Element ? e.target : null;
+      const el = target?.closest<HTMLElement>(
+        'button, a[href], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], summary, input[type="submit"], input[type="button"], input[type="reset"], input[type="image"], label, [onclick], [data-testid], [data-cy], [data-test]'
+      );
+      if (!el || (el instanceof HTMLLabelElement && el.control) || el.closest("input[type=checkbox], input[type=radio]")) return;
+      const name = accessibleName(el);
+      flow({ kind: "click", t: Date.now(), url: here(), target: targetOf(el), text: name ? `Click the ${quote(name)} ${roleWord(el)}` : `Click ${el.tagName.toLowerCase()}` });
+    },
+    true
+  );
+
+  document.addEventListener(
+    "change",
+    (e) => {
+      if (!flowOn) return;
+      const el = e.target;
+      if (el instanceof HTMLSelectElement) {
+        const chosen = Array.from(el.selectedOptions).map((o) => o.text.trim()).join(", ");
+        flow({ kind: "select", t: Date.now(), url: here(), target: targetOf(el), value: chosen.slice(0, 200), text: `Choose ${quote(chosen || "an option")} in ${quote(fieldName(el))}` });
+      } else if (el instanceof HTMLInputElement) {
+        const type = el.type.toLowerCase();
+        if (type === "checkbox") flow({ kind: el.checked ? "check" : "uncheck", t: Date.now(), url: here(), target: targetOf(el), text: `${el.checked ? "Tick" : "Untick"} ${quote(fieldName(el))}` });
+        else if (type === "radio") flow({ kind: "check", t: Date.now(), url: here(), target: targetOf(el), text: `Choose ${quote(fieldName(el))}` });
+        else if (!["hidden", "submit", "button", "reset", "image", "file"].includes(type)) fill(el);
+      } else if (el instanceof HTMLTextAreaElement) fill(el);
+    },
+    true
+  );
+
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (!flowOn || e.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+      const el = e.target;
+      if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+      if (el instanceof HTMLTextAreaElement && e.key === "Enter") return; // a new line, not a submit
+      if (el instanceof HTMLInputElement && ["checkbox", "radio", "button", "submit"].includes(el.type)) return;
+      fill(el); // Enter comes before "change": write the text down first
+      flow({ kind: "press", t: Date.now(), url: here(), target: targetOf(el), value: e.key, text: `Press ${e.key} in the ${quote(fieldName(el))} field` });
+    },
+    true
+  );
+
+  function targetOf(el: Element): FlowTarget {
+    const tag = el.tagName.toLowerCase();
+    const testIdAttr = ["data-testid", "data-test-id", "data-test", "data-cy", "data-qa"].find((a) => el.hasAttribute(a));
+    const testId = testIdAttr ? el.getAttribute(testIdAttr)!.slice(0, 120) : undefined;
+    const field = el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
+    const { css, stable } = cssFor(el, testIdAttr);
+    return {
+      css,
+      stable,
+      testIdAttr,
+      testId,
+      role: roleOf(el),
+      name: el instanceof HTMLElement && !field ? accessibleName(el) || undefined : undefined,
+      label: field ? fieldName(el) : undefined,
+      tag,
+    };
+  }
+
+  function unique(selector: string): boolean {
+    try {
+      return document.querySelectorAll(selector).length === 1;
+    } catch {
+      return false;
+    }
+  }
+  const attr = (name: string, value: string) => `[${name}="${value.replace(/["\\]/g, (c) => `\\${c}`)}"]`;
+
+  function cssFor(el: Element, testIdAttr?: string): { css: string; stable: boolean } {
+    const tag = el.tagName.toLowerCase();
+    if (testIdAttr) {
+      const s = attr(testIdAttr, el.getAttribute(testIdAttr)!);
+      if (unique(s)) return { css: s, stable: true };
+    }
+    // Ids that look generated (React's :r1:, long hex, many digits) move between builds.
+    if (el.id && !/[:]|\d{4,}|^[a-f0-9-]{12,}$/i.test(el.id) && unique(`#${CSS.escape(el.id)}`)) return { css: `#${CSS.escape(el.id)}`, stable: true };
+    for (const a of ["name", "aria-label", "placeholder", "title", "alt"]) {
+      const v = el.getAttribute(a);
+      if (v && v.length <= 80) {
+        const s = `${tag}${attr(a, v)}`;
+        if (unique(s)) return { css: s, stable: true };
+      }
+    }
+    if (el instanceof HTMLAnchorElement) {
+      const href = el.getAttribute("href");
+      if (href && href.length <= 120 && !href.startsWith("javascript:")) {
+        const s = `a${attr("href", href)}`;
+        if (unique(s)) return { css: s, stable: true };
+      }
+    }
+    // A short path from the nearest ancestor with a usable id.
+    const parts: string[] = [];
+    let node: Element | null = el;
+    while (node && node !== document.documentElement && parts.length < 5) {
+      if (node !== el && node.id && !/[:]|\d{4,}/.test(node.id)) {
+        parts.unshift(`#${CSS.escape(node.id)}`);
+        break;
+      }
+      const parent: Element | null = node.parentElement;
+      const t = node.tagName.toLowerCase();
+      const same = parent ? Array.from(parent.children).filter((c) => c.tagName === node!.tagName) : [];
+      parts.unshift(same.length > 1 ? `${t}:nth-of-type(${same.indexOf(node) + 1})` : t);
+      node = parent;
+    }
+    return { css: parts.join(" > "), stable: false };
+  }
+
+  function roleOf(el: Element): string | undefined {
+    const explicit = el.getAttribute("role");
+    if (explicit) return explicit.split(" ")[0];
+    const tag = el.tagName.toLowerCase();
+    if (tag === "button" || tag === "summary") return "button";
+    if (tag === "a" && el.hasAttribute("href")) return "link";
+    if (tag === "select") return (el as HTMLSelectElement).multiple ? "listbox" : "combobox";
+    if (tag === "textarea") return "textbox";
+    if (el instanceof HTMLInputElement) {
+      const type = el.type.toLowerCase();
+      if (["submit", "button", "reset", "image"].includes(type)) return "button";
+      if (type === "checkbox") return "checkbox";
+      if (type === "radio") return "radio";
+      if (type === "range") return "slider";
+      if (type === "search") return "searchbox";
+      if (["text", "email", "tel", "url", ""].includes(type)) return "textbox";
+    }
+    return undefined;
+  }
 
   // ── What the tester does ────────────────────────────────────────────────────
   document.addEventListener(

@@ -1,6 +1,6 @@
 // src/shared/messages.ts
 // Messages to the background service worker, and a typed way to send them.
-import type { EvidenceTarget, GuideContext, RecorderEvent, RunContext } from "./types";
+import type { EvidenceTarget, GuideContext, RecorderEvent, RunContext, SessionNoteKind } from "./types";
 
 // The site the popup is asking Chrome to permit, so the background can turn
 // recording on even if the popup closed while Chrome's prompt was up.
@@ -23,7 +23,18 @@ export type Message =
   | { type: "sites:list" }
   | { type: "badge:refresh" }
   | { type: "auth:web" }
-  | { type: "create:open"; kind: "feature" | "it"; selection?: string; url?: string; title?: string };
+  | { type: "create:open"; kind: "feature" | "it"; selection?: string; url?: string; title?: string }
+  | { type: "a11y:scan"; tabId?: number }
+  | { type: "flow:start"; tabId?: number }
+  | { type: "flow:stop" }
+  | { type: "flow:discard" }
+  | { type: "flow:check"; kind: "expectText" | "expectUrl"; value: string }
+  | { type: "flow:query" } // from the recorder: is this tab recording a flow?
+  | { type: "explore:start"; charter: string; timeboxMin: number; projectId: string | null; autoShots: boolean; windowId: number }
+  | { type: "explore:note"; kind: SessionNoteKind; text: string; shot?: boolean }
+  | { type: "explore:shot" }
+  | { type: "explore:end" }
+  | { type: "explore:discard" };
 
 export type CaptureReply = { ok: true; captureId: string } | { ok: false; error: string };
 export type RetakeReply = { ok: true; fullPage: boolean; note?: string } | { ok: false; error: string; needsPermission?: boolean };
@@ -39,6 +50,17 @@ export interface Replies {
   "badge:refresh": void;
   "auth:web": { ok: boolean; error?: string };
   "create:open": void;
+  "a11y:scan": { ok: true; scanId: string } | { ok: false; error: string; needsPermission?: boolean };
+  "flow:start": { ok: true } | { ok: false; error: string; needsSite?: string };
+  "flow:stop": { ok: true; flowId: string } | { ok: false; error: string };
+  "flow:discard": void;
+  "flow:check": { ok: boolean; error?: string };
+  "flow:query": { on: boolean };
+  "explore:start": { ok: boolean; error?: string };
+  "explore:note": { ok: boolean; shot: boolean; error?: string };
+  "explore:shot": { ok: boolean; error?: string };
+  "explore:end": { ok: true; sessionId: string } | { ok: false; error: string };
+  "explore:discard": void;
 }
 
 export function send<M extends Message>(message: M): Promise<Replies[M["type"]]> {

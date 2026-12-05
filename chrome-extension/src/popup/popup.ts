@@ -6,6 +6,7 @@
 import { errorText, getClient, onAuthChanged, signOut, storedEmail } from "../shared/api";
 import { $, clear, h, openTab } from "../shared/dom";
 import { PENDING_SITE_KEY, send, type SiteStatus } from "../shared/messages";
+import { pageAware } from "../shared/pageAware";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
 import type { WorkItem } from "../shared/types";
@@ -58,6 +59,31 @@ async function render(): Promise<void> {
     window.close();
   };
   const retest = h("div");
+  const a11y: HTMLButtonElement = h(
+    "button",
+    {
+      disabled: !capturable,
+      title: capturable ? "Check this page against WCAG 2.2 A/AA (axe-core) and file what fails" : "Open the page you want to check first",
+      onclick: async () => {
+        a11y.disabled = true;
+        a11y.lastChild!.textContent = "Checking…";
+        const reply = await send({ type: "a11y:scan", tabId: tab?.id });
+        if (reply.ok) window.close();
+        else {
+          a11y.disabled = false;
+          a11y.lastChild!.textContent = "Accessibility";
+          site.prepend(h("div", { class: "notice bad" }, reply.error));
+        }
+      },
+    },
+    h("span", { class: "icon" }, "♿"),
+    h("span", {}, "Accessibility")
+  );
+  const explore = () => {
+    if (!tab) return;
+    void openSidePanel(tab.windowId).then(() => window.close());
+    void chrome.storage.session.set({ [SHOW_TAB_KEY]: { tab: "explore", at: Date.now() } });
+  };
 
   clear(
     main,
@@ -69,13 +95,17 @@ async function render(): Promise<void> {
     ),
     h("div", { class: "stack" }, h("div", { class: "split" }, report, whole), h("div", { class: "muted small" }, "Shortcut: ", h("span", { class: "kbd" }, "Alt"), "+", h("span", { class: "kbd" }, "Shift"), "+", h("span", { class: "kbd" }, "B"), " · 📜 whole page · or right-click the page")),
     site,
+    tab ? pageAware(client, tab) : null,
     retest,
     h(
       "div",
       { class: "quick" },
       h("button", { onclick: () => tab && void openSidePanel(tab.windowId).then(() => window.close()) }, h("span", { class: "icon" }, "🗂️"), "Side panel"),
       h("button", { onclick: create("feature") }, h("span", { class: "icon" }, "💡"), "Feature idea"),
-      h("button", { onclick: create("it") }, h("span", { class: "icon" }, "🖥️"), "IT request")
+      h("button", { onclick: create("it") }, h("span", { class: "icon" }, "🖥️"), "IT request"),
+      a11y,
+      h("button", { onclick: explore, title: "Timed exploratory session, or record a flow as a test case" }, h("span", { class: "icon" }, "🧭"), "Explore"),
+      h("button", { onclick: explore, title: "Record what you do as a test case, with Cypress and Playwright code" }, h("span", { class: "icon" }, "⏺️"), "Record flow")
     ),
     work
   );

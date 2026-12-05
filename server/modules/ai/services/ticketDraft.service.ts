@@ -23,9 +23,16 @@ import {
   buildFeatureRequestPrompt,
   finishFeatureRequest,
 } from "../domain/featureRequestDraft";
+import {
+  TEST_CASE_SYSTEM_PROMPT,
+  buildTestCasePrompt,
+  finishTestCases,
+  testCaseJsonSchema,
+  testCaseReplySchema,
+} from "../domain/testCaseDraft";
 import type { SuiteContext, TestCaseContext } from "../domain/draftContext";
-import type { BugReportDraftDTO, FeatureRequestDraftDTO } from "../dto/ai.dto";
-import type { BugReportDraftBody, FeatureRequestDraftBody } from "../validators/ai.schema";
+import type { BugReportDraftDTO, FeatureRequestDraftDTO, TestCaseDraftDTO } from "../dto/ai.dto";
+import type { BugReportDraftBody, FeatureRequestDraftBody, TestCaseDraftBody } from "../validators/ai.schema";
 import type { Actor } from "../../../shared/types/actor";
 
 // Used to find similar earlier tickets: the title if there is one, else the
@@ -127,5 +134,41 @@ export class TicketDraftService {
     });
 
     return { ...finishFeatureRequest(result.data), provider: result.provider, model: result.model, creditsCharged: result.creditsCharged };
+  }
+
+  // Test cases from the Chrome extension (a recorded flow or a testing
+  // session). Same access as filing a ticket in the project; the suite, if
+  // given, must belong to it.
+  async testCases(actor: Actor, body: TestCaseDraftBody): Promise<TestCaseDraftDTO> {
+    const project = await this.context.assertCanDraft(actor, body.projectId);
+    const suite = body.suiteId ? await this.context.suite(actor, body.suiteId, body.projectId) : null;
+
+    const result = await this.ai.generateJson(actor, {
+      feature: "test_case_draft",
+      projectId: body.projectId,
+      system: TEST_CASE_SYSTEM_PROMPT,
+      prompt: buildTestCasePrompt({
+        source: body.source,
+        steps: body.steps,
+        notes: body.notes,
+        intent: body.intent,
+        pageTitle: body.pageTitle,
+        pageAddress: body.pageAddress,
+        projectDescription: project.description,
+        suite,
+      }),
+      schema: testCaseReplySchema,
+      schemaName: "test_cases",
+      jsonSchema: testCaseJsonSchema as unknown as Record<string, unknown>,
+      maxOutputTokens: 8000,
+      rejectionHints: [
+        {
+          includes: "no usable test cases",
+          message: "The AI couldn't write test cases from that. Record a few more steps or add notes about what you checked, then try again.",
+        },
+      ],
+    });
+
+    return { ...finishTestCases(result.data, body.source), provider: result.provider, model: result.model, creditsCharged: result.creditsCharged };
   }
 }

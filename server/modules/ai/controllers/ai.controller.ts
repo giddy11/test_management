@@ -26,6 +26,15 @@ export class AiController {
     }
   }
 
+  static async testCaseDraft(req: any, res: any, next: any) {
+    try {
+      const data = await TicketDraftService.Instance.testCases(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Test cases drafted", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async usage(req: any, res: any, next: any) {
     try {
       const data = await AiUsageService.Instance.report(req.user, req.validated.query.days);

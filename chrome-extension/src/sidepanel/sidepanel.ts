@@ -1,5 +1,5 @@
 // src/sidepanel/sidepanel.ts
-// Chrome's side panel, next to the app being tested, in five tabs:
+// Chrome's side panel, next to the app being tested, in six tabs:
 //   Guides  — follow a testing guide, tick steps Done or flag an Issue, and
 //             report a bug from an issue with the step filled in (this file;
 //             ticks go to PUT /test-guides/:id/checks/:checkId).
@@ -8,6 +8,8 @@
 //   Tickets — customer tickets assigned to you (tickets.ts).
 //   IT      — approvals and IT requests (it.ts), only where the service desk
 //             is in use.
+//   Explore — exploratory sessions, recording a flow as a test case, and the
+//             accessibility check (explore.ts).
 // Each tab has its own pane, kept while you switch, so a half-done run or
 // reply isn't lost by peeking at another tab.
 import { Client, errorText, getClient, onAuthChanged } from "../shared/api";
@@ -18,13 +20,16 @@ import { signInForm } from "../shared/signin";
 import type { CheckRow, CheckStatus, GuideCheck, GuideContext, GuideDetail, GuideListItem, GuideSection, Project } from "../shared/types";
 import { GUIDE_CHANGED_KEY, OPEN_GUIDE_KEY, SHOW_TAB_KEY, bugPath, guidePath, type OpenGuideRequest } from "../shared/work";
 
+import { pageAware } from "../shared/pageAware";
+import { siteProject } from "../shared/siteProject";
+import { mountExplore } from "./explore";
 import { mountIt } from "./it";
 import { mountRetest } from "./retest";
 import { mountRuns } from "./runs";
 import { mountTickets } from "./tickets";
 import { PROJECT_KEY, loading, problem } from "./ui";
 
-type TabName = "guides" | "runs" | "retest" | "tickets" | "it";
+type TabName = "guides" | "runs" | "retest" | "tickets" | "it" | "explore";
 const TAB_KEY = "sidepanel:tab";
 const TABS: { name: TabName; label: string; icon: string }[] = [
   { name: "guides", label: "Guides", icon: "📋" },
@@ -32,9 +37,12 @@ const TABS: { name: TabName; label: string; icon: string }[] = [
   { name: "retest", label: "Retest", icon: "🔁" },
   { name: "tickets", label: "Tickets", icon: "🎫" },
   { name: "it", label: "IT", icon: "🖥️" },
+  { name: "explore", label: "Explore", icon: "🧭" },
 ];
 
 const root = $("#main");
+const here = $("#here");
+let hereTimer: ReturnType<typeof setTimeout> | undefined;
 const nav = $("#tabs");
 // The Guides pane. Everything below renders into it.
 let main: HTMLElement = h("div", { class: "pane" });
@@ -78,6 +86,11 @@ async function start(): Promise<void> {
   onAuthChanged(async () => {
     if (Boolean(await getClient()) !== signedIn) void route();
   });
+  // The strip under the tabs follows the page you're on.
+  chrome.tabs.onActivated.addListener(() => refreshHere());
+  chrome.tabs.onUpdated.addListener((_id, change, tab) => {
+    if (tab.active && (change.url || change.status === "complete")) refreshHere();
+  });
 
   const pending = (await chrome.storage.session.get(OPEN_GUIDE_KEY))[OPEN_GUIDE_KEY] as OpenGuideRequest | undefined;
   if (!handle(pending) && !handledAt) await route();
@@ -99,6 +112,7 @@ async function route(request?: OpenGuideRequest): Promise<void> {
   if (!client) {
     openGuideId = null;
     nav.classList.add("hidden");
+    clear(here);
     clear(root, await signInForm(() => void route(request)));
     return;
   }
@@ -131,6 +145,18 @@ function buildTabs(client: Client): void {
   );
   nav.classList.remove("hidden");
   void loadCounts(client);
+  refreshHere();
+}
+
+// "📍 Project · N open bugs on this page" for the active tab of this window.
+function refreshHere(): void {
+  clearTimeout(hereTimer);
+  hereTimer = setTimeout(async () => {
+    const client = await getClient();
+    if (!client) return clear(here);
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    clear(here, tab ? pageAware(client, tab, { maxBugs: 3 }) : null);
+  }, 250);
 }
 
 function selectTab(client: Client, name: TabName, clicked = false): void {
@@ -149,6 +175,7 @@ function selectTab(client: Client, name: TabName, clicked = false): void {
   if (name === "retest") mountRetest(pane, client, count);
   if (name === "tickets") mountTickets(pane, client, count);
   if (name === "it") mountIt(pane, client, count);
+  if (name === "explore") mountExplore(pane, client);
 }
 
 function setCount(name: TabName, n: number): void {
@@ -188,9 +215,12 @@ async function showList(client: Client): Promise<void> {
     clear(main, h("p", { class: "muted" }, "You're not in any project yet."));
     return;
   }
+  // The project of the site you're on, else the one picked last.
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const onSite = await siteProject(tab?.url);
   const remembered = (await chrome.storage.local.get(PROJECT_KEY))[PROJECT_KEY] as string | undefined;
   const select = h("select", {}, projects.map((p) => h("option", { value: p.id }, p.name)));
-  select.value = projects.some((p) => p.id === remembered) ? remembered! : projects[0]!.id;
+  select.value = [onSite, remembered].find((id) => id && projects.some((p) => p.id === id)) ?? projects[0]!.id;
   const list = h("div", { class: "stack" });
   select.addEventListener("change", () => {
     void chrome.storage.local.set({ [PROJECT_KEY]: select.value });

@@ -156,6 +156,9 @@ export interface BugItem {
   projectId: string;
   title: string;
   status: string;
+  severity?: string;
+  assignedTo?: { id: string; name: string } | null;
+  createdAt?: string;
 }
 
 export interface CreateBugBody {
@@ -251,7 +254,8 @@ export interface PageLog {
 export type RecorderEvent =
   | ({ kind: "console" } & ConsoleEntry)
   | ({ kind: "network" } & NetworkEntry)
-  | ({ kind: "step" } & StepEntry);
+  | ({ kind: "step" } & StepEntry)
+  | { kind: "flow"; action: FlowActionEvent };
 
 // A testing-guide step a bug is being reported from.
 export interface GuideContext {
@@ -295,6 +299,8 @@ export interface Capture {
   // rrweb events (JSON) from the last 30–60 seconds, when replay is on.
   replay: string | null;
   replayInfo: { events: number; seconds: number } | null;
+  // v3: a bug noted during an exploratory session, reported afterwards.
+  sessionNote?: { sessionId: string; charter: string; text: string; projectId: string | null } | null;
 }
 
 // A test-case run result a bug is being reported from.
@@ -503,4 +509,167 @@ export interface RunResult {
   status: ResultStatus | null;
   actualResult: string | null;
   notes: string | null;
+}
+
+// ── v3: accessibility scans ──────────────────────────────────────────────────
+
+export type A11yImpact = "critical" | "serious" | "moderate" | "minor";
+
+export interface A11yNode {
+  target: string; // CSS selector ("iframe → inner" when inside a frame)
+  html: string;
+  failureSummary: string;
+  rect: { x: number; y: number; w: number; h: number } | null; // in the screenshot's viewport, when visible
+}
+
+export interface A11yViolation {
+  id: string; // axe rule id, e.g. "color-contrast"
+  impact: A11yImpact | null;
+  help: string;
+  description: string;
+  helpUrl: string;
+  tags: string[];
+  nodeCount: number;
+  nodes: A11yNode[];
+}
+
+export interface A11yScan {
+  id: string;
+  createdAt: number;
+  tabId: number | null;
+  url: string;
+  title: string;
+  browser: string;
+  screenshot: string | null;
+  viewport: { width: number; height: number; dpr: number };
+  violations: A11yViolation[];
+  passes: number;
+  incomplete: number;
+  engine: string;
+}
+
+// ── v3: recorded flows (a test case from what you did) ──────────────────────
+
+export type FlowActionKind = "navigate" | "click" | "fill" | "select" | "check" | "uncheck" | "press" | "expectText" | "expectUrl";
+
+// How to find the element again. `css` always works; the rest give the
+// exported tests locators that survive layout changes.
+export interface FlowTarget {
+  css: string;
+  stable: boolean; // css comes from a test id, an id, a name or an aria-label, not from position
+  testIdAttr?: string; // data-testid, data-cy, …
+  testId?: string;
+  role?: string; // button, link, textbox, checkbox, combobox, …
+  name?: string; // accessible name
+  label?: string; // a form field's label
+  tag: string;
+}
+
+export interface FlowAction {
+  id: string;
+  t: number;
+  kind: FlowActionKind;
+  text: string; // the step as a person would write it
+  target: FlowTarget | null;
+  value?: string; // typed text, chosen option, key, expected text or path
+  secret?: boolean; // a password: the value is never recorded
+  url: string; // the page it happened on (no query string)
+}
+
+// What the recorder sends while a flow is being recorded.
+export type FlowActionEvent = Omit<FlowAction, "id"> | { kind: "load"; t: number; url: string; title: string };
+
+export interface Flow {
+  id: string;
+  createdAt: number;
+  endedAt: number | null;
+  tabId: number | null;
+  startUrl: string;
+  title: string;
+  actions: FlowAction[];
+}
+
+// ── v3: exploratory testing sessions ────────────────────────────────────────
+
+export type SessionNoteKind = "note" | "bug" | "question" | "idea";
+export type SessionEventKind = SessionNoteKind | "start" | "step" | "page" | "error" | "request" | "shot" | "end";
+
+export interface SessionEvent {
+  id: string;
+  t: number;
+  kind: SessionEventKind;
+  text: string;
+  url?: string;
+  shotId?: string;
+}
+
+export interface ExploreSession {
+  id: string;
+  createdAt: number;
+  endedAt: number | null;
+  charter: string;
+  timeboxMin: number;
+  projectId: string | null;
+  windowId: number | null;
+  autoShots: boolean;
+  events: SessionEvent[];
+  shotCount: number;
+  dropped: number; // events not kept once the timeline was full
+  browser: string;
+}
+
+export interface SessionShot {
+  id: string;
+  createdAt: number;
+  sessionId: string;
+  url: string;
+  dataUrl: string; // JPEG
+}
+
+// ── v3: test cases ──────────────────────────────────────────────────────────
+
+export const TEST_CASE_PRIORITIES = ["Low", "Medium", "High", "Critical"] as const;
+export type TestCasePriority = (typeof TEST_CASE_PRIORITIES)[number];
+
+export interface TestSuite {
+  id: string;
+  name: string;
+  caseCount: number;
+}
+
+export interface CreateTestCaseBody {
+  suite: string;
+  title: string;
+  description?: string;
+  steps: string[];
+  expectedResult: string;
+  priority: TestCasePriority;
+  tags?: string[];
+}
+
+export interface DraftedTestCase {
+  title: string;
+  description: string;
+  steps: string[];
+  expectedResult: string;
+  priority: TestCasePriority;
+  tags: string[];
+  basedOn: string;
+}
+
+export interface TestCaseDraft {
+  cases: DraftedTestCase[];
+  followUpQuestions: string[];
+  creditsCharged: number;
+}
+
+export interface TestCaseDraftBody {
+  projectId: string;
+  suiteId?: string;
+  source: "flow" | "session";
+  steps?: string[];
+  notes?: string;
+  intent?: string;
+  pageTitle?: string;
+  pageAddress?: string;
 }

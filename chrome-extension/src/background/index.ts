@@ -6,9 +6,12 @@ import { PENDING_SITE_KEY, type Message, type Replies, type SiteStatus } from ".
 import { onAuthChanged } from "../shared/api";
 import { saveDraft } from "../shared/captureStore";
 import { getSettings, onSettingsChanged, sitePattern } from "../shared/settings";
+import { scanAccessibility } from "./a11y";
 import { refreshBadge } from "./badge";
 import { capture, retake } from "./capture";
 import { handleExternal, startWebSignIn } from "./connect";
+import { TIMEBOX_ALARM, addNote, discardSession, endSession, manualShot, sessionPageLoaded, sessionRecorderEvent, sessionWindowClosed, startSession, timeboxReached } from "./explore";
+import { addFlowCheck, discardFlow, flowEvent, flowTabClosed, isRecordingFlow, startFlow, stopFlow } from "./flow";
 import { counts, forget, read, record } from "./logs";
 import { NOTIFY_ALARM, notificationClicked, notificationClosed, pollNotifications } from "./notify";
 import { activeSites, disableSite, enableSite, syncContentScripts } from "./sites";
@@ -19,6 +22,7 @@ const MENU_REPORT_FULL = "report-bug-full";
 const MENU_FEATURE = "feature-from-selection";
 const MENU_IT = "it-from-selection";
 const MENU_GUIDES = "open-guides";
+const MENU_A11Y = "check-accessibility";
 const BADGE_ALARM = "my-work";
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -31,6 +35,7 @@ chrome.runtime.onInstalled.addListener(() => {
     chrome.contextMenus.create({ id: MENU_FEATURE, parentId: MENU_ROOT, title: "New feature request from “%s”", contexts: ["selection"] });
     chrome.contextMenus.create({ id: MENU_IT, parentId: MENU_ROOT, title: "New IT request from “%s”", contexts: ["selection"] });
     chrome.contextMenus.create({ id: "sep-2", parentId: MENU_ROOT, type: "separator", contexts: ["page"] });
+    chrome.contextMenus.create({ id: MENU_A11Y, parentId: MENU_ROOT, title: "Check accessibility of this page", contexts: ["page"] });
     chrome.contextMenus.create({ id: MENU_GUIDES, parentId: MENU_ROOT, title: "Open the side panel", contexts: ["page"] });
   });
   void setUp();
@@ -49,6 +54,7 @@ async function setUp(): Promise<void> {
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === BADGE_ALARM) void refreshBadge();
   if (alarm.name === NOTIFY_ALARM) void pollNotifications();
+  if (alarm.name === TIMEBOX_ALARM) void timeboxReached();
 });
 
 // Also fires on every token refresh, so this mustn't reset the notification
@@ -59,7 +65,10 @@ onAuthChanged(() => {
 });
 onSettingsChanged(() => void syncContentScripts().catch(() => undefined));
 
-chrome.notifications.onClicked.addListener((id) => void notificationClicked(id));
+chrome.notifications.onClicked.addListener((id) => {
+  if (id.startsWith("explore:")) chrome.notifications.clear(id);
+  else void notificationClicked(id);
+});
 chrome.notifications.onClosed.addListener((id) => void notificationClosed(id));
 
 chrome.commands.onCommand.addListener((command, tab) => {
@@ -79,6 +88,9 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     case MENU_IT:
       void openCreate(info.menuItemId === MENU_FEATURE ? "feature" : "it", info.selectionText ?? "", tab.url ?? "", tab.title ?? "");
       break;
+    case MENU_A11Y:
+      void scanAccessibility(tab);
+      break;
     case MENU_GUIDES:
       // sidePanel.open must run straight from the click, before any await.
       void chrome.sidePanel.open({ windowId: tab.windowId });
@@ -86,7 +98,15 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
 });
 
-chrome.tabs.onRemoved.addListener((tabId) => void forget(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void forget(tabId);
+  void flowTabClosed(tabId);
+});
+chrome.tabs.onUpdated.addListener((_id, change, tab) => {
+  if (change.status === "complete") void sessionPageLoaded(tab);
+});
+chrome.tabs.onActivated.addListener(({ tabId }) => void chrome.tabs.get(tabId).then(sessionPageLoaded, () => undefined));
+chrome.windows.onRemoved.addListener((windowId) => void sessionWindowClosed(windowId));
 chrome.permissions.onAdded.addListener(async (added) => {
   const pending = (await chrome.storage.session.get(PENDING_SITE_KEY))[PENDING_SITE_KEY] as { pattern: string; tabId?: number } | undefined;
   if (pending && added.origins?.includes(pending.pattern)) {
@@ -116,7 +136,12 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
 async function handle(message: Message, sender: chrome.runtime.MessageSender): Promise<Replies[Message["type"]]> {
   switch (message.type) {
     case "recorder:event":
-      if (sender.tab?.id !== undefined) await record(sender.tab.id, message.event);
+      if (sender.tab?.id === undefined) return;
+      if (message.event.kind === "flow") await flowEvent(sender.tab.id, message.event.action);
+      else {
+        await record(sender.tab.id, message.event);
+        void sessionRecorderEvent(sender.tab, message.event);
+      }
       return;
     case "capture": {
       const tab = message.tabId !== undefined ? await chrome.tabs.get(message.tabId) : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
@@ -142,6 +167,34 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
     case "create:open":
       await openCreate(message.kind, message.selection ?? "", message.url ?? "", message.title ?? "");
       return;
+    case "a11y:scan": {
+      const tab = message.tabId !== undefined ? await chrome.tabs.get(message.tabId) : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+      if (!tab) return { ok: false, error: "No page to check." };
+      return scanAccessibility(tab);
+    }
+    case "flow:start": {
+      const tab = message.tabId !== undefined ? await chrome.tabs.get(message.tabId) : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+      if (!tab) return { ok: false, error: "No page to record on." };
+      return startFlow(tab);
+    }
+    case "flow:stop":
+      return stopFlow();
+    case "flow:discard":
+      return discardFlow();
+    case "flow:check":
+      return addFlowCheck(message.kind, message.value);
+    case "flow:query":
+      return { on: await isRecordingFlow(sender.tab?.id) };
+    case "explore:start":
+      return startSession(message);
+    case "explore:note":
+      return addNote(message.kind, message.text, message.shot ?? false);
+    case "explore:shot":
+      return manualShot();
+    case "explore:end":
+      return endSession();
+    case "explore:discard":
+      return discardSession();
   }
 }
 

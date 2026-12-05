@@ -63,3 +63,5 @@ details.check > summary::-webkit-details-marker { display: none; }
 dl.answers { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 6px 0 0; }
 dl.answers dt { color: var(--muted); }
 dl.answers dd { margin: 0; overflow-wrap: anywhere; }
+#here:not(:empty) { margin-bottom: 10px; }
+.kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--muted); }

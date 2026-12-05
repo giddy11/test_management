@@ -32,6 +32,9 @@ export const AI_FEATURES = [
   // works, a setup problem, a missing feature) and drafts the reply. Read-only.
   // Priced per step.
   "ticket_agent",
+  // Test cases from the Chrome extension: a flow the tester recorded, or the
+  // notes and actions of an exploratory testing session.
+  "test_case_draft",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

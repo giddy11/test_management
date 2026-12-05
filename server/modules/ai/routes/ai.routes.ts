@@ -12,6 +12,7 @@ import type { AiKeyScope } from "../services/aiCredential.service";
 import {
   bugReportDraftSchema,
   featureRequestDraftSchema,
+  testCaseDraftSchema,
   usageReportSchema,
   clearCreditHistorySchema,
   creditAccountsSchema,
@@ -39,6 +40,8 @@ router.get("/status", authMiddleware, requirePermission("ai.use"), validate(stat
 // Nothing is saved — the suggestion only fills the form.
 router.post("/bug-report-draft", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(bugReportDraftSchema), AiController.bugReportDraft);
 router.post("/feature-request-draft", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(featureRequestDraftSchema), AiController.featureRequestDraft);
+// Test cases from a flow recorded, or a session explored, in the Chrome extension.
+router.post("/test-case-draft", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(testCaseDraftSchema), AiController.testCaseDraft);
 
 function keyRoutes(base: string, permission: string, scope: AiKeyScope) {
   const c = aiCredentialController(scope);
