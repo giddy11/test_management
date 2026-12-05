@@ -22,8 +22,8 @@
 
   // ── Sample data ─────────────────────────────────────────────────────────────
   const projects = [
-    { id: P1, name: "NovaTech Portal" },
-    { id: P2, name: "NovaTech Mobile" },
+    { id: P1, name: "NovaTech Portal", sites: ["app.novatech.example", "staging.novatech.example"] },
+    { id: P2, name: "NovaTech Mobile", sites: ["m.novatech.example"] },
   ];
   const suites = [
     { id: S1, name: "Contacts", caseCount: 24 },
@@ -104,7 +104,6 @@
     local: {
       [`tokens:${API}`]: { accessToken: "sample", refreshToken: "sample" },
       [`email:${API}`]: "ada.obi@novatech.example",
-      "projectFor:app.novatech.example": P1,
       "sidepanel:tab": SCENE === "ai" ? "runs" : "explore",
       "sidepanel:project": P1,
       "testCases:suite": S1,
@@ -195,6 +194,11 @@
     const ok = (data) => new Response(JSON.stringify({ success: true, message: "OK", data, errors: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
     const slow = (ms) => new Promise((r) => setTimeout(r, ms));
     if (path === "/projects") return ok(projects);
+    // The project is picked from the site it lists, not a remembered choice.
+    if (path === "/projects/match") {
+      const hit = projects.find((p) => p.sites.includes(url.searchParams.get("site")));
+      return ok({ projectId: hit?.id ?? null, source: hit ? "listed" : null });
+    }
     if (path === "/test-suites") return ok(suites);
     if (path === "/bugs" && url.searchParams.get("searchBy") === "page") return ok(openBugs);
     if (path === "/ticket-links/similar")

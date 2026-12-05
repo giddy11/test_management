@@ -7,6 +7,7 @@ import {
   MemberInput,
 } from "../repositories/projectMember.repository";
 import type { Actor } from "../../../shared/types/actor";
+import { repositoryMatches, siteMatches } from "../domain/projectPlaces";
 
 const { AuthRepository } = require("../../auth/repositories/auth.repository");
 const { TestCaseRepository } = require("../../testCase/repositories/testCase.repository");
@@ -26,6 +27,8 @@ interface ProjectInput {
   description?: string | null;
   members?: MemberInput[];
   supportWhatsappNumber?: string | null;
+  sites?: string[];
+  repositories?: string[];
 }
 
 // A validated member: the hydrated user plus the project role they were given.
@@ -173,6 +176,54 @@ export class ProjectService {
     return result;
   }
 
+  // Which of the caller's projects a website or repository belongs to, so the
+  // extensions can pick it for them (GET /projects/match):
+  //   1. "listed": a project that lists the site or repository. An exact site
+  //      beats a "*." one.
+  //   2. "history" (websites only): among projects that list no sites, the one
+  //      whose bugs were mostly filed from that host in the last 180 days. The
+  //      extensions write the page address into a bug's environment line.
+  //   3. null: nothing to go on; the extension keeps the person's own choice.
+  async matchProject(
+    actor: Actor,
+    { site, repository }: { site?: string; repository?: string }
+  ): Promise<{ projectId: string | null; source: "listed" | "history" | null }> {
+    const { data } = await this.projectRepo.fetchPaginated({
+      organizationId: actor.organizationId,
+      restrictedUserId: seesAllProjects(actor) ? undefined : actor.id,
+      page: 1,
+      limit: 100,
+    });
+    const projects = data as Project[];
+
+    if (repository) {
+      const hit = projects.find((p) => repositoryMatches(p.repositories ?? [], repository));
+      if (hit) return { projectId: hit.id, source: "listed" };
+    }
+    if (!site) return { projectId: null, source: null };
+
+    const listed = projects.filter((p) => siteMatches(p.sites ?? [], site));
+    if (listed.length) {
+      const exact = listed.find((p) => siteMatches((p.sites ?? []).filter((s) => !s.startsWith("*.")), site));
+      return { projectId: (exact ?? listed[0]!).id, source: "listed" };
+    }
+
+    let host: string;
+    try {
+      host = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(site) ? site : `http://${site}`).host.toLowerCase();
+    } catch {
+      return { projectId: null, source: null };
+    }
+    const unlisted = projects.filter((p) => !(p.sites ?? []).length).map((p) => p.id);
+    if (!host || !unlisted.length) return { projectId: null, source: null };
+    const literal = host.replace(/[\\%_]/g, (c) => `\\${c}`);
+    const rows: { projectId: string; n: number }[] = await this.projectRepo.bugCountsByEnvironment(unlisted, `%${literal}%`);
+    const [top, next] = rows;
+    // Only a clear favourite: twice as many bugs as the runner-up.
+    if (!top || (next && top.n < next.n * 2)) return { projectId: null, source: null };
+    return { projectId: top.projectId, source: "history" };
+  }
+
   async getProject(actor: Actor, id: string): Promise<Project> {
     const project = await this.projectRepo.findById(id);
     if (!project || project.deletedAt) {
@@ -193,6 +244,8 @@ export class ProjectService {
       description: data.description ?? null,
       ownerId: actor.id,
       organizationId: actor.organizationId,
+      sites: data.sites ?? [],
+      repositories: data.repositories ?? [],
     });
 
     if (members && members.length > 0) {
@@ -225,6 +278,9 @@ export class ProjectService {
     if (data.name !== undefined) project.name = data.name;
     if (data.description !== undefined) project.description = data.description;
     if (data.supportWhatsappNumber !== undefined) project.supportWhatsappNumber = data.supportWhatsappNumber;
+    // Already normalised by the validator (domain/projectPlaces.ts).
+    if (data.sites !== undefined) project.sites = data.sites;
+    if (data.repositories !== undefined) project.repositories = data.repositories;
     const saved = await this.projectRepo.save(project);
 
     if (data.members !== undefined) {

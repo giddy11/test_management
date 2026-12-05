@@ -5,7 +5,8 @@
 // Access is the same as drafting from that test case: the caller contributes
 // to the project, and the test case is readable and belongs to it. The case's
 // title, steps and expected result are read here, not taken from the request,
-// so the agent always works from the case as it is saved. Nothing is saved:
+// so the agent always works from the case as it is saved. If the project
+// lists its websites, the page must be on one of them. Nothing is saved:
 // the tester reviews the verdict and records the result the ordinary way.
 import { AiService } from "./ai.service";
 import { DraftContextService } from "./draftContext.service";
@@ -18,7 +19,18 @@ import {
   type BrowserStep,
 } from "../domain/browserTestAgent";
 import type { BrowserTestStepBody } from "../validators/ai.schema";
+import { siteMatches } from "../../project/domain/projectPlaces";
 import type { Actor } from "../../../shared/types/actor";
+
+const { AppError } = require("../../../shared/errors/AppError");
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url.slice(0, 80);
+  }
+}
 
 const STEP_TIMEOUT_MS = 90_000;
 // Room for a reasoning model's thinking as well as the small JSON reply.
@@ -42,6 +54,16 @@ export class BrowserTestAgentService {
 
   async step(actor: Actor, body: BrowserTestStepBody): Promise<BrowserTestStepDTO> {
     const project = await this.context.assertCanDraft(actor, body.projectId);
+    // The AI acts on the page, so a project that lists its websites keeps it on
+    // them: a run started on another site (a wrong project picked, say) stops
+    // here, before any AI cost.
+    if (project.sites?.length && !siteMatches(project.sites, body.page.url)) {
+      throw new AppError(
+        `This page (${hostOf(body.page.url)}) isn't one of the websites listed for ${project.name || "this project"}, so the AI won't test it here. ` +
+          "Check that the right project is picked, or ask a team lead to add the site to the project.",
+        422
+      );
+    }
     const { testCase } = await this.context.testCase(actor, body.testCaseId, body.projectId);
 
     const result = await this.ai.generateJson(actor, {

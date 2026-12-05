@@ -11,6 +11,7 @@ import { getItem } from "../shared/captureStore";
 import { $, clear, h, openTab } from "../shared/dom";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
+import { confirmSite, siteWarning } from "../shared/projectPlaces";
 import { bugsOnPage, setSiteProject, siteProject } from "../shared/siteProject";
 import type { A11yImpact, A11yScan, A11yViolation, BugItem, BugPriority, BugSeverity, Project } from "../shared/types";
 import { bugPath } from "../shared/work";
@@ -277,12 +278,22 @@ async function renderRight(client: Client): Promise<void> {
     paintList();
     refreshButton();
   };
-  project.addEventListener("change", () => void findExisting());
+  const siteNote = h("div");
+  const checkSite = () => {
+    const w = siteWarning(projects.find((p) => p.id === project.value), scan.url);
+    clear(siteNote, w ? h("div", { class: "notice warn small" }, `⚠ ${w}`) : null);
+  };
+  checkSite();
+  project.addEventListener("change", () => {
+    checkSite();
+    void findExisting();
+  });
   mode.addEventListener("change", refreshButton);
 
   fileButton.addEventListener("click", async () => {
     const rules = scan.violations.filter((v) => ticked.has(v.id) && !filed.has(v.id));
     if (!rules.length || !project.value) return;
+    if (!confirmSite(projects.find((p) => p.id === project.value), scan.url)) return;
     fileButton.disabled = true;
     clear(status);
     try {
@@ -314,6 +325,7 @@ async function renderRight(client: Client): Promise<void> {
       "div",
       { class: "file-bar" },
       h("div", { class: "row" }, h("label", { class: "field grow" }, "Project", project), h("label", { class: "field" }, "How", mode)),
+      siteNote,
       fileButton,
       status
     )

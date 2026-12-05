@@ -11,6 +11,7 @@ import { ServiceDesk4uApiError, type GuideListItem } from "../api/servicedesk4uC
 import { checkDrift, type DriftResult } from "../agent/drift";
 import { ServiceDesk4uAuth } from "./auth";
 import { endpoints } from "./environment";
+import { confirmRepo, pickProject, type PlacedProject } from "./projectPlaces";
 
 const CONSENT_KEY = "servicedesk4u.consentedFolders";
 const LAST_PROJECT_KEY = "servicedesk4u.lastProject";
@@ -53,7 +54,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private run: RunState = { status: "idle" };
   private abort?: AbortController;
-  private projects: { id: string; name: string }[] = [];
+  private projects: PlacedProject[] = [];
   private projectsError = "";
   private drift: DriftState = { status: "idle" };
   // The selected project's guides, shown under the form: everything generated
@@ -180,7 +181,8 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       environment: endpoints().environment,
       projects: this.projects,
       projectsError: this.projectsError,
-      lastProjectId: this.context.workspaceState.get<string>(LAST_PROJECT_KEY) ?? "",
+      // The project listing the folder's git repository, else the last one used here.
+      lastProjectId: await pickProject(this.projects, this.folders()[0]?.path, this.context.workspaceState.get<string>(LAST_PROJECT_KEY)),
       folders: this.folders(),
       run: this.run,
       drift: this.drift,
@@ -232,8 +234,8 @@ export class GuidePanel implements vscode.WebviewViewProvider {
   // From the command palette: check the current folder against the last project used.
   async checkDriftCommand(): Promise<void> {
     await this.focus();
-    const projectId = this.context.workspaceState.get<string>(LAST_PROJECT_KEY) ?? this.projects[0]?.id;
     const folder = this.folders()[0]?.path;
+    const projectId = (await pickProject(this.projects, folder, this.context.workspaceState.get<string>(LAST_PROJECT_KEY))) || undefined;
     if (!projectId || !folder) {
       vscode.window.showInformationMessage("Pick a project and open your code folder in the ServiceDesk4u panel first.");
       return;
@@ -312,6 +314,7 @@ export class GuidePanel implements vscode.WebviewViewProvider {
       return;
     }
     if (!projectId || !folder || !request.trim()) return;
+    if (!(await confirmRepo(this.projects.find((p) => p.id === projectId), folder))) return;
     if (!(await this.confirmFolder(folder))) return;
     await this.context.workspaceState.update(LAST_PROJECT_KEY, projectId);
 

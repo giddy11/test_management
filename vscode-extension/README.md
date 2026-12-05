@@ -27,7 +27,7 @@ The rules are enforced in `src/agent/tools.ts`, not in the prompt:
 
 1. Click the **ServiceDesk4u** icon in the activity bar.
 2. **Sign in to ServiceDesk4u** with your email and password. Tokens go in VS Code's secret storage (your OS keychain). Accounts that only use Google sign-in can't sign in here yet.
-3. Pick the ServiceDesk4u project, say what the guide should cover, and click **Generate guide**.
+3. Check the ServiceDesk4u project, say what the guide should cover, and click **Generate guide**. The project is picked for you when one lists this folder's git repository (see [Which project](#which-project)).
 4. The first time for each folder, VS Code asks you to confirm that code excerpts may be sent.
 5. Watch the steps. **Stop** cancels after the current step.
 6. When it's saved, click **Open in ServiceDesk4u** to review and publish the draft. **Files sent** lists every file the agent read; click one to open it.
@@ -103,7 +103,7 @@ npm run build        # bundles to dist/extension.js
 ```
 
 - **Debug:** open `vscode-extension/` in VS Code and press **F5**. A second VS Code window opens with the extension loaded.
-- **Install locally / share a beta:** run `npm run package` to build `servicedesk4u-vscode-0.1.6.vsix`. Install it with **Extensions → … → Install from VSIX**.
+- **Install locally / share a beta:** run `npm run package` to build `servicedesk4u-vscode-0.1.7.vsix`. Install it with **Extensions → … → Install from VSIX**.
 - **Publish:** create a Marketplace publisher and set `publisher` in `package.json` to match. Add a 128×128 PNG `icon`, a `repository` and a `LICENSE`. Then run `npx vsce publish`, and `npx ovsx publish` for Open VSX (Cursor, Windsurf, VSCodium).
 
 ## Run it from a terminal (CLI)
@@ -116,6 +116,8 @@ SERVICEDESK4U_EMAIL=you@company.com SERVICEDESK4U_PASSWORD='…' \
 npm run guide -- --project <projectId> --root ../path/to/your/app \
   --request "Testing guide for <feature>, from login to the end"
 ```
+
+`--project` can be left out when a project lists the folder's git repository: that project is used. If the project you give lists other repositories, the CLI stops and says so; add `--force` to go ahead.
 
 You can also sign in with `SERVICEDESK4U_TOKEN` (and optionally `SERVICEDESK4U_REFRESH_TOKEN`) instead of email and password. The project ID is shown on the project page in ServiceDesk4u. Use `--max-steps` (default 40, max 80) for big features.
 
@@ -137,3 +139,13 @@ Requirements:
 | `media/panel.js`, `media/panel.css` | The sidebar's UI (plain DOM, themed with VS Code's colours) |
 
 Server side: `server/modules/testGuide/domain/guideAgentPrompt.ts` (system prompt and step format), `services/guideAgent.service.ts`, route `POST /api/v1/test-guides/agent/step`.
+
+## Which project
+
+Every panel (guides, bugs, feature requests, tickets) picks the project for the code folder by itself, from its git remotes (`git remote -v`):
+
+1. a project that lists one of the folder's repositories. Team leads list them, with the project's websites, on the project's page in ServiceDesk4u (`github.com/acme/portal`, or the remote as you'd clone it);
+2. otherwise the last project used in this workspace;
+3. otherwise the first.
+
+Switching to another folder of the workspace switches to its project, if one lists it. If you pick a project that lists other repositories, the extension asks *"Is this the right project?"* before the agent reads any code or files anything. The matching is in `src/agent/projectPlaces.ts`.

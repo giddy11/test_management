@@ -14,6 +14,7 @@ import { FeedbackTab } from "@/components/feedback/FeedbackTab"
 import { LiveChatTab } from "@/components/live-chat/LiveChatTab"
 import { SlaDashboard } from "@/components/sla/SlaDashboard"
 import { ProjectSupportNumberField } from "@/components/contact-support/ProjectSupportNumberField"
+import { ProjectPlacesField } from "@/components/projects/ProjectPlacesField"
 import { useProject } from "@/hooks/useProjects"
 import { useDashboard } from "@/hooks/useDashboard"
 import { useFeatureRequests } from "@/hooks/useFeatureRequests"
@@ -131,6 +132,16 @@ export default function ProjectDetailPage() {
         {canManage && (
           <div className="mt-1.5">
             <ProjectSupportNumberField projectId={projectId} value={project?.supportWhatsappNumber ?? null} />
+          </div>
+        )}
+        {project && (
+          <div className="mt-1.5">
+            <ProjectPlacesField
+              projectId={projectId}
+              sites={project.sites ?? []}
+              repositories={project.repositories ?? []}
+              canManage={canManage}
+            />
           </div>
         )}
         {Boolean(project?.members?.length) && (

@@ -10,6 +10,10 @@
 //   npm run guide -- --project <projectId> --root ../my-app --extend <guideId> \
 //     --request "Also cover bulk import and what each role sees on the Activity log"
 //
+// --project can be left out when a ServiceDesk4u project lists the folder's
+// git repository (on its page in the web app): that project is used. If the
+// project given lists other repositories, the CLI stops; --force goes ahead.
+//
 // Sign-in, either:
 //   SERVICEDESK4U_TOKEN (+ optional SERVICEDESK4U_REFRESH_TOKEN), or
 //   SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSWORD
@@ -20,6 +24,7 @@ import * as path from "node:path";
 import { ServiceDesk4uClient, ServiceDesk4uApiError, type Tokens } from "./api/servicedesk4uClient";
 import { runGuideAgent, GuideRefusedError } from "./agent/loop";
 import { checkDrift } from "./agent/drift";
+import { gitRemotes, projectForFolder, repoWarning } from "./agent/projectPlaces";
 
 const VERSION = "cli 0.1.0";
 
@@ -34,17 +39,21 @@ async function main() {
       "check-drift": { type: "boolean" },
       refresh: { type: "string" },
       extend: { type: "string" },
+      force: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
 
   const mode = values["check-drift"] ? "drift" : values.refresh ? "refresh" : values.extend ? "extend" : "generate";
-  if (values.help || !values.project || ((mode === "generate" || mode === "extend") && !values.request)) {
+  if (values.help || ((mode === "generate" || mode === "extend") && !values.request)) {
     console.log(`Usage:
-  npm run guide -- --project <projectId> --request "<what the guide should cover>" [--root <repo>] [--max-steps 40] [--api <url>]
+  npm run guide -- [--project <projectId>] --request "<what the guide should cover>" [--root <repo>] [--max-steps 40] [--api <url>] [--force]
   npm run guide -- --project <projectId> --check-drift [--root <repo>]      which guides the code has moved past
   npm run guide -- --project <projectId> --refresh <guideId> [--root <repo>] update a guide for the code changes
   npm run guide -- --project <projectId> --extend <guideId> --request "<what else to cover>" [--root <repo>]
+
+Without --project, the project that lists the folder's git repository in ServiceDesk4u is used.
+--force works for a project that lists other repositories.
 
 Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSWORD.`);
     process.exit(values.help ? 0 : 1);
@@ -62,6 +71,35 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
   }
 
   const client = new ServiceDesk4uClient({ baseUrl, tokens, clientVersion: VERSION });
+  // The project: the one given, checked against the folder's repository, or
+  // the one that lists the folder's repository.
+  const projects = await client.listProjects();
+  let projectId = values.project ?? "";
+  if (!projectId) {
+    const listed = await projectForFolder(projects, values.root!);
+    if (!listed) {
+      const remotes = await gitRemotes(values.root!);
+      console.error(
+        remotes.length
+          ? `No ServiceDesk4u project lists ${remotes.join(", ")}. Give --project <projectId>, or ask a team lead to add the repository to the project.`
+          : "This folder has no git remote to find the project by. Give --project <projectId>."
+      );
+      process.exit(1);
+    }
+    projectId = listed.id;
+    console.log(`Project: ${listed.name} (it lists this repository).`);
+  } else {
+    const warning = await repoWarning(projects.find((p) => p.id === projectId), values.root!);
+    if (warning) {
+      if (!values.force) {
+        console.error(`${warning}
+Is this the right project? Leave out --project to use the one that lists this repository, or add --force.`);
+        process.exit(1);
+      }
+      console.log(`Going ahead (--force): ${warning}`);
+    }
+  }
+
   const controller = new AbortController();
   process.on("SIGINT", () => {
     console.log("\nStopping after the current step…");
@@ -69,7 +107,7 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
   });
 
   if (mode === "drift") {
-    const results = await checkDrift(client, values.root!, values.project);
+    const results = await checkDrift(client, values.root!, projectId);
     if (!results.length) console.log("No guides in this project were generated from this folder.");
     for (const r of results) {
       if (r.error) console.log(`✗ ${r.guide.title} (${r.guide.id}): ${r.error}`);
@@ -88,7 +126,7 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
   let request = values.request ?? "";
   if (mode === "refresh") {
     // Check first, so the guide's list of changed files is current.
-    const results = await checkDrift(client, values.root!, values.project);
+    const results = await checkDrift(client, values.root!, projectId);
     const found = results.find((r) => r.guide.id === values.refresh);
     if (!found) throw new ServiceDesk4uApiError("That guide wasn't generated from this folder, or isn't in this project.", 404);
     if (found.error) throw new ServiceDesk4uApiError(found.error, 0);
@@ -107,7 +145,7 @@ Sign in with SERVICEDESK4U_TOKEN, or SERVICEDESK4U_EMAIL and SERVICEDESK4U_PASSW
   const result = await runGuideAgent({
     client,
     root: values.root!,
-    projectId: values.project,
+    projectId: projectId,
     request,
     refresh,
     maxSteps: Number(values["max-steps"]),

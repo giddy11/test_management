@@ -16,6 +16,18 @@ export interface Me {
 export interface Project {
   id: string;
   name: string;
+  // Where the project lives (set on its page in the web app): websites like
+  // "app.example.com" or "*.example.com". Empty or missing (an older server) =
+  // not set, and nothing is checked. See projectPlaces.ts.
+  sites?: string[];
+  repositories?: string[];
+}
+
+// GET /projects/match: the project a site belongs to. "listed": it lists the
+// site; "history": the site's recent bugs were filed there; null: no idea.
+export interface ProjectMatch {
+  projectId: string | null;
+  source: "listed" | "history" | null;
 }
 
 // ── My work ──────────────────────────────────────────────────────────────────

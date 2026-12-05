@@ -19,6 +19,12 @@ export interface Project {
   // E.164 format. What this project's "Contact support" WhatsApp widget
   // messages — null until the team lead sets one.
   supportWhatsappNumber?: string | null
+  // Where the project lives, normalised by the server: websites
+  // ("app.example.com", "*.example.com", "localhost:3000") and git
+  // repositories ("github.com/acme/portal"). The extensions pick the project
+  // from these. Empty = not set.
+  sites?: string[]
+  repositories?: string[]
   // Only populated by the list endpoint (GET /projects) — whether the viewer
   // may edit this project (team lead, or holds project.manageall).
   canManage?: boolean
@@ -59,6 +65,8 @@ export interface UpdateProjectPayload {
   description?: string | null
   members?: ProjectMemberInput[]
   supportWhatsappNumber?: string | null
+  sites?: string[]
+  repositories?: string[]
 }
 
 export interface FetchProjectsParams {

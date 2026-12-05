@@ -8,10 +8,13 @@ const {
   updateProjectSchema,
   idParamSchema,
   fetchProjectsSchema,
+  matchProjectSchema,
 } = require("../validators/project.schema");
 const { ProjectController } = require("../controllers/project.controller");
 
 router.get("/", authMiddleware, requirePermission("project.read"), validate(fetchProjectsSchema), ProjectController.fetchAll);
+// Which project a website or repository belongs to (the extensions pick it with this). Before /:id.
+router.get("/match", authMiddleware, requirePermission("project.read"), validate(matchProjectSchema), ProjectController.match);
 router.get("/:id", authMiddleware, requirePermission("project.read"), validate(idParamSchema), ProjectController.fetchById);
 router.get("/:id/export", authMiddleware, requirePermission("project.export"), validate(idParamSchema), ProjectController.exportProject);
 router.post(

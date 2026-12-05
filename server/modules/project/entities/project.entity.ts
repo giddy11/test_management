@@ -20,6 +20,12 @@ export interface Project {
   // widget messages — set by the project's team lead (or project.manageall).
   // Null hides this project from the widget's "which product is this about?" picker.
   supportWhatsappNumber: string | null;
+  // Where the project lives (domain/projectPlaces.ts): its websites
+  // ("app.example.com", "*.example.com", "localhost:3000") and git
+  // repositories ("github.com/acme/portal"), normalised. Empty = not set, and
+  // nothing is checked.
+  sites: string[];
+  repositories: string[];
   createdAt: Date;
   deletedAt: Date | null;
   owner?: unknown;
@@ -90,6 +96,16 @@ const Project = new EntitySchema<Project>({
       type: "varchar",
       length: 20,
       nullable: true,
+    },
+    sites: {
+      type: "text",
+      array: true,
+      default: () => "'{}'",
+    },
+    repositories: {
+      type: "text",
+      array: true,
+      default: () => "'{}'",
     },
     createdAt: {
       name: "created_at",

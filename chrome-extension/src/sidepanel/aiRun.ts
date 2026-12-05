@@ -9,7 +9,8 @@
 //   - one tab: the tab in front when the run started. The run pauses while
 //     another tab is in front, and ends if that tab is closed;
 //   - one site: the run ends if the tab leaves the site it started on, and the
-//     AI can only navigate within it;
+//     AI can only navigate within it. If the project lists its websites, the
+//     run can only start on one of them (the server checks this too);
 //   - no secrets: agentPage never reads the values of password and similar
 //     fields and refuses to type into them;
 //   - the tester is asked before a click that looks irreversible (delete, pay,
@@ -24,6 +25,7 @@ import { clear, h } from "../shared/dom";
 import { sitePattern } from "../shared/settings";
 import type { BrowserHistoryEntry, BrowserStep, BrowserVerdict } from "../shared/types";
 import { actOnPage, readPage, removeBadge, type ActResult, type PageReading } from "./agentPage";
+import { siteWarning } from "../shared/projectPlaces";
 import { activeTab, plural } from "./ui";
 
 const MAX_STEPS = 25;
@@ -177,7 +179,17 @@ export function aiRunPanel(client: Client, tc: AiRunCase, onAccept: (v: AiVerdic
     // The tab to test, known before the click so the permission request
     // below is the first thing the click does (the browser needs that).
     let tab: chrome.tabs.Tab | undefined;
-    void activeTab().then((t) => (tab = t));
+    void activeTab().then(async (t) => {
+      tab = t;
+      // The server only runs the AI on the project's own websites, when it
+      // lists them: say so now rather than after Start.
+      const projects = await client.listProjects().catch(() => []);
+      const warning = siteWarning(projects.find((p) => p.id === tc.projectId), t?.url);
+      if (warning) {
+        start.disabled = true;
+        clear(status, h("div", { class: "notice warn" }, `The AI only tests this project's own websites. ${warning} Open one of them in this tab, then open Run with AI again.`));
+      }
+    });
 
     const start = h("button", { class: "primary small" }, "▶ Start");
     start.addEventListener("click", async () => {

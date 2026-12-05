@@ -25,6 +25,16 @@ class ProjectController {
     }
   }
 
+  // GET /projects/match?site=<page address>|repository=<git remote>
+  static async match(req, res, next) {
+    try {
+      const result = await ProjectService.Instance.matchProject(req.user, req.validated.query);
+      res.status(200).json(ApiResponse.ok("Project matched", result));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async fetchById(req, res, next) {
     try {
       const project = await ProjectService.Instance.getProject(

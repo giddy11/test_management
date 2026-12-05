@@ -40,6 +40,9 @@ export function toProjectResponse(project: Project | null) {
     feedbackToken: project.feedbackEnabled ? (project.feedbackToken ?? null) : null,
     liveChatToken: project.liveChatEnabled ? (project.liveChatToken ?? null) : null,
     supportWhatsappNumber: project.supportWhatsappNumber ?? null,
+    // Where the project lives; the extensions match the page or repo to these.
+    sites: project.sites ?? [],
+    repositories: project.repositories ?? [],
     canManage: project.canManage ?? false,
     createdAt: project.createdAt,
   };

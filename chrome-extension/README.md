@@ -20,6 +20,7 @@ New in v3:
 
 New in v4:
 
+- **It picks the project for you, and warns about the wrong one.** On every page that files something, the project is picked by itself: first a project that lists the site (team leads add a project's websites on its page in the web app), then the one you last used on that site, then the project the site's recent bugs were filed in. If you pick a project that lists other websites, a warning says so, and **Create bug**, **File bugs** and **Save test case** ask before going ahead. See [Which project](#which-project).
 - **Run a test case with AI.** In the Runs tab, **🤖 Run with AI** has an AI agent carry out the case on the page in front of you, clicking, typing and choosing like a tester, and say whether it passed. You watch it work, it asks before anything that can't be undone, and you decide whether to save its verdict. See [Running a case with AI](#running-a-case-with-ai).
 
 **Status:** v0.4.0. v0.3.0 was submitted to the Chrome Web Store; 0.3.1 added Microsoft Edge (see [Microsoft Edge](#microsoft-edge)); 0.4.0 adds **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first.
@@ -42,7 +43,7 @@ New in v4:
 
    Developers click **Watch replay** on the bug's attachments in the web app.
 
-**The side panel** has six tabs. Open it from the icon → **Side panel**, or right-click → **ServiceDesk4u** → **Open the side panel**. A strip at the top follows the tab you're on: the project for that site (change it there, and it's remembered for the site) and the open bugs reported on that page.
+**The side panel** has six tabs. Open it from the icon → **Side panel**, or right-click → **ServiceDesk4u** → **Open the side panel**. A strip at the top follows the tab you're on: the project for that site (picked for you, see [Which project](#which-project); change it there, and it's remembered for the site) and the open bugs reported on that page.
 
 | Tab | What |
 |---|---|
@@ -74,6 +75,18 @@ The numbers on the tabs are what's waiting. The popup also shows a green banner 
 - **File N bugs**. Critical and serious rules are ticked to start with. Each bug gets the failing elements, how to fix them, the outlined screenshot and the raw results as JSON.
 
 Severity follows axe's impact: critical → Critical/High, serious → Major/Medium, moderate → Minor/Low, minor → Trivial/Low.
+
+### Which project
+
+The extension picks the project for the page you're on, in this order (`src/shared/siteProject.ts`):
+
+1. **A project that lists the site.** Team leads list a project's websites, and its git repositories for the VS Code extension, on the project's page in the web app: `app.example.com`, `*.example.com` for every subdomain, `localhost:3000`. A site without a port matches any port.
+2. **The project you last used on that site** (picked in the strip, or filed in).
+3. **The project the site's bugs were filed in** over the last 180 days, if one clearly leads.
+
+1 and 3 come from `GET /api/v1/projects/match`, which gets only the site's host, never the path. The answer is kept for 10 minutes. Hover over the picker to see why a project was picked.
+
+When the chosen project lists its websites and the page isn't one of them, a warning shows under the picker, and **Create bug**, **File bugs** (accessibility) and **Save test case** (flows and sessions) ask *"File it in … anyway?"* first. **Run with AI** won't start on such a page at all, and the server refuses it too. Feature and IT requests aren't checked: an idea can come from any website.
 
 ### Running a case with AI
 
@@ -251,7 +264,8 @@ To publish it:
 | `src/a11y/a11y.ts` | `a11y.html`: results, outlines, filing bugs |
 | `src/flow/` | `flow.html`: editing steps, saving a test case (`flow.ts`); Cypress and Playwright code (`exporters.ts`) |
 | `src/session/session.ts` | `session.html`: timeline, report bug notes, AI test cases, HTML and Markdown export |
-| `src/shared/siteProject.ts`, `pageAware.ts` | The project for each site, and the "open bugs on this page" box |
+| `src/shared/siteProject.ts`, `pageAware.ts` | Picking the project for each site, and the "open bugs on this page" box |
+| `src/shared/projectPlaces.ts` | Does a page belong to a project's websites; the warning and the "file it anyway?" question |
 | `src/shared/testCases.ts` | The test case form and project → suite picker that flows and sessions share |
 | `src/popup/popup.ts` | Report buttons, recording, quick requests, retest banner, assigned work |
 | `src/options/options.ts` | Environment, recorded sites, replay, notifications, screenshot access |
@@ -272,7 +286,11 @@ To publish it:
 
 **Server and web-app changes made for v4:**
 
+- Projects list where they live: `sites` and `repositories` on `PATCH /api/v1/projects/:id` and in project responses, normalised by `server/modules/project/domain/projectPlaces.ts` (migration `1783850000000-AddProjectSitesAndRepositories`). Team leads edit them on the project page (`client/src/components/projects/ProjectPlacesField.tsx`).
+- `GET /api/v1/projects/match?site=<host>` (or `?repository=<git remote>`): the project a site or repository belongs to, from the listed ones, then from where the site's bugs were filed. Tests in `server/modules/project/tests/projectPlaces.spec.ts`.
+
 - `POST /api/v1/ai/browser-test-step`, AI feature `browser_test_agent`: the next action for a test case, from the page outline, an optional screenshot and the actions so far (`server/modules/ai/domain/browserTestAgent.ts`, `services/browserTestAgent.service.ts`). The case is read on the server, and the caller must be able to use AI in its project. Rate limit 300 per 15 minutes per person. Tests in `server/modules/ai/tests/browserTestAgent.spec.ts`.
+- `POST /api/v1/ai/browser-test-step` refuses a page that isn't on one of the project's websites, when it lists them.
 - `client/src/types/ai.types.ts`: the feature shows in the web app's AI settings as *Run test cases with AI (Chrome, Edge)*.
 
 **Other endpoints used:**

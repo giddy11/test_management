@@ -358,7 +358,10 @@ export const PRIVACY_POLICY: LegalDocument = {
             you send becomes part of your organisation&rsquo;s content, and is handled as
             described in the rest of this policy. Attachments are stored with Cloudinary.
             Separately, while you are signed in, the extension checks your notifications once
-            a minute.
+            a minute, and, to pick the right project for the site you are on, sends that
+            site&rsquo;s name (such as <code>app.example.com</code>, never the rest of the
+            address) to {PRODUCT_NAME} when you open the popup, the side panel or a page that
+            files something.
           </P>
           <P>
             The AI features send a limited amount of material to the AI provider your

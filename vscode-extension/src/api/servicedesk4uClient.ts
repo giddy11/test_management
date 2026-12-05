@@ -542,7 +542,8 @@ export class ServiceDesk4uClient {
     return this.call("PUT", `/api/v1/test-guides/${id}/drift`, body);
   }
 
-  listProjects(): Promise<{ id: string; name: string }[]> {
+  // repositories: where the project's code lives ("github.com/acme/portal"), used to pick it.
+  listProjects(): Promise<{ id: string; name: string; repositories?: string[] }[]> {
     return this.call("GET", "/api/v1/projects?limit=100");
   }
 

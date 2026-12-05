@@ -168,6 +168,20 @@ describe("BrowserTestAgentService.step", () => {
     expect(ai.generateJson).not.toHaveBeenCalled();
   });
 
+  it("refuses a page that isn't on one of the project's websites", async () => {
+    const { service, ai, projects } = setup();
+    projects.getProject.mockResolvedValue({ id: PROJECT, name: "Portal", description: null, sites: ["portal.example.com"] });
+    await expect(service.step(user, request)).rejects.toMatchObject({ statusCode: 422, message: expect.stringContaining("app.example.com") });
+    expect(ai.generateJson).not.toHaveBeenCalled();
+  });
+
+  it("runs on a listed website, subdomains included with *.", async () => {
+    const { service, ai, projects } = setup();
+    projects.getProject.mockResolvedValue({ id: PROJECT, name: "Portal", description: null, sites: ["*.example.com"] });
+    await service.step(user, request);
+    expect(ai.generateJson).toHaveBeenCalled();
+  });
+
   it("works from the saved test case and returns the next action", async () => {
     const { service, ai } = setup();
     const result = await service.step(user, { ...request, images: [{ mimeType: "image/jpeg", data: "AAAA" }] });

@@ -3,6 +3,7 @@
 // pickers, and saving to ServiceDesk4u within the server's limits.
 import { type Client, errorText } from "./api";
 import { clear, h } from "./dom";
+import { confirmSite, siteWarning } from "./projectPlaces";
 import { siteProject } from "./siteProject";
 import { type CreateTestCaseBody, type DraftedTestCase, type Project, TEST_CASE_PRIORITIES, type TestCasePriority, type TestSuite } from "./types";
 
@@ -77,6 +78,8 @@ export interface SuitePicker {
   projectId(): string;
   suiteId(): string;
   onChange(fn: () => void): void;
+  // Asks first if the project lists other websites than the page's. true = go ahead.
+  confirmSite(): boolean;
 }
 
 // Project, then that project's suites. Starts on the project of the site
@@ -122,16 +125,26 @@ export async function suitePicker(client: Client, url: string | undefined, prefe
     suite.disabled = false;
     changed();
   };
-  project.addEventListener("change", () => void loadSuites());
+  const siteNote = h("div");
+  const checkSite = () => {
+    const w = siteWarning(projects.find((p) => p.id === project.value), url);
+    clear(siteNote, w ? h("div", { class: "notice warn small" }, `⚠ ${w}`) : null);
+  };
+  checkSite();
+  project.addEventListener("change", () => {
+    checkSite();
+    void loadSuites();
+  });
   suite.addEventListener("change", () => {
     void chrome.storage.local.set({ [SUITE_KEY]: suite.value });
     changed();
   });
   void loadSuites();
   return {
-    el: h("div", { class: "stack" }, h("div", { class: "row" }, h("label", { class: "field grow" }, "Project", project), h("label", { class: "field grow" }, "Suite", suite)), note),
+    el: h("div", { class: "stack" }, h("div", { class: "row" }, h("label", { class: "field grow" }, "Project", project), h("label", { class: "field grow" }, "Suite", suite)), siteNote, note),
     projectId: () => project.value,
     suiteId: () => (suite.disabled ? "" : suite.value),
     onChange: (fn) => listeners.push(fn),
+    confirmSite: () => confirmSite(projects.find((p) => p.id === project.value), url),
   };
 }

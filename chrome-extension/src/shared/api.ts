@@ -29,6 +29,7 @@ import type {
   IntakeSuggestion,
   Me,
   Project,
+  ProjectMatch,
   RequestPriority,
   ResultStatus,
   RunResult,
@@ -132,6 +133,11 @@ export class Client {
 
   listProjects(): Promise<Project[]> {
     return this.call("GET", "/api/v1/projects?limit=100");
+  }
+
+  // Which project a site belongs to. Only the host[:port] is sent, never the path.
+  matchProject(host: string): Promise<ProjectMatch> {
+    return this.call("GET", `/api/v1/projects/match?site=${encodeURIComponent(host)}`, undefined, 15_000);
   }
 
   myWorkSummary(): Promise<WorkSummary> {

@@ -40,10 +40,10 @@ export class DraftContextService {
   // The same gate as filing the ticket: a read-only viewer can read the
   // project's tickets but not raise one, so can't draft one either. Runs
   // before any AI call, so a refused draft costs nothing.
-  async assertCanDraft(actor: Actor, projectId: string): Promise<{ description: string | null }> {
+  async assertCanDraft(actor: Actor, projectId: string): Promise<{ name: string; description: string | null; sites: string[] }> {
     const project = await this.projects.getProject(actor, projectId);
     await this.projects.assertCanContribute(actor, projectId);
-    return { description: project?.description ?? null };
+    return { name: project?.name ?? "", description: project?.description ?? null, sites: project?.sites ?? [] };
   }
 
   // A test case the user explicitly picked must be readable and in this project.

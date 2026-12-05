@@ -12,7 +12,8 @@ import { deleteCapture, getCapture } from "../shared/captureStore";
 import { send } from "../shared/messages";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
-import { bugsOnPage } from "../shared/siteProject";
+import { confirmSite, siteWarning } from "../shared/projectPlaces";
+import { bugsOnPage, PICK_REASON, sitePick } from "../shared/siteProject";
 import { BUG_PRIORITIES, BUG_SEVERITIES, type BugDraft, type BugDraftField, type Capture, type Project, type SimilarTicket } from "../shared/types";
 import { GUIDE_CHANGED_KEY, bugPath } from "../shared/work";
 import { Annotator, COLORS, blobToDataUrl, loadImage, screenshotByScreenShare, type Tool } from "./annotate";
@@ -258,13 +259,24 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
   const g = capture.guide;
   const r = capture.run;
   const host = capture.url ? safeHost(capture.url) : "";
-  const remembered = host ? ((await chrome.storage.local.get(`projectFor:${host}`))[`projectFor:${host}`] as string | undefined) : undefined;
+  // Picked for you: a project listing this site, the one you last used here, or where its bugs go.
+  const pick = await sitePick(capture.url);
+  const remembered = pick?.projectId;
   const fromSession = capture.sessionNote?.projectId && projects.some((p) => p.id === capture.sessionNote!.projectId) ? capture.sessionNote.projectId : null;
   const initialProject = g?.projectId ?? r?.projectId ?? fromSession ?? (projects.some((p) => p.id === remembered) ? remembered : projects.length === 1 ? projects[0]!.id : "");
 
   // Fields
   const project = h("select", { disabled: Boolean(g || r) }, h("option", { value: "" }, "Choose a project…"), projects.map((p) => h("option", { value: p.id }, p.name)));
   project.value = initialProject ?? "";
+  if (pick && project.value === pick.projectId && !g && !r && !fromSession) project.title = PICK_REASON[pick.reason];
+  // A project that lists other websites than this page's: say so as it's picked.
+  const siteNote = h("div");
+  const checkSite = () => {
+    const w = siteWarning(projects.find((p) => p.id === project.value), capture.url ?? undefined);
+    clear(siteNote, w ? h("div", { class: "notice warn small" }, `⚠ ${w}`) : null);
+  };
+  checkSite();
+  project.addEventListener("change", checkSite);
   const rough = h("textarea", { rows: 3, maxlength: 3000, placeholder: "In your own words: what did you do, and what went wrong?" });
   if (capture.sessionNote) rough.value = `${capture.sessionNote.text.slice(0, 2900)}\n`;
   else if (capture.selectionText) rough.value = `Text on the page: "${capture.selectionText}"\n`;
@@ -448,6 +460,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
     error.classList.add("hidden");
     if (!project.value) return showError("Choose a project.");
     if (!title.value.trim()) return showError("Give the bug a title.");
+    if (!confirmSite(projects.find((p) => p.id === project.value), capture.url ?? undefined)) return;
     const desc = description.value.trim() || rough.value.trim() || actual.value.trim();
     if (!desc) return showError("Add a description (or say what went wrong at the top).");
 
@@ -509,6 +522,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
     g ? h("div", { class: "guide-ctx small" }, h("div", { class: "muted" }, `From the guide "${g.guideTitle}"`), h("strong", {}, g.checkTitle), h("div", {}, g.note)) : null,
     r ? h("div", { class: "guide-ctx small" }, h("div", { class: "muted" }, `From the test run "${r.runName}"`), h("strong", {}, r.caseTitle), r.actualResult ? h("div", {}, r.actualResult) : null) : null,
     h("label", { class: "field" }, "Project", project),
+    siteNote,
     onPageBox,
     h("div", { class: "ai-box" }, h("label", { class: "field" }, "What went wrong?", rough), h("div", { class: "row" }, draftButton, h("span", { class: "muted small" }, "Uses the screenshot and the browser log.")), aiStatus, followUps),
     labels.title,

@@ -1,11 +1,13 @@
 // src/shared/pageAware.ts
 // "📍 Project · 3 open bugs on this page": the project this site belongs to
-// (pick or change it) and the bugs already open on this exact page, so
-// nobody files the same one twice. Used by the popup and the side panel.
+// (picked for you, see siteProject.ts; change it here) and the bugs already
+// open on this exact page, so nobody files the same one twice. Warns when the
+// chosen project lists other websites. Used by the popup and the side panel.
 import { type Client } from "./api";
 import { clear, h, openTab } from "./dom";
 import { endpoints } from "./settings";
-import { bugsOnPage, setSiteProject, siteHost, siteProject } from "./siteProject";
+import { siteWarning } from "./projectPlaces";
+import { bugsOnPage, PICK_REASON, setSiteProject, siteHost, sitePick } from "./siteProject";
 import type { BugItem, Project } from "./types";
 import { bugPath } from "./work";
 
@@ -35,19 +37,28 @@ async function fill(box: HTMLElement, client: Client, url: string, opts: PageAwa
     return;
   }
   if (!projects.length) return;
-  const current = await siteProject(url);
-  const known = current && projects.some((p) => p.id === current) ? current : null;
+  const pick = await sitePick(url);
+  const known = pick && projects.some((p) => p.id === pick.projectId) ? pick.projectId : null;
 
   const select = h("select", { class: "small", title: `The project ${host} belongs to` }, h("option", { value: "" }, `Which project is ${host}?`), projects.map((p) => h("option", { value: p.id }, p.name)));
   select.value = known ?? "";
+  if (known && pick) select.title = `${PICK_REASON[pick.reason]} (${host})`;
+  const warn = h("div");
+  const check = () => {
+    const w = siteWarning(projects.find((p) => p.id === select.value), url);
+    clear(warn, w ? h("div", { class: "notice warn small" }, `⚠ ${w}`) : null);
+  };
+  check();
   const bugs = h("div", { class: "page-bugs" });
   select.addEventListener("change", async () => {
+    select.title = `The project ${host} belongs to`;
+    check();
     await setSiteProject(url, select.value || null);
     if (select.value) opts.onProject?.(select.value);
     void showBugs(bugs, client, select.value, url, opts.maxBugs ?? 4);
   });
 
-  clear(box, h("div", { class: "row" }, h("span", { title: "This site's project" }, "📍"), select), bugs);
+  clear(box, h("div", { class: "row" }, h("span", { title: "This site's project" }, "📍"), select), warn, bugs);
   box.classList.remove("hidden");
   if (known) {
     opts.onProject?.(known);

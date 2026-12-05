@@ -167,6 +167,23 @@ export class ProjectRepository {
     );
   }
 
+  // Recent bugs per project whose environment line holds a page address (a
+  // literal ILIKE pattern), most first; for ProjectService.matchProject.
+  async bugCountsByEnvironment(projectIds: string[], pattern: string): Promise<{ projectId: string; n: number }[]> {
+    if (!projectIds.length) return [];
+    return AppDataSource.query(
+      `SELECT project_id AS "projectId", COUNT(*)::int AS n
+       FROM bugs
+       WHERE project_id = ANY($1::uuid[]) AND deleted_at IS NULL
+         AND created_at > now() - interval '180 days'
+         AND environment ILIKE $2
+       GROUP BY project_id
+       ORDER BY n DESC
+       LIMIT 2`,
+      [projectIds, pattern]
+    );
+  }
+
   async findById(id: string): Promise<Project | null> {
     return this.repo.findOne({
       where: { id },

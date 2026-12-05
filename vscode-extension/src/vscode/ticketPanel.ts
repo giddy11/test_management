@@ -32,6 +32,7 @@ import { insideRoot } from "../bugs/safety";
 import { head } from "../agent/git";
 import { ServiceDesk4uAuth } from "./auth";
 import { endpoints } from "./environment";
+import { confirmRepo, pickProject, projectForFolder, type PlacedProject } from "./projectPlaces";
 
 const CONSENT_KEY = "servicedesk4u.consentedFolders"; // shared with the other panels
 const LAST_PROJECT_KEY = "servicedesk4u.lastProject";
@@ -107,7 +108,7 @@ export class TicketPanel implements vscode.WebviewViewProvider {
   static readonly viewId = "servicedesk4u.ticketPanel";
 
   private view?: vscode.WebviewView;
-  private projects: { id: string; name: string }[] = [];
+  private projects: PlacedProject[] = [];
   private projectId = "";
   private folder = "";
   private tickets: TicketItem[] = [];
@@ -203,10 +204,18 @@ export class TicketPanel implements vscode.WebviewViewProvider {
         this.selectedId = null;
         await this.loadTickets();
         return;
-      case "selectFolder":
+      case "selectFolder": {
         this.folder = m.folder;
+        // Another repository may belong to another project: switch to it.
+        const listed = await projectForFolder(this.projects, this.folder);
+        if (listed && listed.id !== this.projectId) {
+          this.projectId = listed.id;
+          await this.loadTickets();
+          return;
+        }
         this.post();
         return;
+      }
       case "refresh":
         await this.loadTickets();
         return;
@@ -293,7 +302,8 @@ export class TicketPanel implements vscode.WebviewViewProvider {
     }
     if (!this.folder) this.folder = this.folders()[0]?.path ?? "";
     const last = this.context.workspaceState.get<string>(LAST_PROJECT_KEY) ?? "";
-    if (!this.projectId) this.projectId = this.projects.some((p) => p.id === last) ? last : this.projects[0]?.id ?? "";
+    // The project listing this folder's git repository, else the last one used here.
+    if (!this.projectId) this.projectId = await pickProject(this.projects, this.folder, last);
     if (client && this.projectId && !this.tickets.length) await this.loadTickets();
     else this.post();
   }
@@ -413,6 +423,8 @@ export class TicketPanel implements vscode.WebviewViewProvider {
 
   // Code goes to the AI: say so once per folder (shared with the other panels).
   private async confirmFolder(folder: string): Promise<boolean> {
+    // A project that lists other repositories than this folder's: ask first.
+    if (!(await confirmRepo(this.projects.find((p) => p.id === this.projectId), folder))) return false;
     const sent = this.context.globalState.get<string[]>(CONSENT_KEY) ?? [];
     if (sent.includes(folder)) return true;
     const always = "Continue, don't ask again for this folder";

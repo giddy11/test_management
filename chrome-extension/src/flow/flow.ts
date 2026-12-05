@@ -286,6 +286,7 @@ async function renderCase(box: HTMLElement): Promise<void> {
     const body = form!.read(picker.suiteId());
     clear(saveStatus);
     if (typeof body === "string") return void saveStatus.append(h("div", { class: "notice bad" }, body));
+    if (!picker.confirmSite()) return;
     save.disabled = true;
     save.textContent = "Saving…";
     try {

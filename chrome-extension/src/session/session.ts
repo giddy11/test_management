@@ -319,6 +319,7 @@ function renderCases(client: Client, picker: Awaited<ReturnType<typeof suitePick
   refresh();
   save.addEventListener("click", async () => {
     clear(result);
+    if (!picker.confirmSite()) return;
     save.disabled = true;
     const { appUrl } = await endpoints();
     const todo = rows.filter((r) => r.tick.checked && !r.saved);
