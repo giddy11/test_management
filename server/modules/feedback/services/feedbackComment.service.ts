@@ -33,7 +33,7 @@ const { UserRepository } = require("../../user/repositories/user.repository");
 const { NotificationService } = require("../../notification/services/notification.service");
 const { ActivityService } = require("../../activity/services/activity.service");
 const { StorageService } = require("../../../shared/services/storage.service");
-const { ALLOWED_IMAGE_TYPES } = require("../../../shared/middleware/upload.middleware");
+const { normaliseMimeType } = require("../../../shared/middleware/upload.middleware");
 const { sendFeedbackCommentEmail } = require("../../../shared/utils/mailer");
 const { hashToken } = require("../../../shared/utils/password");
 const { AppError } = require("../../../shared/errors/AppError");
@@ -234,15 +234,16 @@ export class FeedbackCommentService {
     if (!files || files.length === 0) return [];
     const uploaded: FeedbackCommentAttachment[] = [];
     for (const file of files) {
-      const isImage = ALLOWED_IMAGE_TYPES.includes(file.mimetype);
-      const result = isImage
+      // Screenshots as images; documents, logs and zips as raw files.
+      const mimeType = normaliseMimeType(file.originalname, file.mimetype);
+      const result = mimeType.startsWith("image/")
         ? await this.storage.uploadImage(file.buffer, { folder: CLOUDINARY_FOLDER })
-        : await this.storage.uploadRaw(file.buffer, { folder: CLOUDINARY_FOLDER });
+        : await this.storage.uploadRaw(file.buffer, { folder: CLOUDINARY_FOLDER, fileName: file.originalname });
       uploaded.push({
         url: result.url,
         publicId: result.publicId,
         name: file.originalname,
-        mimeType: file.mimetype,
+        mimeType,
         bytes: result.bytes ?? file.size,
       });
     }

@@ -62,7 +62,7 @@
   const VERDICT_TONE = { build_now: "good", worth_it: "info", maybe_later: "warn", not_now: "neutral", needs_info: "warn" };
   const QUADRANT_TONE = { quick_win: "good", big_bet: "info", fill_in: "neutral", money_pit: "bad" };
   const RELATION = { duplicate: "Duplicate", builds_on: "Builds on", unlocks: "Unlocks", conflicts: "Conflicts with" };
-  const ACTION = { list_dir: "Looking at", read_file: "Reading", grep: "Searching", report: "Writing the analysis" };
+  const ACTION = { list_dir: "Looking at", read_file: "Reading", grep: "Searching", view_attachment: "Opening", report: "Writing the analysis" };
 
   const verdictLabel = (v) => (state.verdictLabels && state.verdictLabels[v]) || v;
   const quadrantLabel = (q) => (state.quadrantLabels && state.quadrantLabels[q]) || q;

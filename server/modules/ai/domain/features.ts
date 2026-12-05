@@ -27,6 +27,11 @@ export const AI_FEATURES = [
   // reads the code and rates how worth building a requested feature is, with
   // a plan. Read-only. Priced per step.
   "feature_agent",
+  // Customer tickets in the VS Code extension: one step of the agent that
+  // reads the code to work out what a ticket really is (a bug, how the product
+  // works, a setup problem, a missing feature) and drafts the reply. Read-only.
+  // Priced per step.
+  "ticket_agent",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

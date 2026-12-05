@@ -61,6 +61,12 @@ export const AI_FEATURES = [
     description:
       "From the ServiceDesk4u VS Code extension: reads the code and rates how worth building a feature request is, with a plan. Read-only. Priced per step.",
   },
+  {
+    id: "ticket_agent",
+    label: "Ticket diagnosis (VS Code)",
+    description:
+      "From the ServiceDesk4u VS Code extension: reads the code to work out what a customer ticket really is, and drafts the reply. Read-only; the customer's contact details are never sent. Priced per step.",
+  },
 ] as const
 
 export type AiFeature = (typeof AI_FEATURES)[number]["id"]

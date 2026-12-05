@@ -43,7 +43,7 @@
     { mode: "verify", label: "Verify fix", hint: "Re-run its tests. Changes nothing." },
   ];
   const MODE_NAME = { investigate: "Investigate", test: "Bug test", regression: "Regression test", fix: "Fix", verify: "Verify" };
-  const ACTION = { list_dir: "Looking at", read_file: "Reading", grep: "Searching", run_tests: "Running tests", write_file: "Proposing a new file", edit_file: "Proposing a change", report: "Writing the report" };
+  const ACTION = { list_dir: "Looking at", read_file: "Reading", grep: "Searching", run_tests: "Running tests", write_file: "Proposing a new file", edit_file: "Proposing a change", view_attachment: "Opening", report: "Writing the report" };
 
   // How each outcome looks.
   const TONE = {

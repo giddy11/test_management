@@ -135,6 +135,7 @@ const {
 const { ServiceRequestEscalation } = require("../../modules/serviceDesk/entities/serviceRequestEscalation.entity");
 const { BugCheckEntity } = require("../../modules/bugAgent/entities/bugCheck.entity");
 const { FeatureAssessmentEntity } = require("../../modules/featureAgent/entities/featureAssessment.entity");
+const { TicketDiagnosisEntity } = require("../../modules/ticketAgent/entities/ticketDiagnosis.entity");
 
 const AppDataSource = new DataSource({
   type: "postgres",
@@ -221,6 +222,7 @@ const AppDataSource = new DataSource({
     TestGuideAssignee,
     BugCheckEntity,
     FeatureAssessmentEntity,
+    TicketDiagnosisEntity,
   ],
   migrations: ["infrastructure/database/migrations/*.{js,ts}"],
 });

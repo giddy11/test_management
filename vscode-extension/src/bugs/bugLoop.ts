@@ -116,6 +116,8 @@ function targetOf(step: BugAgentStepReply["step"]): string {
       return `${step.path}:${step.startLine}`;
     case "run_tests":
       return `${step.runner}${step.path ? ` ${step.path}` : ""}${step.pattern ? ` -t "${step.pattern}"` : ""}`;
+    case "view_attachment":
+      return `attachment ${step.path}`;
     default:
       return step.path || "";
   }
@@ -216,6 +218,11 @@ export async function runBugAgent(opts: BugAgentOptions): Promise<BugRunResult> 
         case "write_file":
         case "edit_file":
           observation = await proposeChange(step, n, reply.part);
+          break;
+        case "view_attachment":
+          // Attachments live in ServiceDesk4u, not in this folder: the server
+          // opens the file and shows it to the agent on the next request.
+          observation = "";
           break;
         case "report":
           if (reply.part?.ok) {

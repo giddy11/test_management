@@ -14,6 +14,7 @@ import { checkServerAddress } from "../serverAddress";
 import { modelTier } from "../modelTiers";
 
 const IMG = { mimeType: "image/png" as const, data: "aGVsbG8=" };
+const PDF = { mimeType: "application/pdf" as const, data: "JVBERi0=", name: "spec.pdf" };
 
 describe("kindFromStatus / isAccountProblem", () => {
   it.each([
@@ -53,6 +54,11 @@ describe("anthropic", () => {
     const content = anthropic.userContent("describe", [IMG]);
     expect(content.map((b) => b.type)).toEqual(["image", "text"]);
   });
+
+  it("sends a PDF as a document block", () => {
+    const content = anthropic.userContent("read", [PDF]);
+    expect(content[0]).toEqual({ type: "document", source: { type: "base64", media_type: "application/pdf", data: "JVBERi0=" }, title: "spec.pdf" });
+  });
 });
 
 describe("openai", () => {
@@ -65,6 +71,11 @@ describe("openai", () => {
     const content = openai.userContent("describe", [IMG]);
     expect(content.map((p) => p.type)).toEqual(["text", "image_url"]);
     expect((content[1] as { image_url: { url: string } }).image_url.url).toBe("data:image/png;base64,aGVsbG8=");
+  });
+
+  it("sends a PDF as a file part", () => {
+    const content = openai.userContent("read", [PDF]);
+    expect(content[1]).toEqual({ type: "file", file: { filename: "spec.pdf", file_data: "data:application/pdf;base64,JVBERi0=" } });
   });
 
   it("keeps only text-chat models", () => {
@@ -92,6 +103,10 @@ describe("gemini", () => {
     const parts = gemini.userParts("describe", [IMG]);
     expect(parts[0]).toEqual({ text: "describe" });
     expect(parts[1]).toEqual({ inlineData: { mimeType: "image/png", data: "aGVsbG8=" } });
+  });
+
+  it("sends a PDF inline too", () => {
+    expect(gemini.userParts("read", [PDF])[1]).toEqual({ inlineData: { mimeType: "application/pdf", data: "JVBERi0=" } });
   });
 
   it("keeps only gemini text models that can generate content", () => {

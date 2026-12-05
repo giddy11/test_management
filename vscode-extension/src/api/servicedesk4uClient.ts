@@ -166,7 +166,7 @@ export interface BugAgentStepBody {
 export interface BugAgentStepReply {
   step: {
     thought: string;
-    action: "list_dir" | "read_file" | "grep" | "run_tests" | "write_file" | "edit_file" | "report";
+    action: "list_dir" | "read_file" | "grep" | "run_tests" | "write_file" | "edit_file" | "view_attachment" | "report";
     path: string;
     pattern: string;
     startLine: number;
@@ -260,7 +260,7 @@ export interface FeatureReport {
 }
 
 export interface FeatureAgentHistoryEntry {
-  action: "list_dir" | "read_file" | "grep" | "report";
+  action: "list_dir" | "read_file" | "grep" | "view_attachment" | "report";
   path: string;
   pattern: string;
   startLine: number;
@@ -346,6 +346,150 @@ export interface LatestFeatureAssessment {
   size: string | null;
   createdAt: string;
   userName: string | null;
+}
+
+// ── Customer tickets and their code diagnosis ────────────────────────────────
+
+export interface TicketItem {
+  id: string;
+  ticketCode: string; // "TKT-20260728-042"
+  projectId: string;
+  type: string; // bug | feature_request | complaint — what the customer picked
+  channel: string; // web_form | whatsapp
+  title: string;
+  description: string;
+  suiteName: string | null;
+  submitterName: string;
+  status: string; // logged | acknowledged | assigned | investigating | resolved | closed
+  severity: string | null;
+  clientCompanyName: string | null;
+  escalatedAt: string | null;
+  assignees: { id: string; name: string }[];
+  adminResponse: string | null;
+  reopenReason: string | null;
+  attachments: { id: string; url: string }[];
+  commentCount: number;
+  createdAt: string;
+}
+
+export type TicketDiagnosisKind = "bug" | "works_as_designed" | "configuration" | "feature_gap" | "needs_info";
+export type TicketConfidence = "low" | "medium" | "high";
+export type TicketNextStep = "create_bug" | "link_existing" | "create_feature_request" | "reply" | "ask_customer";
+
+// The agent's report (the server checks it against the same shape).
+export interface TicketReport {
+  diagnosis: TicketDiagnosisKind;
+  confidence: TicketConfidence;
+  headline: string;
+  summary: string;
+  cause: string;
+  evidence: { path: string; line: number | null; what: string }[];
+  matches: { code: string; why: string }[];
+  customerReply: string;
+  workaround: string;
+  missingInfo: string[];
+  nextStep: TicketNextStep;
+  bugDraft: {
+    title: string;
+    description: string;
+    stepsToReproduce: string[];
+    expectedBehavior: string;
+    actualBehavior: string;
+    severity: "Trivial" | "Minor" | "Major" | "Critical";
+    priority: "Low" | "Medium" | "High" | "Urgent";
+  } | null;
+  featureDraft: { title: string; description: string } | null;
+}
+
+// A bug or feature request in the project.
+export interface KnownTicket {
+  type: "bug" | "feature_request";
+  id: string;
+  referenceCode: string;
+  title: string;
+  status: string;
+}
+
+export type TicketAgentHistoryEntry = FeatureAgentHistoryEntry;
+
+export interface TicketAgentStepBody {
+  feedbackId: string;
+  repository: { name: string; tree: string };
+  history: TicketAgentHistoryEntry[];
+  previousReport: string;
+  instructions: string;
+  maxSteps: number;
+}
+
+export interface TicketAgentStepReply {
+  step: FeatureAgentStepReply["step"];
+  part: { ok: true; data: unknown } | { ok: false; problems: string[] } | null;
+  knownTickets?: KnownTicket[];
+  model: string;
+  creditsCharged: number;
+}
+
+export interface RecordTicketDiagnosisBody {
+  agent: TicketReport;
+  warnings: string[];
+  filesRead: string[];
+  steps: number;
+  repository: string | null;
+  branch: string | null;
+  commitHash: string | null;
+  toolVersion: string | null;
+  durationMs: number | null;
+}
+
+export interface TicketDiagnosisRow {
+  id: string;
+  feedbackId: string;
+  diagnosis: TicketDiagnosisKind;
+  confidence: TicketConfidence;
+  nextStep: TicketNextStep;
+  summary: string;
+  report: { agent?: TicketReport; matched?: KnownTicket[]; warnings?: string[]; filesRead?: string[]; steps?: number };
+  repository: string | null;
+  branch: string | null;
+  commitHash: string | null;
+  toolVersion: string | null;
+  durationMs: number | null;
+  createdAt: string;
+  user: { id: string; name: string } | null;
+}
+
+export interface LatestTicketDiagnosis {
+  feedbackId: string;
+  diagnosis: TicketDiagnosisKind;
+  confidence: TicketConfidence;
+  nextStep: TicketNextStep;
+  summary: string;
+  match: { type: "bug" | "feature_request"; id: string; referenceCode: string } | null;
+  createdAt: string;
+  userName: string | null;
+}
+
+export type TicketLinkType = "bug" | "feature_request" | "feedback";
+
+export interface LinkedTicket {
+  type: TicketLinkType;
+  id: string;
+  referenceCode: string;
+  title: string;
+  status: string;
+  // This ticket is recorded as a repeat of that one.
+  repeatOf?: boolean;
+}
+
+export interface CreateBugBody {
+  projectId: string;
+  title: string;
+  description: string;
+  stepsToReproduce?: string[];
+  expectedBehavior?: string;
+  actualBehavior?: string;
+  severity?: string;
+  priority?: string;
 }
 
 export interface CreateGuideBody {
@@ -475,6 +619,67 @@ export class ServiceDesk4uClient {
 
   addFeatureComment(id: string, body: string): Promise<unknown> {
     return this.call("POST", `/api/v1/feature-requests/${id}/comments`, { body });
+  }
+
+  // Every open-to-the-product-team ticket in the project (newest first), up to `max`.
+  async listTickets(projectId: string, max = 500): Promise<TicketItem[]> {
+    const all: TicketItem[] = [];
+    for (let page = 1; all.length < max; page++) {
+      const rows = await this.call<TicketItem[]>("GET", `/api/v1/feedback?projectId=${encodeURIComponent(projectId)}&limit=100&page=${page}`);
+      all.push(...rows);
+      if (rows.length < 100) break;
+    }
+    return all.slice(0, max);
+  }
+
+  ticketAgentStep(body: TicketAgentStepBody, signal?: AbortSignal): Promise<TicketAgentStepReply> {
+    return this.call<TicketAgentStepReply>("POST", "/api/v1/ticket-agent/step", body, { signal, timeoutMs: 240_000 });
+  }
+
+  recordTicketDiagnosis(feedbackId: string, body: RecordTicketDiagnosisBody): Promise<TicketDiagnosisRow> {
+    return this.call("POST", `/api/v1/ticket-agent/tickets/${feedbackId}/diagnoses`, body);
+  }
+
+  ticketDiagnosisHistory(feedbackId: string, limit = 20): Promise<TicketDiagnosisRow[]> {
+    return this.call("GET", `/api/v1/ticket-agent/tickets/${feedbackId}/diagnoses?limit=${limit}`);
+  }
+
+  latestTicketDiagnoses(projectId: string): Promise<LatestTicketDiagnosis[]> {
+    return this.call("GET", `/api/v1/ticket-agent/diagnoses?projectId=${encodeURIComponent(projectId)}`);
+  }
+
+  // The team's response and/or the next stage. A stage change emails the
+  // customer (or, once escalated, their IT supporter); the server decides who
+  // may (the project's team lead, or the ticket's assignee).
+  updateTicket(id: string, patch: { status?: string; adminResponse?: string | null }): Promise<TicketItem> {
+    return this.call("PATCH", `/api/v1/feedback/${id}`, patch);
+  }
+
+  createBug(body: CreateBugBody): Promise<BugItem> {
+    return this.call("POST", "/api/v1/bugs", body);
+  }
+
+  createFeatureRequest(body: { projectId: string; title: string; description: string; module?: string }): Promise<FeatureItem> {
+    return this.call("POST", "/api/v1/feature-requests", body);
+  }
+
+  // "duplicate": the source is a repeat of the target (it counts towards the
+  // target's "reported N×"). "related": no direction.
+  linkTickets(body: { sourceType: TicketLinkType; sourceId: string; targetType: TicketLinkType; targetId: string; linkType: "duplicate" | "related" }): Promise<unknown> {
+    return this.call("POST", "/api/v1/ticket-links", body);
+  }
+
+  // The tickets linked to this one (the one it repeats, and related ones),
+  // with their current status.
+  async ticketLinks(type: TicketLinkType, id: string): Promise<LinkedTicket[]> {
+    const r = await this.call<{
+      duplicateOf: { ticket: LinkedTicket } | null;
+      related: { ticket: LinkedTicket }[];
+    }>("GET", `/api/v1/ticket-links?type=${type}&id=${encodeURIComponent(id)}`);
+    const seen = new Set<string>();
+    return [...(r.duplicateOf ? [{ ...r.duplicateOf.ticket, repeatOf: true }] : []), ...(r.related ?? []).map((l) => l.ticket)].filter(
+      (t) => !seen.has(t.id) && Boolean(seen.add(t.id))
+    );
   }
 
   bugAgentStep(body: BugAgentStepBody, signal?: AbortSignal): Promise<BugAgentStepReply> {

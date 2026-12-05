@@ -19,7 +19,7 @@ const router = require("express").Router();
 const { publicRoute } = require("../../../shared/access/can");
 const rateLimit = require("express-rate-limit");
 const { validate } = require("../../../shared/middleware/validate.middleware");
-const { uploadMany, uploadCommentAttachments } = require("../../../shared/middleware/upload.middleware");
+const { uploadMany, uploadFiles } = require("../../../shared/middleware/upload.middleware");
 const { authRateLimiter } = require("../../../shared/middleware/rateLimiter.middleware");
 
 // Stricter than the app-wide limiter — this endpoint is on the open internet.
@@ -114,7 +114,7 @@ router.post(
 router.post(
   "/:id/comments", publicRoute("Token-gated ticket thread"),
   commentLimiter,
-  uploadCommentAttachments("attachments"),
+  uploadFiles("attachments", 5, 10),
   validate(publicAddCommentSchema),
   FeedbackCommentController.publicCreate
 );

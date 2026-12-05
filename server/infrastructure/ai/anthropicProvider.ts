@@ -37,14 +37,13 @@ export function normalise(err: unknown): AiProviderError {
   return new AiProviderError("unavailable", messageOf(err));
 }
 
-// Images go BEFORE the text in the user turn.
+// Images and PDFs go BEFORE the text in the user turn.
 export function userContent(prompt: string, images: AiImage[] = []): Anthropic.ContentBlockParam[] {
   return [
-    ...images.map(
-      (img): Anthropic.ImageBlockParam => ({
-        type: "image",
-        source: { type: "base64", media_type: img.mimeType, data: img.data },
-      })
+    ...images.map((img): Anthropic.ContentBlockParam =>
+      img.mimeType === "application/pdf"
+        ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: img.data }, ...(img.name ? { title: img.name } : {}) }
+        : { type: "image", source: { type: "base64", media_type: img.mimeType, data: img.data } }
     ),
     { type: "text", text: prompt },
   ];

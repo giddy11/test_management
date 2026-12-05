@@ -3,7 +3,7 @@ const router = require("express").Router();
 const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
 const { requireProjectAccess } = require("../../../shared/access/can");
-const { uploadMany } = require("../../../shared/middleware/upload.middleware");
+const { uploadFiles } = require("../../../shared/middleware/upload.middleware");
 const {
   featureRequestIdParamSchema,
   attachmentParamsSchema,
@@ -26,7 +26,7 @@ router.post(
   "/:id/attachments",
   authMiddleware,
   requireProjectAccess("Defects and feature requests — decided by role in the project"),
-  uploadMany("images", 10), // ① parse + validate files
+  uploadFiles("images", 10, 10), // ① parse + validate files
   validate(featureRequestIdParamSchema), // ② validate params
   FeatureRequestAttachmentController.upload
 );

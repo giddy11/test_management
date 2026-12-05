@@ -33,7 +33,7 @@ const bug = {
 const step = (o: Partial<BugAgentStep>): BugAgentStep =>
   ({ thought: "", action: "list_dir", path: "", pattern: "", startLine: 1, runner: "", payload: "", note: "", ...o }) as BugAgentStep;
 
-function makeService(over: { bugs?: any; projects?: any; ai?: any; checks?: any; activity?: any } = {}) {
+function makeService(over: { bugs?: any; projects?: any; ai?: any; checks?: any; activity?: any; attachments?: any } = {}) {
   const deps = {
     ai: { generateJson: jest.fn(async () => ({ data: step({ action: "list_dir" }), model: "m", creditsCharged: 2 })) },
     projects: { getProject: jest.fn(async () => ({ id: "p1", name: "Shop" })), assertCanContribute: jest.fn(async () => undefined) },
@@ -43,10 +43,14 @@ function makeService(over: { bugs?: any; projects?: any; ai?: any; checks?: any;
       history: jest.fn(async () => []),
       latestForProject: jest.fn(async () => []),
     },
+    attachments: {
+      forBug: jest.fn(async (): Promise<any[]> => []),
+      resolveViews: jest.fn(async (_files: any, history: any[]) => ({ history, media: [] as any[], label: () => "" })),
+    },
     activity: { log: jest.fn() },
     ...over,
   };
-  const service = new BugAgentService(deps.ai, deps.projects, deps.bugs, deps.checks, deps.activity);
+  const service = new BugAgentService(deps.ai, deps.projects, deps.bugs, deps.checks, deps.activity, deps.attachments as any);
   return { service, ...deps };
 }
 
@@ -198,5 +202,40 @@ describe("buildBugAgentPrompt", () => {
     expect(prompt.match(/<\/bug>/g)).toHaveLength(1);
     expect(prompt).not.toMatch(/<developer_instructions>/);
     expect(prompt).toMatch(/can't run tests in this workspace/);
+  });
+});
+
+describe("BugAgentService attachments", () => {
+  const shot = { ref: "1", name: "error.png", kind: "image", mimeType: "image/png", bytes: 2048, url: "https://res.cloudinary.com/x/error.png", publicId: "p", resourceType: "image", source: "on the item" };
+  const IMG = { mimeType: "image/png", data: "aGVsbG8=", name: "error.png" };
+  const viewed = [{ action: "view_attachment", path: "1", pattern: "", startLine: 1, thought: "", note: "", observation: "" }];
+
+  it("lists the attached files in the prompt and shows the model the one it just opened", async () => {
+    const { service, ai, attachments } = makeService();
+    attachments.forBug.mockResolvedValue([shot]);
+    attachments.resolveViews.mockImplementation(async (_f: any, history: any[]) => ({
+      history: history.map((h) => ({ ...h, observation: "It is attached to THIS request" })),
+      media: [IMG],
+      label: () => "",
+    }));
+    await service.step(actor, { ...stepBody, history: viewed } as any);
+    expect(attachments.forBug).toHaveBeenCalledWith(BUG_ID);
+    expect(attachments.resolveViews).toHaveBeenCalledWith([shot], viewed);
+    const req = (ai.generateJson.mock.calls[0] as any)[1];
+    expect(req.feature).toBe("bug_agent");
+    expect(req.images).toEqual([IMG]);
+    expect(req.prompt).toMatch(/<attachments>\n1\. error\.png — image, 2 KB, on the item\n<\/attachments>/);
+    expect(req.prompt).toMatch(/#1 view_attachment 1 — /);
+    expect(req.prompt).toMatch(/It is attached to THIS request/);
+    expect(req.system).toMatch(/view_attachment/);
+  });
+
+  it("leaves the section out when nothing is attached, and still works if the files can't be listed", async () => {
+    const { service, ai, attachments } = makeService();
+    attachments.forBug.mockRejectedValue(new Error("db down"));
+    await service.step(actor, stepBody as any);
+    const req = (ai.generateJson.mock.calls[0] as any)[1];
+    expect(req.prompt).not.toMatch(/<attachments>/);
+    expect(req.images).toEqual([]);
   });
 });

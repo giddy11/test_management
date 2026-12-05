@@ -86,12 +86,83 @@ function uploadCommentAttachments(field, maxCount = 5, maxMb = 10) {
   }).array(field, maxCount);
 }
 
+// Attachments on bugs, feature requests and ticket comments: screenshots,
+// documents, text files (logs, exports, configs, HAR captures) and zip
+// archives — anything that helps someone (or the AI agents) understand the
+// problem. Images go to Cloudinary as images, everything else as raw files.
+const ALLOWED_TEXT_TYPES = [
+  "text/plain",
+  "text/csv",
+  "text/markdown",
+  "text/xml",
+  "text/yaml",
+  "application/xml",
+  "application/json",
+  "application/x-ndjson",
+  "application/x-yaml",
+];
+const ALLOWED_ARCHIVE_TYPES = ["application/zip", "application/x-zip-compressed", "application/x-zip"];
+const ALLOWED_ATTACHMENT_TYPES = [...ALLOWED_IMAGE_TYPES, ...ALLOWED_DOCUMENT_TYPES, ...ALLOWED_TEXT_TYPES, ...ALLOWED_ARCHIVE_TYPES];
+const ATTACHMENT_EXTENSIONS = /.(png|jpe?g|webp|pdf|docx?|xlsx?|csv|txt|log|md|json|ndjson|xml|ya?ml|har|zip)$/i;
+
+// What a file really is, when the browser only says application/octet-stream
+// (common for .log, .har, .zip and .md files).
+const MIME_BY_EXTENSION = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  pdf: "application/pdf",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  csv: "text/csv",
+  txt: "text/plain",
+  log: "text/plain",
+  md: "text/markdown",
+  json: "application/json",
+  ndjson: "application/x-ndjson",
+  har: "application/json",
+  xml: "application/xml",
+  yml: "application/x-yaml",
+  yaml: "application/x-yaml",
+  zip: "application/zip",
+};
+function normaliseMimeType(fileName, mimetype) {
+  if (mimetype && mimetype !== "application/octet-stream" && ALLOWED_ATTACHMENT_TYPES.includes(mimetype)) return mimetype;
+  const ext = String(fileName || "").split(".").pop().toLowerCase();
+  return MIME_BY_EXTENSION[ext] || mimetype || "application/octet-stream";
+}
+
+function attachmentFileFilter(_req, file, cb) {
+  const okType = ALLOWED_ATTACHMENT_TYPES.includes(file.mimetype);
+  const okExt = ATTACHMENT_EXTENSIONS.test(file.originalname || "");
+  if (okType || okExt) {
+    cb(null, true);
+  } else {
+    cb(new AppError("Only images, PDF, Word, Excel, text or log files, and zip archives are allowed", 422));
+  }
+}
+
+function uploadFiles(field, maxCount = 10, maxMb = 10) {
+  return multer({
+    storage: memoryStorage,
+    limits: { fileSize: maxMb * 1024 * 1024, files: maxCount },
+    fileFilter: attachmentFileFilter,
+  }).array(field, maxCount);
+}
+
 module.exports = {
   uploadSingle,
   uploadMany,
   uploadSpreadsheet,
   uploadCommentAttachments,
+  uploadFiles,
+  normaliseMimeType,
+  attachmentFileFilter,
   ALLOWED_IMAGE_TYPES,
+  ALLOWED_ATTACHMENT_TYPES,
   ALLOWED_SHEET_TYPES,
   ALLOWED_DOCUMENT_TYPES,
   ALLOWED_COMMENT_ATTACHMENT_TYPES,

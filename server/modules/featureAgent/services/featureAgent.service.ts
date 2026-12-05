@@ -16,6 +16,8 @@ import type { ZodError } from "zod";
 import { AiService } from "../../ai/services/ai.service";
 import { ProjectService } from "../../project/services/project.service";
 import { parseJson } from "../../ai/domain/parseJson";
+import { AgentAttachmentService } from "../../ai/services/agentAttachments.service";
+import { renderAttachmentList } from "../../ai/domain/agentAttachments";
 import {
   FEATURE_AGENT_SYSTEM_PROMPT,
   buildFeatureAgentPrompt,
@@ -78,7 +80,8 @@ export class FeatureAgentService {
     private readonly projects: Projects = ProjectService.Instance,
     private readonly requests: Requests = FeatureRequestService.Instance,
     private readonly assessments: Assessments = FeatureAssessmentRepository.Instance,
-    private readonly activity: Activity = ActivityService.Instance
+    private readonly activity: Activity = ActivityService.Instance,
+    private readonly attachments: Pick<AgentAttachmentService, "forFeatureRequest" | "resolveViews"> = AgentAttachmentService.Instance
   ) {}
 
   async step(actor: Actor, body: FeatureAgentStepRequest): Promise<FeatureAgentStepResult> {
@@ -86,6 +89,9 @@ export class FeatureAgentService {
     const project = await this.projects.getProject(actor, fr.projectId);
     await this.projects.assertCanContribute(actor, fr.projectId);
     const others = await this.assessments.otherRequests(fr.projectId, fr.id);
+    // The files attached to the request (mock-ups, screenshots, specs), and what the agent opened of them.
+    const files = await this.attachments.forFeatureRequest(fr.id).catch(() => []);
+    const views = await this.attachments.resolveViews(files, body.history);
 
     const prompt = buildFeatureAgentPrompt({
       feature: {
@@ -104,7 +110,8 @@ export class FeatureAgentService {
       projectName: (project as { name?: string }).name ?? "",
       repository: body.repository,
       otherRequests: others,
-      history: body.history,
+      history: views.history,
+      attachments: renderAttachmentList(files),
       previousReport: body.previousReport,
       instructions: body.instructions,
       maxSteps: body.maxSteps,
@@ -118,6 +125,7 @@ export class FeatureAgentService {
       schema: featureAgentStepSchema,
       schemaName: "feature_agent_step",
       jsonSchema: featureAgentStepJsonSchema,
+      images: views.media,
       maxOutputTokens: STEP_MAX_TOKENS,
       timeoutMs: STEP_TIMEOUT_MS,
     });

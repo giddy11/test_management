@@ -3,7 +3,7 @@ const router = require("express").Router();
 const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
 const { requireProjectAccess } = require("../../../shared/access/can");
-const { uploadMany } = require("../../../shared/middleware/upload.middleware");
+const { uploadFiles } = require("../../../shared/middleware/upload.middleware");
 const {
   bugIdParamSchema,
   attachmentParamsSchema,
@@ -19,12 +19,13 @@ router.get(
   BugAttachmentController.list
 );
 
-// POST   /bugs/:id/attachments  (multipart/form-data, field "images", up to 10)
+// POST   /bugs/:id/attachments  (multipart/form-data, field "images", up to 10:
+// screenshots, documents, text/log files or zip archives)
 router.post(
   "/:id/attachments",
   authMiddleware,
   requireProjectAccess("Defects and feature requests — decided by role in the project"),
-  uploadMany("images", 10), // ① parse + validate files
+  uploadFiles("images", 10, 10), // ① parse + validate files
   validate(bugIdParamSchema), // ② validate params
   BugAttachmentController.upload
 );

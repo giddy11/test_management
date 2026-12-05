@@ -81,7 +81,8 @@ export const ollamaProvider: AiProvider = {
   async generate(apiKey: string, r: AiGenerateRequest): Promise<AiGenerateResult> {
     try {
       const system = systemWithSchema(r.system, r.jsonSchema);
-      const images = (r.images ?? []).map((img) => img.data);
+      // Ollama models only take images: a PDF is dropped.
+      const images = (r.images ?? []).filter((img) => img.mimeType.startsWith("image/")).map((img) => img.data);
       const numCtx = contextFor(system.length + r.prompt.length, r.maxOutputTokens, images.length);
       const response = await clientFor(apiKey, r.baseUrl, r.timeoutMs).chat({
         model: r.model,

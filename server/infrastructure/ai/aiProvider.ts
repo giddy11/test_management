@@ -16,10 +16,15 @@ export const AI_PROVIDER_LABELS: Record<AiProviderId, string> = {
   ollama: "Ollama",
 };
 
+// An image, or a PDF. Anthropic, OpenAI and Gemini read PDFs natively (text
+// and pages); Ollama only takes images, so it drops PDFs.
 export interface AiImage {
-  mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+  mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "application/pdf";
   data: string; // base64, no data: prefix
+  name?: string; // the file's name — OpenAI wants one for a PDF
 }
+
+export const isPdf = (m: AiImage): boolean => m.mimeType === "application/pdf";
 
 export interface AiGenerateRequest {
   model: string;

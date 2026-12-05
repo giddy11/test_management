@@ -30,15 +30,14 @@ export function normalise(err: unknown): AiProviderError {
   return new AiProviderError("unavailable", messageOf(err));
 }
 
-// Text first, then images as data URLs.
+// Text first, then images (and PDFs, as files) as data URLs.
 export function userContent(prompt: string, images: AiImage[] = []): OpenAI.ChatCompletionContentPart[] {
   return [
     { type: "text", text: prompt },
-    ...images.map(
-      (img): OpenAI.ChatCompletionContentPartImage => ({
-        type: "image_url",
-        image_url: { url: `data:${img.mimeType};base64,${img.data}` },
-      })
+    ...images.map((img): OpenAI.ChatCompletionContentPart =>
+      img.mimeType === "application/pdf"
+        ? { type: "file", file: { filename: img.name || "document.pdf", file_data: `data:application/pdf;base64,${img.data}` } }
+        : { type: "image_url", image_url: { url: `data:${img.mimeType};base64,${img.data}` } }
     ),
   ];
 }

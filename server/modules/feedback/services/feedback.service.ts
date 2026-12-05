@@ -494,6 +494,20 @@ export class FeedbackService {
     return result;
   }
 
+  // One ticket, for someone in the product org who can see its project — the
+  // same bar as the triage list: IT supporters use their own queue, and items
+  // still in a client company's IT queue don't exist here. Used by the VS Code
+  // extension's ticket agent (modules/ticketAgent).
+  async getVisible(actor: Actor, id: string): Promise<Feedback> {
+    if (isExternalSupporter(actor)) {
+      throw new AppError("IT supporters use the support queue", 403);
+    }
+    const fb = await this.feedbackRepo.findById(id);
+    this.assertVisibleToOrg(fb);
+    await this.projectService.getProject(actor, fb.projectId);
+    return fb;
+  }
+
   // Items still sitting in (or resolved by) a client company's IT queue don't
   // exist as far as the product org is concerned.
   private assertVisibleToOrg(fb: Feedback | null): asserts fb is Feedback {

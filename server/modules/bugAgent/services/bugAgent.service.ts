@@ -14,6 +14,8 @@ import type { ZodError } from "zod";
 import { AiService } from "../../ai/services/ai.service";
 import { ProjectService } from "../../project/services/project.service";
 import { parseJson } from "../../ai/domain/parseJson";
+import { AgentAttachmentService } from "../../ai/services/agentAttachments.service";
+import { renderAttachmentList } from "../../ai/domain/agentAttachments";
 import {
   BUG_AGENT_SYSTEM_PROMPT,
   MODE_WRITES,
@@ -73,13 +75,17 @@ export class BugAgentService {
     private readonly projects: Projects = ProjectService.Instance,
     private readonly bugs: Bugs = BugService.Instance,
     private readonly checks: Checks = BugCheckRepository.Instance,
-    private readonly activity: Activity = ActivityService.Instance
+    private readonly activity: Activity = ActivityService.Instance,
+    private readonly attachments: Pick<AgentAttachmentService, "forBug" | "resolveViews"> = AgentAttachmentService.Instance
   ) {}
 
   async step(actor: Actor, body: BugAgentStepRequest): Promise<BugAgentStepResult> {
     const bug = await this.bugs.getAccessible(actor, body.bugId);
     const project = await this.projects.getProject(actor, bug.projectId);
     await this.projects.assertCanContribute(actor, bug.projectId);
+    // The files attached to the bug, and what the agent opened of them.
+    const files = await this.attachments.forBug(bug.id).catch(() => []);
+    const views = await this.attachments.resolveViews(files, body.history);
 
     const prompt = buildBugAgentPrompt({
       mode: body.mode,
@@ -98,7 +104,8 @@ export class BugAgentService {
       projectName: (project as { name?: string }).name ?? "",
       repository: body.repository,
       testRunners: body.testRunners,
-      history: body.history,
+      history: views.history,
+      attachments: renderAttachmentList(files),
       previousReport: body.previousReport,
       instructions: body.instructions,
       maxSteps: body.maxSteps,
@@ -112,6 +119,7 @@ export class BugAgentService {
       schema: bugAgentStepSchema,
       schemaName: "bug_agent_step",
       jsonSchema: bugAgentStepJsonSchema,
+      images: views.media,
       maxOutputTokens: STEP_MAX_TOKENS,
       timeoutMs: STEP_TIMEOUT_MS,
     });

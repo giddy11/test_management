@@ -60,6 +60,7 @@ const serviceDeskRoutes = require("./modules/serviceDesk/routes/serviceDesk.rout
 const testGuideRoutes = require("./modules/testGuide/routes/testGuide.routes");
 const bugAgentRoutes = require("./modules/bugAgent/routes/bugAgent.routes");
 const featureAgentRoutes = require("./modules/featureAgent/routes/featureAgent.routes");
+const ticketAgentRoutes = require("./modules/ticketAgent/routes/ticketAgent.routes");
 
 function createApp() {
   const app = express();
@@ -117,6 +118,7 @@ function createApp() {
   api.use("/test-guides", testGuideRoutes); // step-by-step testing guides (VS Code extension)
   api.use("/bug-agent", bugAgentRoutes); // bug investigation, tests and fixes from the VS Code extension
   api.use("/feature-agent", featureAgentRoutes); // Feature Fit analyses from the VS Code extension
+  api.use("/ticket-agent", ticketAgentRoutes); // code diagnoses of customer tickets from the VS Code extension
   api.use("/dashboard", dashboardRoutes);
   api.use("/sla", slaRoutes); // SLA tracking dashboard & analytics
   api.use("/notifications", notificationRoutes);

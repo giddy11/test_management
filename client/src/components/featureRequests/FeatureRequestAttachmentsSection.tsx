@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { Upload, Trash2, ImageIcon } from "lucide-react"
+import { Upload, Trash2, Paperclip, FileText } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
@@ -10,6 +10,7 @@ import {
   useDeleteFeatureRequestAttachment,
 } from "@/hooks/useFeatureRequestAttachments"
 import { ApiError } from "@/transport/http"
+import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, fileBadge, isImageAttachment } from "@/lib/attachments"
 import type { FeatureRequestAttachment } from "@/types/featureRequest.types"
 
 function prettySize(bytes: number) {
@@ -42,21 +43,22 @@ export function FeatureRequestAttachmentsSection({ requestId }: { requestId: str
         <input
           ref={inputRef}
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          accept={ATTACHMENT_ACCEPT}
           multiple
           hidden
           onChange={onPick}
         />
-        <Button size="sm" variant="outline" disabled={upload.isPending} onClick={() => inputRef.current?.click()}>
-          <Upload className="mr-1 size-4" /> {upload.isPending ? "Uploading…" : "Attach images"}
+        <Button size="sm" variant="outline" disabled={upload.isPending} onClick={() => inputRef.current?.click()} title={ATTACHMENT_HINT}>
+          <Upload className="mr-1 size-4" /> {upload.isPending ? "Uploading…" : "Attach files"}
         </Button>
       </div>
 
       {isLoading && <InlineLoader className="py-6" />}
       {!isLoading && items.length === 0 && (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed py-6 text-center">
-          <ImageIcon className="size-6 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">No screenshots attached.</p>
+          <Paperclip className="size-6 text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">Nothing attached yet.</p>
+          <p className="text-xs text-muted-foreground">{ATTACHMENT_HINT}</p>
         </div>
       )}
 
@@ -64,7 +66,14 @@ export function FeatureRequestAttachmentsSection({ requestId }: { requestId: str
         {items.map((a) => (
           <div key={a.id} className="group relative overflow-hidden rounded-lg border">
             <a href={a.fileUrl} target="_blank" rel="noreferrer">
-              <img src={a.fileUrl} alt={a.fileName} className="aspect-video w-full object-cover" />
+              {isImageAttachment(a) ? (
+                <img src={a.fileUrl} alt={a.fileName} className="aspect-video w-full object-cover" />
+              ) : (
+                <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 bg-muted/50 text-muted-foreground">
+                  <FileText className="size-7" />
+                  <span className="text-[11px] font-semibold tracking-wide">{fileBadge(a.fileName)}</span>
+                </div>
+              )}
             </a>
             <div className="flex items-center justify-between gap-1 px-2 py-1.5">
               <span className="truncate text-xs text-muted-foreground" title={a.fileName}>{a.fileName}</span>
@@ -86,7 +95,7 @@ export function FeatureRequestAttachmentsSection({ requestId }: { requestId: str
         open={Boolean(deleting)}
         onOpenChange={(o) => !o && setDeleting(null)}
         title="Delete attachment"
-        description={`"${deleting?.fileName ?? "This image"}" will be removed.`}
+        description={`"${deleting?.fileName ?? "This file"}" will be removed.`}
         confirmLabel="Delete"
         loading={del.isPending}
         onConfirm={() =>

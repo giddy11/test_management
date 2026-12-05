@@ -14,6 +14,8 @@
 //                                 name. Never a free-form command.
 //   write_file                    a new file's full content (a regression test)
 //   edit_file                     exact find/replace edits to an existing file
+//   view_attachment               open a file attached to the bug (screenshot,
+//                                 PDF, document, log, zip); the server opens it
 //   report                        the findings; ends the run
 //
 // write_file / edit_file are only proposals: the developer sees the diff and
@@ -21,6 +23,7 @@
 // enforced by the extension and the server, not only by the prompt.
 import { z } from "zod";
 import { inert, joinSections, section } from "../../ai/domain/prompt";
+import { ATTACHMENTS_GUIDE, VIEW_ATTACHMENT_LINE_HELP, VIEW_ATTACHMENT_PATH_HELP, describeView } from "../../ai/domain/agentAttachments";
 
 export const BUG_AGENT_ACTIONS = [
   "list_dir",
@@ -29,6 +32,7 @@ export const BUG_AGENT_ACTIONS = [
   "run_tests",
   "write_file",
   "edit_file",
+  "view_attachment",
   "report",
 ] as const;
 export type BugAgentAction = (typeof BUG_AGENT_ACTIONS)[number];
@@ -77,13 +81,14 @@ export const bugAgentStepJsonSchema: Record<string, unknown> = {
       type: "string",
       description:
         "list_dir, read_file, grep, write_file, edit_file: a path relative to the repository root ('' for the root). " +
-        "run_tests: the test file or folder to run, relative to the repository root, or '' for the runner's whole suite. Otherwise ''.",
+        "run_tests: the test file or folder to run, relative to the repository root, or '' for the runner's whole suite. " +
+        `${VIEW_ATTACHMENT_PATH_HELP} Otherwise ''.`,
     },
     pattern: {
       type: "string",
       description: "grep: a JavaScript regular expression, case-insensitive. run_tests: a test name to filter on, or ''. Otherwise ''.",
     },
-    startLine: { type: "integer", description: "read_file: the first line to read, from 1. Otherwise 1." },
+    startLine: { type: "integer", description: `read_file: the first line to read, from 1. ${VIEW_ATTACHMENT_LINE_HELP} Otherwise 1.` },
     runner: { type: "string", description: "run_tests: the id of a runner from <test_runners>. Otherwise ''." },
     payload: {
       type: "string",
@@ -190,6 +195,8 @@ The report (payload of the report action, as a JSON string):
 }
 Files in "files" and "regressionTests" must be paths you actually saw. Leave regressionTests empty if no test checks this bug.
 
+${ATTACHMENTS_GUIDE}
+
 Reply with one JSON object per turn, nothing else.`;
 
 const MODE_INSTRUCTIONS: Record<BugAgentMode, string> = {
@@ -234,6 +241,8 @@ export interface BugAgentPromptInput {
   previousReport: string;
   instructions: string;
   maxSteps: number;
+  // The numbered list of attached files ("" when there are none).
+  attachments?: string;
 }
 
 function describeAction(h: BugAgentHistoryEntry): string {
@@ -249,6 +258,8 @@ function describeAction(h: BugAgentHistoryEntry): string {
     case "write_file":
     case "edit_file":
       return `${h.action} ${h.path}`;
+    case "view_attachment":
+      return describeView(h.path, h.startLine);
     default:
       return h.action;
   }
@@ -297,6 +308,7 @@ export function buildBugAgentPrompt(input: BugAgentPromptInput): string {
     section("project", `ServiceDesk4u project: ${inert(input.projectName)}`),
     section("repository", `Repository: ${inert(input.repository.name)}\nTop-level layout:\n${inert(input.repository.tree)}`),
     section("test_runners", runners),
+    input.attachments ? section("attachments", inert(input.attachments)) : "",
     input.previousReport ? section("previous_report", inert(input.previousReport)) : "",
     section("history", renderHistory(input.history) || "No steps yet. Start by finding the code the bug is about."),
     `${budget}\nReply with your next action as the JSON object.`

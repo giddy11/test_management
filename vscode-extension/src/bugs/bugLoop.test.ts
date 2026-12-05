@@ -105,6 +105,17 @@ test("investigate: a claimed reproduction without a failing test is downgraded",
   assert.ok(r.warnings.some((w) => /no test failed/.test(w)));
 });
 
+test("opening an attachment is left to the server: the step goes back with no observation", async () => {
+  const client = fakeClient([reply({ action: "view_attachment", path: "1" }), reply({ action: "report" }, reportPart())]);
+  const r = await runBugAgent(await base({ client }));
+  const sent = client.bodies[1].history[0];
+  assert.equal(sent.action, "view_attachment");
+  assert.equal(sent.path, "1");
+  assert.equal(sent.observation, "");
+  assert.ok(r.report);
+  assert.equal(r.runs.length, 0);
+});
+
 test("an unknown runner is refused, and nothing runs", async () => {
   let ran = 0;
   const client = fakeClient([reply({ action: "run_tests", runner: "bash" }), reply({ action: "report" }, reportPart())]);

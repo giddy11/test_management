@@ -7,6 +7,7 @@
 import { useRef, useState } from "react"
 import { FileText, Paperclip, Send, X } from "lucide-react"
 import { toast } from "sonner"
+import { ATTACHMENT_ACCEPT } from "@/lib/attachments"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
@@ -17,8 +18,8 @@ import { LinkedText } from "@/components/shared/LinkedText"
 
 const MAX_ATTACHMENTS = 5
 const MAX_FILE_MB = 10
-const ACCEPT =
-  "image/png,image/jpeg,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+// Screenshots, documents, logs and zips (see lib/attachments).
+const ACCEPT = ATTACHMENT_ACCEPT
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`

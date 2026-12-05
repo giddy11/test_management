@@ -147,6 +147,16 @@ test("secrets stay unread, and the agent is told why", async () => {
   assert.doesNotMatch(client.bodies[1].history[0].observation, /SECRET=1/);
 });
 
+test("opening an attachment is left to the server: the step goes back with no observation", async () => {
+  const client = fakeClient([reply({ action: "view_attachment", path: "1", startLine: 301 }), reply({ action: "report" }, ok(report()))]);
+  const r = await runFeatureAgent({ client, root: await repo(), feature, maxSteps: 10 });
+  const sent = client.bodies[1].history[0];
+  assert.equal(sent.action, "view_attachment");
+  assert.equal(sent.startLine, 301);
+  assert.equal(sent.observation, "");
+  assert.ok(r.report);
+});
+
 test("a refused report goes back to the agent to fix", async () => {
   const client = fakeClient([reply({ action: "report" }, { ok: false, problems: ["ratings.ease: Required"] }), reply({ action: "report" }, ok(report()))]);
   const r = await runFeatureAgent({ client, root: await repo(), feature, maxSteps: 10 });

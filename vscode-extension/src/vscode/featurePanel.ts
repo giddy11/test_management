@@ -337,6 +337,7 @@ export class FeaturePanel implements vscode.WebviewViewProvider {
         modal: true,
         detail:
           `The agent reads parts of ${folder} (folder listings, up to 300 lines of a file at a time, search results) and sends them to your ServiceDesk4u server and its AI provider. ` +
+          "It can also open the files attached in ServiceDesk4u (screenshots, PDFs, documents, logs, zip archives); those go to the AI provider too. " +
           "Secrets (.env files, keys, certificates) are never read.\n\nFeature analysis only reads: it never changes a file or runs anything.",
       },
       "Continue",

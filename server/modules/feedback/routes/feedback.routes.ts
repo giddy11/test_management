@@ -15,7 +15,7 @@ const router = require("express").Router();
 const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
 const { requireProjectAccess, requireAuthenticatedOnly } = require("../../../shared/access/can");
-const { uploadCommentAttachments } = require("../../../shared/middleware/upload.middleware");
+const { uploadFiles } = require("../../../shared/middleware/upload.middleware");
 
 // projectId omitted => cross-project view (role-scoped in the service).
 router.get(
@@ -67,7 +67,7 @@ router.post(
   "/:id/comments",
   authMiddleware,
   requireProjectAccess("Customer tickets — decided by role in the project"),
-  uploadCommentAttachments("attachments"),
+  uploadFiles("attachments", 5, 10),
   validate(addFeedbackCommentSchema),
   FeedbackCommentController.create
 );

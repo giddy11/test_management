@@ -3,6 +3,7 @@ const { BugAttachmentRepository } = require("../repositories/bugAttachment.repos
 const { BugService } = require("./bug.service");
 const { StorageService } = require("../../../shared/services/storage.service");
 const { AppError } = require("../../../shared/errors/AppError");
+const { normaliseMimeType } = require("../../../shared/middleware/upload.middleware");
 const { PlanLimitsService } = require("../../subscription/services/planLimits.service");
 
 const MAX_ATTACHMENTS_PER_BUG = 10;
@@ -43,15 +44,15 @@ class BugAttachmentService {
     await PlanLimitsService.Instance.assertCanAdd(actor, actor.organizationId, "storage_gb", files.reduce((n, f) => n + (f.size || 0), 0));
     const uploaded = [];
     for (const file of files) {
-      const result = await this.storage.uploadImage(file.buffer, {
-        folder: CLOUDINARY_FOLDER,
-      });
+      // Screenshots as images; documents, logs and zips as raw files.
+      const mimeType = normaliseMimeType(file.originalname, file.mimetype);
+      const result = await this.storage.uploadFile(file.buffer, { folder: CLOUDINARY_FOLDER, fileName: file.originalname, mimeType });
       uploaded.push({
         bugId,
         fileName: file.originalname,
         fileUrl: result.url,
         filePublicId: result.publicId,
-        mimeType: file.mimetype,
+        mimeType,
         fileSizeBytes: file.size,
         uploadedById: actor.id,
       });
@@ -70,7 +71,7 @@ class BugAttachmentService {
     }
 
     // Remove from Cloudinary first, then drop the metadata row.
-    await this.storage.deleteImage(attachment.filePublicId).catch(() => {});
+    await this.storage.deleteFile(attachment.filePublicId, attachment.mimeType).catch(() => {});
     await this.attachmentRepo.delete(attachment.id);
   }
 }

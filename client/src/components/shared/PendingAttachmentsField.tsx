@@ -1,7 +1,8 @@
 import { useRef } from "react"
-import { Upload, X, ImageIcon } from "lucide-react"
+import { Upload, X, ImageIcon, FileText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT } from "@/lib/attachments"
 
 function prettySize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
@@ -35,7 +36,7 @@ export function PendingAttachmentsField({ files, onChange, disabled }: Props) {
         <input
           ref={inputRef}
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          accept={ATTACHMENT_ACCEPT}
           multiple
           hidden
           onChange={onPick}
@@ -46,8 +47,9 @@ export function PendingAttachmentsField({ files, onChange, disabled }: Props) {
           variant="outline"
           disabled={disabled}
           onClick={() => inputRef.current?.click()}
+          title={ATTACHMENT_HINT}
         >
-          <Upload className="mr-1 size-4" /> Attach images
+          <Upload className="mr-1 size-4" /> Attach files
         </Button>
       </div>
 
@@ -59,7 +61,11 @@ export function PendingAttachmentsField({ files, onChange, disabled }: Props) {
               className="flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-sm"
             >
               <span className="flex min-w-0 items-center gap-1.5 truncate">
-                <ImageIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                {f.type.startsWith("image/") ? (
+                  <ImageIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                ) : (
+                  <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                )}
                 <span className="truncate">{f.name}</span>
               </span>
               <span className="flex shrink-0 items-center gap-2">

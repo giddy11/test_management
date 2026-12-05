@@ -1,8 +1,8 @@
 {
   "name": "servicedesk4u-vscode",
   "displayName": "ServiceDesk4u",
-  "description": "Generate step-by-step testing guides from your code, investigate, test, fix and verify bug reports, and rate feature requests against your code, with ServiceDesk4u.",
-  "version": "0.1.5",
+  "description": "Generate step-by-step testing guides from your code, investigate, test, fix and verify bug reports, rate feature requests against your code, and diagnose customer tickets with the reply drafted, with ServiceDesk4u.",
+  "version": "0.1.6",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
@@ -26,7 +26,7 @@
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   },
-  "publisher": "ServiceDesk4u",
+  "publisher": "ServiceDeck4u",
   "main": "./dist/extension.js",
   "categories": [
     "Testing",
@@ -41,7 +41,9 @@
     "bug reports",
     "regression tests",
     "feature requests",
-    "prioritization"
+    "prioritization",
+    "customer support",
+    "tickets"
   ],
   "activationEvents": [],
   "contributes": {
@@ -70,6 +72,11 @@
           "type": "webview",
           "id": "servicedesk4u.featurePanel",
           "name": "Feature requests"
+        },
+        {
+          "type": "webview",
+          "id": "servicedesk4u.ticketPanel",
+          "name": "Tickets"
         }
       ]
     },
@@ -132,6 +139,31 @@
       {
         "command": "servicedesk4u.features.cancel",
         "title": "Stop the feature analysis",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.tickets.show",
+        "title": "Show customer tickets",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.tickets.pick",
+        "title": "Diagnose a ticket…",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.tickets.diagnoseAll",
+        "title": "Diagnose all open tickets",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.tickets.refresh",
+        "title": "Refresh tickets",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.tickets.cancel",
+        "title": "Stop the ticket diagnosis",
         "category": "ServiceDesk4u"
       },
       {
@@ -242,6 +274,20 @@
           "minimum": 5,
           "maximum": 50,
           "markdownDescription": "Most steps per request in **Analyse all feature requests**. A lower number keeps a large backlog cheap."
+        },
+        "servicedesk4u.tickets.maxSteps": {
+          "type": "number",
+          "default": 20,
+          "minimum": 5,
+          "maximum": 50,
+          "markdownDescription": "Most steps the ticket agent may take to diagnose one customer ticket. Each step is one AI request."
+        },
+        "servicedesk4u.tickets.batchMaxSteps": {
+          "type": "number",
+          "default": 12,
+          "minimum": 5,
+          "maximum": 50,
+          "markdownDescription": "Most steps per ticket in **Diagnose all open tickets**. A lower number keeps a long queue cheap."
         }
       }
     }

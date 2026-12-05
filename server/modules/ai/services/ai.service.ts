@@ -145,7 +145,7 @@ export class AiService {
         } catch (err) {
           const visionProblem =
             err instanceof AiProviderError &&
-            (err.kind === "invalid_request" || /image|vision|multimodal|modalit/i.test(err.detail));
+            (err.kind === "invalid_request" || /image|vision|multimodal|modalit|pdf|document/i.test(err.detail));
           if (!images.length || !visionProblem) throw err;
           images = [];
           imagesIgnored = true;

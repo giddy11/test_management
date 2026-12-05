@@ -19,7 +19,7 @@ const router = require("express").Router();
 const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
 const { requirePermission } = require("../../../shared/access/can");
-const { uploadCommentAttachments } = require("../../../shared/middleware/upload.middleware");
+const { uploadFiles } = require("../../../shared/middleware/upload.middleware");
 
 
 router.get("/", authMiddleware, requirePermission("supportqueue.read"), validate(supportQueueSchema), FeedbackSupportController.fetchQueue);
@@ -76,7 +76,7 @@ router.get(
 router.post(
   "/:id/comments",
   authMiddleware, requirePermission("supportqueue.update"),
-  uploadCommentAttachments("attachments"),
+  uploadFiles("attachments", 5, 10),
   validate(addFeedbackCommentSchema),
   FeedbackCommentController.create
 );

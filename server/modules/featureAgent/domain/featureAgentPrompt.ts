@@ -14,9 +14,10 @@
 // quadrant come from featureScore.ts, with demand taken from real votes.
 import { z } from "zod";
 import { inert, joinSections, section } from "../../ai/domain/prompt";
+import { ATTACHMENTS_GUIDE, VIEW_ATTACHMENT_LINE_HELP, VIEW_ATTACHMENT_PATH_HELP, describeView } from "../../ai/domain/agentAttachments";
 import { FIT_DIMENSIONS } from "./featureScore";
 
-export const FEATURE_AGENT_ACTIONS = ["list_dir", "read_file", "grep", "report"] as const;
+export const FEATURE_AGENT_ACTIONS = ["list_dir", "read_file", "grep", "view_attachment", "report"] as const;
 export type FeatureAgentAction = (typeof FEATURE_AGENT_ACTIONS)[number];
 
 export const featureAgentStepSchema = z.object({
@@ -43,10 +44,10 @@ export const featureAgentStepJsonSchema: Record<string, unknown> = {
     action: { type: "string", enum: [...FEATURE_AGENT_ACTIONS] },
     path: {
       type: "string",
-      description: "list_dir, read_file, grep: a path relative to the repository root ('' for the root). Otherwise ''.",
+      description: `list_dir, read_file, grep: a path relative to the repository root ('' for the root). ${VIEW_ATTACHMENT_PATH_HELP} Otherwise ''.`,
     },
     pattern: { type: "string", description: "grep: a JavaScript regular expression, case-insensitive. Otherwise ''." },
-    startLine: { type: "integer", description: "read_file: the first line to read, from 1. Otherwise 1." },
+    startLine: { type: "integer", description: `read_file: the first line to read, from 1. ${VIEW_ATTACHMENT_LINE_HELP} Otherwise 1.` },
     payload: { type: "string", description: "report: the report JSON as a string. Otherwise ''." },
     note: {
       type: "string",
@@ -106,7 +107,7 @@ export const featureReportSchema = z.object({
 });
 export type FeatureReport = z.infer<typeof featureReportSchema>;
 
-export const FEATURE_AGENT_SYSTEM_PROMPT = `You are a principal engineer and product thinker. A user of a software product asked for a feature; you decide how worth building it is, by looking at the product's ACTUAL code, and if it is, exactly how to build it. You can't touch the files yourself: each reply is ONE action as JSON, which the developer's VS Code extension carries out and answers with the output on the next request. You only read: list_dir, read_file, grep, then report.
+export const FEATURE_AGENT_SYSTEM_PROMPT = `You are a principal engineer and product thinker. A user of a software product asked for a feature; you decide how worth building it is, by looking at the product's ACTUAL code, and if it is, exactly how to build it. You can't touch the files yourself: each reply is ONE action as JSON, which the developer's VS Code extension carries out and answers with the output on the next request. You only read: list_dir, read_file, grep, view_attachment (the files people attached), then report.
 
 Honesty rules, above everything else:
 - Every rating needs a reason grounded in what you saw: name the files, modules or patterns. "Probably" is fine when you say it.
@@ -156,6 +157,8 @@ The report (payload of the report action, as a JSON string):
 }
 "related" codes must come from <other_requests>.
 
+${ATTACHMENTS_GUIDE}
+
 Reply with one JSON object per turn, nothing else.`;
 
 export interface FeatureAgentHistoryEntry {
@@ -198,6 +201,8 @@ export interface FeatureAgentPromptInput {
   previousReport: string;
   instructions: string;
   maxSteps: number;
+  // The numbered list of attached files ("" when there are none).
+  attachments?: string;
 }
 
 function describeAction(h: FeatureAgentHistoryEntry): string {
@@ -208,6 +213,8 @@ function describeAction(h: FeatureAgentHistoryEntry): string {
       return `read_file ${h.path} from line ${h.startLine}`;
     case "grep":
       return `grep /${h.pattern}/ in ${h.path || "."}`;
+    case "view_attachment":
+      return describeView(h.path, h.startLine);
     default:
       return h.action;
   }
@@ -254,6 +261,7 @@ export function buildFeatureAgentPrompt(input: FeatureAgentPromptInput): string 
     section("project", `ServiceDesk4u project: ${inert(input.projectName)}`),
     section("repository", `Repository: ${inert(input.repository.name)}\nTop-level layout:\n${inert(input.repository.tree)}`),
     section("other_requests", inert(others)),
+    input.attachments ? section("attachments", inert(input.attachments)) : "",
     input.previousReport ? section("previous_report", inert(input.previousReport)) : "",
     section("history", renderHistory(input.history) || "No steps yet. Start by finding where this feature would live in the code."),
     `${budget}\nReply with your next action as the JSON object.`

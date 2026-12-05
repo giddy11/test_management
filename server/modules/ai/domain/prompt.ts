@@ -49,6 +49,11 @@ export const PROMPT_TAGS = [
   // Feature agent (VS Code extension)
   "feature_request",
   "other_requests",
+  // Ticket agent (VS Code extension)
+  "ticket",
+  "known_tickets",
+  // Attachments the agents can open (bugs, feature requests, tickets)
+  "attachments",
 ] as const;
 
 const TAG_PATTERN = new RegExp(`<\\/?(${PROMPT_TAGS.join("|")})\\b`, "gi");

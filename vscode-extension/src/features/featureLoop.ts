@@ -86,6 +86,8 @@ function targetOf(step: FeatureAgentStepReply["step"]): string {
       return `/${step.pattern}/ in ${step.path || "."}`;
     case "read_file":
       return `${step.path}:${step.startLine}`;
+    case "view_attachment":
+      return `attachment ${step.path}`;
     default:
       return step.path || "";
   }
@@ -221,12 +223,17 @@ export async function runFeatureAgent(opts: FeatureAgentOptions): Promise<Featur
         case "grep":
           observation = await tools.grep(step.path, step.pattern);
           break;
+        case "view_attachment":
+          // Attachments live in ServiceDesk4u, not in this folder: the server
+          // opens the file and shows it to the agent on the next request.
+          observation = "";
+          break;
         case "report":
           if (reply.part?.ok) report = reply.part.data as FeatureReport;
           else observation = `Report refused — fix and send it again:\n${(reply.part?.problems ?? ["unknown problem"]).join("\n")}`;
           break;
         default:
-          observation = `Error: "${String(step.action)}" isn't an action here. You can only read (list_dir, read_file, grep) and report.`;
+          observation = `Error: "${String(step.action)}" isn't an action here. You can only read (list_dir, read_file, grep, view_attachment) and report.`;
       }
     } catch (e) {
       if (e instanceof ToolError) observation = `Error: ${e.message}`;

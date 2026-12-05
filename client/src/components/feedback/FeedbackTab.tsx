@@ -43,9 +43,11 @@ import { ClearFiltersButton } from "@/components/shared/ClearFiltersButton"
 import { FeedbackManageDialog } from "@/components/feedback/FeedbackManageDialog"
 import { ClientCompaniesCard } from "@/components/feedback/ClientCompaniesCard"
 import { RepeatBadges } from "@/components/tickets/RepeatBadges"
+import { TicketDiagnosisBadge } from "@/components/feedback/TicketDiagnosis"
 import { useDeleteFeedback, useFeedback, useSetFeedbackLink } from "@/hooks/useFeedback"
 import { useProject } from "@/hooks/useProjects"
 import { useTicketLinkSummary } from "@/hooks/useTicketLinks"
+import { useLatestTicketDiagnoses } from "@/hooks/useTicketDiagnoses"
 import { useAuth } from "@/contexts/AuthContext"
 import { ApiError } from "@/transport/http"
 import {
@@ -106,6 +108,8 @@ export function FeedbackTab({ projectId, canManage }: Props) {
   const meta = data?.meta
   // "Reported 3×" / "Repeat" badges for the tickets on this page.
   const { data: linkSummary } = useTicketLinkSummary(projectId, "feedback", items.map((i) => i.id))
+  // Code diagnoses from the VS Code extension (nothing on an older server).
+  const { data: diagnoses } = useLatestTicketDiagnoses(projectId)
 
   // A link from another ticket arrives as ?ticket=TKT-… — tickets have no page of
   // their own, so open the one it names in its manage dialog, then drop the param.
@@ -275,6 +279,7 @@ export function FeedbackTab({ projectId, canManage }: Props) {
                         <Badge variant="secondary" className="text-[10px]">via WhatsApp</Badge>
                       )}
                       <RepeatBadges summary={linkSummary?.[fb.id]} />
+                      <TicketDiagnosisBadge diagnosis={diagnoses?.[fb.id]} />
                     </div>
                   </TableCell>
                   <TableCell>

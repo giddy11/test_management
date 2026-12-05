@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react"
 import { FileText, Paperclip, Reply, Send, X } from "lucide-react"
 import { toast } from "sonner"
+import { ATTACHMENT_ACCEPT } from "@/lib/attachments"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -23,8 +24,8 @@ import type { FeedbackComment, FeedbackCommentAttachment } from "@/types/feedbac
 
 const MAX_ATTACHMENTS = 5
 const MAX_FILE_MB = 10
-const ACCEPT =
-  "image/png,image/jpeg,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+// Screenshots, documents, logs and zips (see lib/attachments).
+const ACCEPT = ATTACHMENT_ACCEPT
 
 const initials = (name: string) =>
   name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase() || "?"

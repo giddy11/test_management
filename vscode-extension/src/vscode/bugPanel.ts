@@ -532,6 +532,7 @@ export class BugPanel implements vscode.WebviewViewProvider {
         modal: true,
         detail:
           `The agent reads parts of ${folder} (folder listings, up to 300 lines of a file at a time, search results) and sends them to your ServiceDesk4u server and its AI provider. ` +
+          "It can also open the files attached in ServiceDesk4u (screenshots, PDFs, documents, logs, zip archives); those go to the AI provider too. " +
           "Secrets (.env files, keys, certificates) are never read.\n\n" +
           "It can run the test runners found in this folder (Jest, Vitest, pytest, go test, dotnet test, cargo test) on this machine, with your environment. It never runs other commands.\n\n" +
           "It changes no file without showing you the change first. Investigate and Verify never change files.",

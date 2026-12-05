@@ -28,6 +28,7 @@ import { useFeedbackHistory, useManageFeedback } from "@/hooks/useFeedback"
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline"
 import { TicketCommentThread } from "@/components/feedback/TicketCommentThread"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
+import { TicketDiagnosisPanel } from "@/components/feedback/TicketDiagnosis"
 import { ApiError } from "@/transport/http"
 import type { ProjectMember } from "@/types/project.types"
 import {
@@ -197,6 +198,18 @@ export function FeedbackManageDialog({
               ticketId={feedback.id}
               projectId={feedback.projectId}
               title={feedback.title}
+              onNavigate={() => onOpenChange(false)}
+            />
+
+            <TicketDiagnosisPanel
+              projectId={feedback.projectId}
+              feedbackId={feedback.id}
+              ticketTitle={feedback.title}
+              onUseReply={(text) => {
+                setResponse(text)
+                setIncludeNote(true)
+                toast.success("Reply added as the note below. Check it, then Save.")
+              }}
               onNavigate={() => onOpenChange(false)}
             />
 
