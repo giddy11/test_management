@@ -1,0 +1,73 @@
+/* media/bugs.css — the Bug reports view, on top of panel.css. Theme colours only. */
+.pill {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 9px;
+  font-size: 0.85em;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.pill.good { color: var(--vscode-testing-iconPassed, #388a34); border-color: color-mix(in srgb, var(--vscode-testing-iconPassed, #388a34) 45%, transparent); background: color-mix(in srgb, var(--vscode-testing-iconPassed, #388a34) 12%, transparent); }
+.pill.bad { color: var(--vscode-errorForeground); border-color: color-mix(in srgb, var(--vscode-errorForeground) 45%, transparent); background: color-mix(in srgb, var(--vscode-errorForeground) 12%, transparent); }
+.pill.warn { color: var(--vscode-editorWarning-foreground, #cca700); border-color: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 45%, transparent); background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 12%, transparent); }
+.pill.info { color: var(--vscode-textLink-foreground); border-color: color-mix(in srgb, var(--vscode-textLink-foreground) 45%, transparent); background: color-mix(in srgb, var(--vscode-textLink-foreground) 12%, transparent); }
+.pill.neutral { color: var(--vscode-descriptionForeground); border-color: var(--vscode-panel-border); }
+
+.section-title { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-top: 4px; }
+.badges { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.stat { padding: 6px 8px; border: 1px solid var(--vscode-panel-border); border-radius: 4px; }
+.stat .n { font-size: 1.25em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat .l { font-size: 0.85em; color: var(--vscode-descriptionForeground); }
+
+input[type="search"], input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 2px;
+  font-family: inherit;
+  font-size: inherit;
+}
+input:focus { outline: 1px solid var(--vscode-focusBorder); }
+.filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+.bug { cursor: pointer; display: flex; flex-direction: column; gap: 5px; }
+.bug:hover { border-color: var(--vscode-focusBorder); }
+.bug .title { font-weight: 700; word-break: break-word; }
+.bug .actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.bug .actions button, .modes button { padding: 3px 9px; }
+.bug.running { border-color: var(--vscode-progressBar-background); }
+
+.mark-fixed { padding: 6px 8px; border: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.35)); border-radius: 4px; }
+.mark-fixed button { padding: 3px 10px; white-space: nowrap; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.modes button { text-align: left; }
+.modes .hint { font-size: 0.82em; opacity: 0.8; display: block; font-weight: normal; }
+
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; font-size: 0.92em; }
+.kv dt { color: var(--vscode-descriptionForeground); }
+.kv dd { margin: 0; word-break: break-word; }
+.pre { white-space: pre-wrap; word-break: break-word; }
+.mono { font-family: var(--vscode-editor-font-family); font-size: 0.9em; word-break: break-all; }
+
+.events { margin: 0; padding-left: 20px; max-height: 260px; overflow: auto; }
+.events li { margin-bottom: 4px; }
+.events .action { font-weight: 600; }
+
+.run-row { border-top: 1px solid var(--vscode-panel-border); padding-top: 6px; margin-top: 6px; }
+.failure { margin: 4px 0 0 8px; padding-left: 8px; border-left: 2px solid var(--vscode-errorForeground); }
+.failure .msg { white-space: pre-wrap; font-family: var(--vscode-editor-font-family); font-size: 0.85em; max-height: 140px; overflow: auto; margin-top: 2px; }
+.warning-list { margin: 0; padding-left: 18px; color: var(--vscode-editorWarning-foreground, #cca700); }
+ul.plain { margin: 0; padding-left: 18px; }
+ul.plain li { margin: 2px 0; }
+.history details { border-top: 1px solid var(--vscode-panel-border); padding: 6px 0; }
+.history summary { list-style: none; }
+.history summary::-webkit-details-marker { display: none; }
+a.file { font-family: var(--vscode-editor-font-family); font-size: 0.92em; }
+.pad-top { margin-top: 6px; }

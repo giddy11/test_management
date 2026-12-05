@@ -24,6 +24,8 @@ import { FeatureRequestRow } from "@/components/featureRequests/FeatureRequestRo
 import { FeatureRequestFormDialog } from "@/components/featureRequests/FeatureRequestFormDialog"
 import { useFeatureRequests } from "@/hooks/useFeatureRequests"
 import { useTicketLinkSummary } from "@/hooks/useTicketLinks"
+import { useLatestFeatureAssessments } from "@/hooks/useFeatureAssessments"
+import { OpportunityMatrix } from "@/components/featureRequests/FeatureFit"
 import { useDebouncedSearch } from "@/hooks/useDebounce"
 import { usePersistedState } from "@/hooks/usePersistedState"
 import { FEATURE_REQUEST_STATUSES, FEATURE_REQUEST_STATUS_META, type FeatureRequestStatus } from "@/lib/enums"
@@ -72,6 +74,8 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
   const requests = data?.data ?? []
   // "Reported 3×" / "Repeat" badges for the requests on this page.
   const { data: linkSummary } = useTicketLinkSummary(projectId, "feature_request", requests.map((r) => r.id))
+  // Feature Fit scores from VS Code, for the badges and the opportunity matrix.
+  const { data: fitByRequest } = useLatestFeatureAssessments(projectId)
 
   const filterValue = (v: string) => (v === "all" ? null : v)
   // Sort isn't a filter (it doesn't narrow the list), so clearing leaves it alone.
@@ -122,6 +126,8 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
         </Button>
       </div>
 
+      <OpportunityMatrix projectId={projectId} latest={fitByRequest} />
+
       {isError && (
         <p className="text-sm text-destructive">
           {error instanceof Error ? error.message : "Failed to load feature requests"}
@@ -166,7 +172,7 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
                 </TableRow>
               )}
               {requests.map((r) => (
-                <FeatureRequestRow key={r.id} request={r} links={linkSummary?.[r.id]} canManage={canManage} />
+                <FeatureRequestRow key={r.id} request={r} links={linkSummary?.[r.id]} canManage={canManage} fit={fitByRequest?.[r.id]} />
               ))}
             </TableBody>
           </Table>

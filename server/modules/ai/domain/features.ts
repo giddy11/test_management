@@ -19,6 +19,14 @@ export const AI_FEATURES = [
   "test_guide_from_spec",
   // "Ready to ship?" — a verdict and risks from the project's guide results.
   "release_readiness",
+  // Bug reports in the VS Code extension: one step of the agent that
+  // investigates a bug in the developer's code, runs its tests, writes a
+  // regression test and proposes a fix. Priced per step, like the guide agent.
+  "bug_agent",
+  // Feature requests in the VS Code extension: one step of the agent that
+  // reads the code and rates how worth building a requested feature is, with
+  // a plan. Read-only. Priced per step.
+  "feature_agent",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

@@ -41,6 +41,14 @@ export const PROMPT_TAGS = [
   // Guides from a spec, release readiness
   "spec",
   "readiness",
+  // Bug agent (VS Code extension)
+  "bug",
+  "developer_instructions",
+  "test_runners",
+  "previous_report",
+  // Feature agent (VS Code extension)
+  "feature_request",
+  "other_requests",
 ] as const;
 
 const TAG_PATTERN = new RegExp(`<\\/?(${PROMPT_TAGS.join("|")})\\b`, "gi");

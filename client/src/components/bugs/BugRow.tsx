@@ -6,9 +6,11 @@ import { PresenceDot } from "@/components/shared/PresenceDot"
 import { BugSeverityBadge, BugPriorityBadge, BugStatusBadge } from "@/components/shared/StatusBadge"
 import { FixOrderInput } from "@/components/bugs/FixOrderInput"
 import { RepeatBadges } from "@/components/tickets/RepeatBadges"
+import { BugCodeBadge } from "@/components/bugs/BugCodeChecks"
 import { cn } from "@/lib/utils"
 import type { Bug } from "@/types/bug.types"
 import type { TicketLinkSummary } from "@/types/ticketLink.types"
+import type { LatestBugCheck } from "@/types/bugCheck.types"
 
 const initials = (name: string) =>
   name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase()
@@ -16,10 +18,13 @@ const initials = (name: string) =>
 export const BugRow = memo(function BugRow({
   bug,
   links,
+  codeChecks,
   canManage,
 }: {
   bug: Bug
   links?: TicketLinkSummary
+  // What developers found when they ran the VS Code extension on it.
+  codeChecks?: LatestBugCheck[]
   canManage: boolean
 }) {
   const navigate = useNavigate()
@@ -43,6 +48,7 @@ export const BugRow = memo(function BugRow({
         <p className="line-clamp-1 text-xs text-muted-foreground">{bug.description}</p>
         <div className="mt-1 flex flex-wrap items-center gap-1 empty:hidden">
           <RepeatBadges summary={links} />
+          <BugCodeBadge checks={codeChecks} />
         </div>
       </TableCell>
       <TableCell><BugStatusBadge value={bug.status} /></TableCell>

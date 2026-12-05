@@ -2,6 +2,8 @@
 import * as vscode from "vscode";
 import { ServiceDesk4uAuth } from "./vscode/auth";
 import { GuidePanel } from "./vscode/guidePanel";
+import { BugPanel } from "./vscode/bugPanel";
+import { FeaturePanel } from "./vscode/featurePanel";
 import { createEnvironmentStatusBar, switchEnvironment } from "./vscode/environment";
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -9,12 +11,31 @@ export function activate(context: vscode.ExtensionContext): void {
   const log = vscode.window.createOutputChannel("ServiceDesk4u");
   const auth = new ServiceDesk4uAuth(context, version);
   const panel = new GuidePanel(context, auth, log, version);
+  const bugs = new BugPanel(context, auth, log, version);
+  const features = new FeaturePanel(context, auth, log, version);
 
   context.subscriptions.push(
     log,
     vscode.window.registerWebviewViewProvider(GuidePanel.viewId, panel, {
       webviewOptions: { retainContextWhenHidden: false },
     }),
+    vscode.window.registerWebviewViewProvider(BugPanel.viewId, bugs, {
+      webviewOptions: { retainContextWhenHidden: false },
+    }),
+    vscode.window.registerWebviewViewProvider(FeaturePanel.viewId, features, {
+      webviewOptions: { retainContextWhenHidden: false },
+    }),
+    vscode.commands.registerCommand("servicedesk4u.features.show", () => features.focus()),
+    vscode.commands.registerCommand("servicedesk4u.features.refresh", () => features.refreshCommand()),
+    vscode.commands.registerCommand("servicedesk4u.features.analyseAll", () => features.analyseAllCommand()),
+    vscode.commands.registerCommand("servicedesk4u.features.pick", () => features.pickCommand()),
+    vscode.commands.registerCommand("servicedesk4u.features.cancel", () => features.cancel()),
+    vscode.commands.registerCommand("servicedesk4u.bugs.show", () => bugs.focus()),
+    vscode.commands.registerCommand("servicedesk4u.bugs.refresh", () => bugs.refreshCommand()),
+    vscode.commands.registerCommand("servicedesk4u.bugs.runAll", () => bugs.runAllCommand()),
+    vscode.commands.registerCommand("servicedesk4u.bugs.pick", () => bugs.pickBugCommand()),
+    vscode.commands.registerCommand("servicedesk4u.bugs.markFixed", () => bugs.markFixedCommand()),
+    vscode.commands.registerCommand("servicedesk4u.bugs.cancel", () => bugs.cancel()),
     vscode.commands.registerCommand("servicedesk4u.generateGuide", () => panel.focus()),
     vscode.commands.registerCommand("servicedesk4u.cancel", () => panel.cancel()),
     vscode.commands.registerCommand("servicedesk4u.checkDrift", () => panel.checkDriftCommand()),

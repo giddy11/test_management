@@ -1,7 +1,7 @@
 {
   "name": "servicedesk4u-vscode",
   "displayName": "ServiceDesk4u",
-  "description": "Generate step-by-step testing guides from your code and send them to ServiceDesk4u.",
+  "description": "Generate step-by-step testing guides from your code, investigate, test, fix and verify bug reports, and rate feature requests against your code, with ServiceDesk4u.",
   "version": "0.1.4",
   "private": true,
   "license": "UNLICENSED",
@@ -15,7 +15,8 @@
     "watch": "npm run build -- --watch",
     "package": "npm run build -- --minify && vsce package --no-dependencies --allow-missing-repository --skip-license",
     "vscode:prepublish": "npm run build -- --minify",
-    "guide": "tsx src/cli.ts"
+    "guide": "tsx src/cli.ts",
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
@@ -36,7 +37,11 @@
     "test guide",
     "QA",
     "manual testing",
-    "test cases"
+    "test cases",
+    "bug reports",
+    "regression tests",
+    "feature requests",
+    "prioritization"
   ],
   "activationEvents": [],
   "contributes": {
@@ -55,6 +60,16 @@
           "type": "webview",
           "id": "servicedesk4u.guidePanel",
           "name": "Testing guides"
+        },
+        {
+          "type": "webview",
+          "id": "servicedesk4u.bugPanel",
+          "name": "Bug reports"
+        },
+        {
+          "type": "webview",
+          "id": "servicedesk4u.featurePanel",
+          "name": "Feature requests"
         }
       ]
     },
@@ -92,6 +107,61 @@
       {
         "command": "servicedesk4u.switchEnvironment",
         "title": "Switch environment (production / test)",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.features.show",
+        "title": "Show feature requests",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.features.pick",
+        "title": "Analyse a feature request…",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.features.analyseAll",
+        "title": "Analyse all feature requests",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.features.refresh",
+        "title": "Refresh feature requests",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.features.cancel",
+        "title": "Stop the feature analysis",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.bugs.show",
+        "title": "Show bug reports",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.bugs.refresh",
+        "title": "Refresh bug reports",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.bugs.pick",
+        "title": "Investigate, test or fix a bug…",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.bugs.markFixed",
+        "title": "Mark a bug as fixed…",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.bugs.runAll",
+        "title": "Run all bug tests",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.bugs.cancel",
+        "title": "Stop the bug run",
         "category": "ServiceDesk4u"
       }
     ],
@@ -137,6 +207,41 @@
           "minimum": 5,
           "maximum": 80,
           "markdownDescription": "Most steps the agent may take for one guide. Each step is one AI request."
+        },
+        "servicedesk4u.bugs.maxSteps": {
+          "type": "number",
+          "default": 30,
+          "minimum": 5,
+          "maximum": 60,
+          "markdownDescription": "Most steps the bug agent may take on one bug (Investigate, Run bug test, Apply fix …). Each step is one AI request."
+        },
+        "servicedesk4u.bugs.batchMaxSteps": {
+          "type": "number",
+          "default": 12,
+          "minimum": 5,
+          "maximum": 60,
+          "markdownDescription": "Most steps per bug in **Run all bug tests**. Each step is one AI request, so a lower number keeps a large batch cheap."
+        },
+        "servicedesk4u.bugs.testTimeoutSeconds": {
+          "type": "number",
+          "default": 300,
+          "minimum": 10,
+          "maximum": 3600,
+          "markdownDescription": "How long one test run may take before it is stopped."
+        },
+        "servicedesk4u.features.maxSteps": {
+          "type": "number",
+          "default": 25,
+          "minimum": 5,
+          "maximum": 50,
+          "markdownDescription": "Most steps the Feature Fit agent may take to analyse one feature request. Each step is one AI request."
+        },
+        "servicedesk4u.features.batchMaxSteps": {
+          "type": "number",
+          "default": 15,
+          "minimum": 5,
+          "maximum": 50,
+          "markdownDescription": "Most steps per request in **Analyse all feature requests**. A lower number keeps a large backlog cheap."
         }
       }
     }

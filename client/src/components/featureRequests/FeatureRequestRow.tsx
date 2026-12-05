@@ -12,6 +12,8 @@ import { RepeatBadges } from "@/components/tickets/RepeatBadges"
 import { cn } from "@/lib/utils"
 import type { FeatureRequest } from "@/types/featureRequest.types"
 import type { TicketLinkSummary } from "@/types/ticketLink.types"
+import type { LatestFeatureAssessment } from "@/types/featureAssessment.types"
+import { FeatureFitBadge } from "@/components/featureRequests/FeatureFit"
 
 const initials = (name: string) =>
   name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase()
@@ -20,10 +22,13 @@ export const FeatureRequestRow = memo(function FeatureRequestRow({
   request,
   links,
   canManage,
+  fit,
 }: {
   request: FeatureRequest
   links?: TicketLinkSummary
   canManage: boolean
+  // The latest Feature Fit analysis from VS Code, if any.
+  fit?: LatestFeatureAssessment
 }) {
   const navigate = useNavigate()
 
@@ -49,6 +54,7 @@ export const FeatureRequestRow = memo(function FeatureRequestRow({
         <p className="font-medium leading-snug">{request.title}</p>
         <p className="line-clamp-1 text-xs text-muted-foreground">{request.description}</p>
         <div className="mt-1 flex flex-wrap items-center gap-1 empty:hidden">
+          <FeatureFitBadge assessment={fit} />
           <RepeatBadges summary={links} />
         </div>
       </TableCell>

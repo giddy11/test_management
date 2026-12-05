@@ -1,0 +1,75 @@
+/* media/features.css — the Feature requests view (Feature Fit), on top of panel.css and bugs.css. Theme colours only. */
+:root {
+  --fit-good: var(--vscode-testing-iconPassed, #388a34);
+  --fit-info: var(--vscode-textLink-foreground, #3794ff);
+  --fit-warn: var(--vscode-editorWarning-foreground, #cca700);
+  --fit-low: var(--vscode-descriptionForeground, #888);
+  --fit-bad: var(--vscode-errorForeground, #f48771);
+}
+
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.filters.three { grid-template-columns: 1fr 1fr 1fr; }
+.row.wrap { flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+.stack.tight { gap: 4px; }
+
+.feature-head { display: flex; gap: 10px; align-items: center; }
+.feature .headline { color: var(--vscode-foreground); opacity: 0.9; }
+
+/* Score ring */
+.ring { position: relative; width: 40px; height: 40px; flex: none; }
+.ring.big { width: 64px; height: 64px; }
+.ring svg { width: 100%; height: 100%; }
+.ring circle { fill: none; stroke-width: 4; }
+.ring .track { stroke: var(--vscode-panel-border, rgba(128, 128, 128, 0.35)); }
+.ring .fill { stroke-linecap: round; }
+.ring .fill.good { stroke: var(--fit-good); }
+.ring .fill.info { stroke: var(--fit-info); }
+.ring .fill.warn { stroke: var(--fit-warn); }
+.ring .fill.low { stroke: var(--fit-low); }
+.ring .n { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ring.big .n { font-size: 1.35em; }
+
+.verdict-card { display: flex; flex-direction: column; gap: 8px; }
+.verdict-card.good { border-color: color-mix(in srgb, var(--fit-good) 55%, transparent); }
+.verdict-card.info { border-color: color-mix(in srgb, var(--fit-info) 55%, transparent); }
+.verdict-card.warn { border-color: color-mix(in srgb, var(--fit-warn) 55%, transparent); }
+.headline-big { font-size: 1.05em; line-height: 1.3; }
+
+.wow {
+  border-color: color-mix(in srgb, var(--fit-info) 55%, transparent);
+  background: color-mix(in srgb, var(--fit-info) 8%, transparent);
+}
+
+/* Rating bars: width by class (no inline styles under the CSP). */
+.rating { padding: 4px 0; border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35)); }
+.bar { height: 6px; border-radius: 3px; background: var(--vscode-panel-border, rgba(128, 128, 128, 0.35)); overflow: hidden; margin: 3px 0; }
+.bar .fill { height: 100%; border-radius: 3px; }
+.bar .fill.s1 { width: 20%; background: var(--fit-bad); }
+.bar .fill.s2 { width: 40%; background: var(--fit-warn); }
+.bar .fill.s3 { width: 60%; background: var(--fit-low); }
+.bar .fill.s4 { width: 80%; background: var(--fit-info); }
+.bar .fill.s5 { width: 100%; background: var(--fit-good); }
+
+.story { font-style: italic; }
+ul.checks { list-style: none; padding-left: 2px; }
+ul.checks li::before { content: "☐ "; opacity: 0.7; }
+ol.plan li { margin-bottom: 4px; }
+ol.plan .files { margin-top: 1px; }
+ol.top-picks li { margin-bottom: 6px; }
+
+/* Opportunity matrix */
+.matrix { width: 100%; height: auto; }
+.matrix .q-win { fill: color-mix(in srgb, var(--fit-good) 12%, transparent); }
+.matrix .q-bet { fill: color-mix(in srgb, var(--fit-info) 9%, transparent); }
+.matrix .q-fill { fill: color-mix(in srgb, var(--fit-low) 7%, transparent); }
+.matrix .q-pit { fill: color-mix(in srgb, var(--fit-bad) 8%, transparent); }
+.matrix .axis-mid { stroke: var(--vscode-panel-border, rgba(128, 128, 128, 0.35)); stroke-dasharray: 3 3; }
+.matrix .quad-label { font-size: 9px; font-weight: 700; fill: var(--vscode-descriptionForeground); }
+.matrix .axis-label { font-size: 9px; fill: var(--vscode-descriptionForeground); }
+.matrix .dot { stroke: var(--vscode-editor-background, #1e1e1e); stroke-width: 1.5; cursor: pointer; }
+.matrix .dot:hover, .matrix .dot:focus { stroke: var(--vscode-focusBorder); stroke-width: 2.5; outline: none; }
+.matrix .dot.good { fill: var(--fit-good); }
+.matrix .dot.info { fill: var(--fit-info); }
+.matrix .dot.warn { fill: var(--fit-warn); }
+.matrix .dot.low { fill: var(--fit-low); }

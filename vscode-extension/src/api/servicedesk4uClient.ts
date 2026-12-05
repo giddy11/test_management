@@ -102,6 +102,252 @@ export interface AgentStepReply {
   creditsCharged: number;
 }
 
+// ── Bug reports ─────────────────────────────────────────────────────────────
+
+export interface BugItem {
+  id: string;
+  referenceCode: string; // "BF-014"
+  projectId: string;
+  title: string;
+  description: string;
+  stepsToReproduce: string[];
+  expectedBehavior: string | null;
+  actualBehavior: string | null;
+  environment: string | null;
+  severity: string; // Trivial | Minor | Major | Critical
+  priority: string; // Low | Medium | High | Urgent
+  status: string; // Open | In Progress | Fixed | Verified | Closed | Reopened
+  assignedTo: { id: string; name: string } | null;
+  reportedBy: { id: string; name: string } | null;
+  createdAt: string;
+}
+
+export type BugAgentMode = "investigate" | "test" | "regression" | "fix" | "verify";
+export type BugCheckKind = BugAgentMode;
+export type BugCheckOutcome =
+  | "reproduced"
+  | "suspected"
+  | "not_reproduced"
+  | "inconclusive"
+  | "test_passed"
+  | "test_failed"
+  | "no_tests"
+  | "error"
+  | "fix_applied"
+  | "fix_verified"
+  | "fix_failed"
+  | "fix_rejected"
+  | "no_change"
+  | "verified"
+  | "not_verified";
+
+export interface BugAgentHistoryEntry {
+  action: string;
+  path: string;
+  pattern: string;
+  startLine: number;
+  runner: string;
+  thought: string;
+  note: string;
+  observation: string;
+}
+
+export interface BugAgentStepBody {
+  bugId: string;
+  mode: BugAgentMode;
+  repository: { name: string; tree: string };
+  testRunners: { id: string; label: string }[];
+  history: BugAgentHistoryEntry[];
+  previousReport: string;
+  instructions: string;
+  maxSteps: number;
+}
+
+export interface BugAgentStepReply {
+  step: {
+    thought: string;
+    action: "list_dir" | "read_file" | "grep" | "run_tests" | "write_file" | "edit_file" | "report";
+    path: string;
+    pattern: string;
+    startLine: number;
+    runner: string;
+    payload: string;
+    note: string;
+  };
+  part: { ok: true; data: unknown } | { ok: false; problems: string[] } | null;
+  model: string;
+  creditsCharged: number;
+}
+
+export interface RecordBugCheckBody {
+  kind: BugCheckKind;
+  outcome: BugCheckOutcome;
+  summary: string;
+  report: Record<string, unknown>;
+  repository?: string | null;
+  branch?: string | null;
+  commitHash?: string | null;
+  toolVersion?: string | null;
+  durationMs?: number | null;
+}
+
+export interface BugCheckRow {
+  id: string;
+  bugId: string;
+  kind: BugCheckKind;
+  outcome: BugCheckOutcome;
+  summary: string;
+  report: Record<string, unknown>;
+  repository: string | null;
+  branch: string | null;
+  commitHash: string | null;
+  toolVersion: string | null;
+  durationMs: number | null;
+  createdAt: string;
+  user: { id: string; name: string } | null;
+}
+
+export interface LatestBugCheck {
+  bugId: string;
+  kind: BugCheckKind;
+  outcome: BugCheckOutcome;
+  summary: string;
+  createdAt: string;
+  userName: string | null;
+}
+
+// ── Feature requests and Feature Fit ─────────────────────────────────────────
+
+export interface FeatureItem {
+  id: string;
+  referenceCode: string; // "FR-20260714-009"
+  projectId: string;
+  title: string;
+  description: string;
+  status: string; // new | under_review | planned | in_progress | ready_for_review | done | rejected
+  category: string | null;
+  module: string | null;
+  referenceLinks: string[];
+  submittedBy: { id: string; name: string } | null;
+  assignedTo: { id: string; name: string } | null;
+  upvoteCount: number;
+  commentCount: number;
+  adminResponse: string | null;
+  createdAt: string;
+}
+
+export type FitDimension = "value" | "fit" | "ease" | "safety" | "reuse" | "clarity";
+export type FitVerdict = "build_now" | "worth_it" | "maybe_later" | "not_now" | "needs_info";
+export type FitQuadrant = "quick_win" | "big_bet" | "fill_in" | "money_pit";
+
+// The agent's report (the server checks it against the same shape).
+export interface FeatureReport {
+  headline: string;
+  summary: string;
+  ratings: Record<FitDimension, { score: number; reason: string }>;
+  size: "XS" | "S" | "M" | "L" | "XL";
+  estimate: string;
+  userStory: string;
+  acceptanceCriteria: string[];
+  existingSupport: { path: string; line: number | null; what: string }[];
+  plan: { step: string; files: string[] }[];
+  files: { path: string; change: "new" | "edit"; why: string }[];
+  risks: string[];
+  openQuestions: string[];
+  related: { code: string; relation: "duplicate" | "builds_on" | "unlocks" | "conflicts"; why: string }[];
+  alternatives: string[];
+  wow: string;
+}
+
+export interface FeatureAgentHistoryEntry {
+  action: "list_dir" | "read_file" | "grep" | "report";
+  path: string;
+  pattern: string;
+  startLine: number;
+  thought: string;
+  note: string;
+  observation: string;
+}
+
+export interface FeatureAgentStepBody {
+  featureRequestId: string;
+  repository: { name: string; tree: string };
+  history: FeatureAgentHistoryEntry[];
+  previousReport: string;
+  instructions: string;
+  maxSteps: number;
+}
+
+export interface FeatureAgentStepReply {
+  step: { thought: string; action: FeatureAgentHistoryEntry["action"]; path: string; pattern: string; startLine: number; payload: string; note: string };
+  part: { ok: true; data: unknown } | { ok: false; problems: string[] } | null;
+  otherRequests?: { id: string; referenceCode: string; title: string }[];
+  model: string;
+  creditsCharged: number;
+}
+
+export interface RecordFeatureAssessmentBody {
+  agent: FeatureReport;
+  duplicateIds: string[];
+  warnings: string[];
+  filesRead: string[];
+  steps: number;
+  repository: string | null;
+  branch: string | null;
+  commitHash: string | null;
+  toolVersion: string | null;
+  durationMs: number | null;
+}
+
+export interface FitResult {
+  score: number;
+  verdict: FitVerdict;
+  quadrant: FitQuadrant;
+  demand: number;
+  impact: number;
+  ease: number;
+}
+
+export interface FeatureAssessmentRow {
+  id: string;
+  featureRequestId: string;
+  score: number;
+  verdict: FitVerdict;
+  quadrant: FitQuadrant;
+  summary: string;
+  report: {
+    agent?: FeatureReport;
+    fit?: FitResult;
+    signals?: { votes: number; comments: number; duplicates: number };
+    warnings?: string[];
+    filesRead?: string[];
+    steps?: number;
+  };
+  repository: string | null;
+  branch: string | null;
+  commitHash: string | null;
+  toolVersion: string | null;
+  durationMs: number | null;
+  createdAt: string;
+  user: { id: string; name: string } | null;
+}
+
+export interface LatestFeatureAssessment {
+  featureRequestId: string;
+  referenceCode?: string;
+  title?: string;
+  votes?: number;
+  score: number;
+  verdict: FitVerdict;
+  quadrant: FitQuadrant;
+  summary: string;
+  impact: number | null;
+  ease: number | null;
+  size: string | null;
+  createdAt: string;
+  userName: string | null;
+}
+
 export interface CreateGuideBody {
   projectId: string;
   title: string;
@@ -154,6 +400,97 @@ export class ServiceDesk4uClient {
 
   listProjects(): Promise<{ id: string; name: string }[]> {
     return this.call("GET", "/api/v1/projects?limit=100");
+  }
+
+  // Every bug in the project (newest first), a page of 100 at a time, up to `max`.
+  async listBugs(projectId: string, max = 500): Promise<BugItem[]> {
+    const all: BugItem[] = [];
+    for (let page = 1; all.length < max; page++) {
+      const rows = await this.call<BugItem[]>(
+        "GET",
+        `/api/v1/bugs?projectId=${encodeURIComponent(projectId)}&limit=100&page=${page}`
+      );
+      all.push(...rows);
+      if (rows.length < 100) break;
+    }
+    return all.slice(0, max);
+  }
+
+  // Who is signed in (for "is this bug assigned to me?").
+  me(): Promise<{ id: string; name: string; email: string }> {
+    return this.call("GET", "/api/v1/auth/me");
+  }
+
+  // The assignee saying their work is done: moves the bug to Fixed, for the
+  // reporter to confirm. Only the assignee may; the server checks.
+  submitBugForReview(bugId: string): Promise<BugItem> {
+    return this.call("POST", `/api/v1/bugs/${bugId}/submit-for-review`, {});
+  }
+
+  // Anyone else (the project's team lead, or the reporter where the
+  // organisation allows it) sets the status directly; the server checks.
+  setBugStatus(bugId: string, status: string): Promise<BugItem> {
+    return this.call("PATCH", `/api/v1/bugs/${bugId}`, { status });
+  }
+
+  addBugComment(bugId: string, body: string): Promise<unknown> {
+    return this.call("POST", `/api/v1/bugs/${bugId}/comments`, { body });
+  }
+
+  // Every feature request in the project (most voted first), up to `max`.
+  async listFeatureRequests(projectId: string, max = 500): Promise<FeatureItem[]> {
+    const all: FeatureItem[] = [];
+    for (let page = 1; all.length < max; page++) {
+      const rows = await this.call<FeatureItem[]>(
+        "GET",
+        `/api/v1/feature-requests?projectId=${encodeURIComponent(projectId)}&limit=100&page=${page}&sort=top`
+      );
+      all.push(...rows);
+      if (rows.length < 100) break;
+    }
+    return all.slice(0, max);
+  }
+
+  featureAgentStep(body: FeatureAgentStepBody, signal?: AbortSignal): Promise<FeatureAgentStepReply> {
+    return this.call<FeatureAgentStepReply>("POST", "/api/v1/feature-agent/step", body, { signal, timeoutMs: 240_000 });
+  }
+
+  recordFeatureAssessment(featureRequestId: string, body: RecordFeatureAssessmentBody): Promise<FeatureAssessmentRow> {
+    return this.call("POST", `/api/v1/feature-agent/feature-requests/${featureRequestId}/assessments`, body);
+  }
+
+  featureAssessmentHistory(featureRequestId: string, limit = 20): Promise<FeatureAssessmentRow[]> {
+    return this.call("GET", `/api/v1/feature-agent/feature-requests/${featureRequestId}/assessments?limit=${limit}`);
+  }
+
+  latestFeatureAssessments(projectId: string): Promise<LatestFeatureAssessment[]> {
+    return this.call("GET", `/api/v1/feature-agent/assessments?projectId=${encodeURIComponent(projectId)}`);
+  }
+
+  // The project's team lead (or the submitter, where allowed) moves a request
+  // along; the server checks who may.
+  setFeatureStatus(id: string, status: string): Promise<FeatureItem> {
+    return this.call("PATCH", `/api/v1/feature-requests/${id}`, { status });
+  }
+
+  addFeatureComment(id: string, body: string): Promise<unknown> {
+    return this.call("POST", `/api/v1/feature-requests/${id}/comments`, { body });
+  }
+
+  bugAgentStep(body: BugAgentStepBody, signal?: AbortSignal): Promise<BugAgentStepReply> {
+    return this.call<BugAgentStepReply>("POST", "/api/v1/bug-agent/step", body, { signal, timeoutMs: 240_000 });
+  }
+
+  recordBugCheck(bugId: string, body: RecordBugCheckBody): Promise<BugCheckRow> {
+    return this.call("POST", `/api/v1/bug-agent/bugs/${bugId}/checks`, body);
+  }
+
+  bugCheckHistory(bugId: string, limit = 30): Promise<BugCheckRow[]> {
+    return this.call("GET", `/api/v1/bug-agent/bugs/${bugId}/checks?limit=${limit}`);
+  }
+
+  latestBugChecks(projectId: string): Promise<LatestBugCheck[]> {
+    return this.call("GET", `/api/v1/bug-agent/checks?projectId=${encodeURIComponent(projectId)}`);
   }
 
   private async call<T>(

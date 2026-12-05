@@ -14,6 +14,7 @@ import { FeatureRequestFormDialog } from "@/components/featureRequests/FeatureRe
 import { CommentThread } from "@/components/featureRequests/CommentThread"
 import { FeatureRequestAttachmentsSection } from "@/components/featureRequests/FeatureRequestAttachmentsSection"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
+import { FeatureFitPanel } from "@/components/featureRequests/FeatureFit"
 import { OccurrenceBadge } from "@/components/tickets/RepeatBadges"
 import { StatusTimeline } from "@/components/shared/StatusTimeline"
 import {
@@ -180,6 +181,8 @@ export default function FeatureRequestDetailPage() {
       )}
 
       <FeatureRequestAttachmentsSection requestId={request.id} />
+
+      <FeatureFitPanel projectId={request.projectId} featureRequestId={request.id} />
 
       <RelatedTickets
         type="feature_request"

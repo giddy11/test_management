@@ -49,6 +49,18 @@ export const AI_FEATURES = [
     label: "Release readiness",
     description: "Reads the project's testing-guide results and says whether the release is ready to ship, with the risks.",
   },
+  {
+    id: "bug_agent",
+    label: "Bug investigation (VS Code)",
+    description:
+      "From the ServiceDesk4u VS Code extension: investigates a reported bug in the code, runs its tests, writes regression tests and proposes fixes. Priced per step.",
+  },
+  {
+    id: "feature_agent",
+    label: "Feature analysis (VS Code)",
+    description:
+      "From the ServiceDesk4u VS Code extension: reads the code and rates how worth building a feature request is, with a plan. Read-only. Priced per step.",
+  },
 ] as const
 
 export type AiFeature = (typeof AI_FEATURES)[number]["id"]

@@ -24,6 +24,7 @@ import { BugRow } from "@/components/bugs/BugRow"
 import { BugFormDialog } from "@/components/bugs/BugFormDialog"
 import { useBugs } from "@/hooks/useBugs"
 import { useTicketLinkSummary } from "@/hooks/useTicketLinks"
+import { useLatestBugChecks } from "@/hooks/useBugChecks"
 import { useDebouncedSearch } from "@/hooks/useDebounce"
 import { usePersistedState } from "@/hooks/usePersistedState"
 import { BUG_STATUSES, BUG_STATUS_META, type BugStatus } from "@/lib/enums"
@@ -64,6 +65,8 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
   const bugs = data?.data ?? []
   // "Reported 3×" / "Repeat" badges for the bugs on this page.
   const { data: linkSummary } = useTicketLinkSummary(projectId, "bug", bugs.map((b) => b.id))
+  // Investigated / tested / fixed in VS Code, per bug.
+  const { data: codeChecks } = useLatestBugChecks(projectId)
 
   const filterValue = (v: string) => (v === "all" ? null : v)
   const filtersActive = Boolean(searchInput || status || from || to)
@@ -149,7 +152,7 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
                 </TableRow>
               )}
               {bugs.map((b) => (
-                <BugRow key={b.id} bug={b} links={linkSummary?.[b.id]} canManage={canManage} />
+                <BugRow key={b.id} bug={b} links={linkSummary?.[b.id]} codeChecks={codeChecks?.[b.id]} canManage={canManage} />
               ))}
             </TableBody>
           </Table>
