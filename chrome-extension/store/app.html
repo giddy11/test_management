@@ -19,6 +19,7 @@
       header { display: flex; align-items: center; gap: 12px; height: 64px; }
       header .search { flex: 1; max-width: 420px; }
       header input { width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; background: #fff; }
+      .filter { padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; background: #fff; color: #334155; }
       .icon-btn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid #cbd5e1; background: #fff; display: grid; place-items: center; cursor: pointer; }
       .avatar { width: 36px; height: 36px; border-radius: 50%; }
       h1 { font-size: 22px; margin: 8px 0 4px; }
@@ -57,7 +58,8 @@
     <main>
       <header>
         <div class="search"><input type="search" placeholder="Search contacts, deals, invoices…" /></div>
-        <button class="icon-btn">🔔</button>
+        <select class="filter"><option>All stages</option><option>Leads</option><option>Customers</option></select>
+        <button class="icon-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg></button>
         <img class="avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Ccircle cx='18' cy='18' r='18' fill='%236366f1'/%3E%3Ctext x='18' y='23' font-size='14' text-anchor='middle' fill='white' font-family='Segoe UI'%3EAO%3C/text%3E%3C/svg%3E" />
       </header>
       <h1>Contacts</h1>

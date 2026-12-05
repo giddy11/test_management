@@ -321,7 +321,16 @@
       (await wait(() => byText("button", "Draft with AI")))?.click();
     },
     async "flow.html"() {
+      // Name the test case (the form starts as "<page title>: "), then show the code.
+      const title = await wait(() => document.querySelector('#right input[type="text"][maxlength="200"]'));
+      if (title) {
+        title.value = "Add a new contact with a company";
+        title.dispatchEvent(new Event("input", { bubbles: true }));
+      }
       (await wait(() => byText(".tabs button", "Playwright")))?.click();
+    },
+    async "a11y.html"() {
+      (await wait(() => byText(".rule strong", "color contrast")))?.closest(".rule")?.click();
     },
     async "session.html"() {
       const go = await wait(() => {

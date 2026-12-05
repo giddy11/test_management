@@ -183,6 +183,8 @@ npm run typecheck
 | optional site access | recording, one site at a time; optionally screenshots on any site |
 | `externally_connectable` | the ServiceDesk4u website hands over a session (Google sign-in) |
 
+**Store images:** `node store/render.mjs` (after `npm run build`) writes the five 1280×800 screenshots and the 440×280 and 1400×560 promo tiles to `store/out/`. They are 24-bit PNGs with no alpha channel, as the store asks. They show the real pages from `dist/`, run in headless Chrome, with `store/shim.js` standing in for the `chrome.*` APIs and the ServiceDesk4u API. The sample data is for a made-up app, `store/app.html`, and nothing is sent anywhere. The accessibility results are a real axe run on that app. `node store/render.mjs --serve` serves the scenes at `http://127.0.0.1:4599/store/frame.html?scene=report` so you can adjust them.
+
 **Icons:** `npm run icons` redraws `static/icons/*.png` from the brand mark (Windows, uses System.Drawing).
 
 ## How it fits together

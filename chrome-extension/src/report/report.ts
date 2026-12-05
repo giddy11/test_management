@@ -356,7 +356,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
       d.severityReason ? `Severity: ${d.severityReason}` : "",
       d.imagesIgnored ? "The AI couldn't read the screenshot this time." : "",
       d.evidenceSuggestion ? `Worth adding: ${d.evidenceSuggestion}` : "",
-      d.creditsCharged ? `Used ${d.creditsCharged} AI tokens.` : "",
+      d.creditsCharged ? `Used ${d.creditsCharged} AI token${d.creditsCharged === 1 ? "" : "s"}.` : "",
     ].filter(Boolean);
     aiStatus.className = "small";
     clear(aiStatus, notes.map((n) => h("div", {}, n)));

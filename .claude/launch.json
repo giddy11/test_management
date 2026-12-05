@@ -4,14 +4,42 @@
     {
       "name": "client-preview-pwa",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["--prefix", "client", "vite", "preview", "client", "--port", "4174", "--strictPort"],
+      "runtimeArgs": [
+        "--prefix",
+        "client",
+        "vite",
+        "preview",
+        "client",
+        "--port",
+        "4174",
+        "--strictPort"
+      ],
       "port": 4174
     },
     {
       "name": "client-dev-e2e",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["--prefix", "client", "vite", "client", "--mode", "e2e", "--port", "5198", "--strictPort"],
+      "runtimeArgs": [
+        "--prefix",
+        "client",
+        "vite",
+        "client",
+        "--mode",
+        "e2e",
+        "--port",
+        "5198",
+        "--strictPort"
+      ],
       "port": 5198
+    },
+    {
+      "name": "store-render",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "chrome-extension/store/render.mjs",
+        "--serve"
+      ],
+      "port": 4599
     }
   ]
 }
