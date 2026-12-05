@@ -3,12 +3,15 @@
 // target and escalates them — the same three levels as IT requests, measured
 // against each target (first response, resolution) separately.
 //
-//   level 1  remind whoever is holding it up — a ticket's assignees (or its IT
-//            queue), a bug's assignee. Nobody, or a feature request: the SLA
-//            administrators, so a breach never goes unseen.
-//   level 2  the same people, plus the escalation contacts (or, when none are
-//            configured, whoever holds sla.configure)
-//   level 3  the same again, marked critical
+//   level 1  at the target
+//   level 2  later, at level2Pct% of the target past due
+//   level 3  later still, marked critical
+//
+// When the organisation has picked escalation contacts, they alone are told, at
+// every level. With none picked, level 1 reminds whoever is holding it up (a
+// ticket's assignees or IT queue, a bug's assignee; the SLA administrators when
+// nobody is, or for a feature request) and levels 2 and 3 add the SLA
+// administrators. See domain/escalationRecipients.ts.
 //
 // ServiceDesk4u has no job runner, so this runs in-process: on a timer, and on demand
 // when someone opens the SLA dashboard. A Postgres advisory lock means only one
@@ -21,6 +24,7 @@ import { AppDataSource } from "../../../infrastructure/database/dataSource";
 import { SlaRepository, REFERENCE_PREFIX } from "../repositories/sla.repository";
 import { SlaEscalationRepository, type OverdueIssue, type SlaPerson } from "../repositories/slaEscalation.repository";
 import { rulesFromSettings } from "./sla.service";
+import { escalationRecipients } from "../domain/escalationRecipients";
 import { sendServiceRequestEmail } from "../../../shared/utils/mail/serviceDesk.mail";
 import { ServiceDeskRepository } from "../../serviceDesk/repositories/serviceDesk.repository";
 import { SubscriptionService } from "../../subscription/services/subscription.service";
@@ -124,20 +128,21 @@ export class SlaEscalationService {
     const administrators = once(() =>
       this.deskRepo.usersWithPermission(organizationId, [SLA_ADMIN_PERMISSION]).then(toPeople)
     );
+    // Only contacts still in the organisation count; if none are left, the
+    // fallback audience is told instead, so a breach never goes unseen.
     const contacts = once(() =>
       rules.contactIds.length
         ? this.deskRepo.peopleByIds(organizationId, rules.contactIds).then(toPeople)
-        : administrators()
+        : Promise.resolve([] as SlaPerson[])
     );
 
     let sent = 0;
     for (const issue of issues) {
       try {
+        // Still looked up when contacts are picked: the message names who has it.
         const holders = await this.repo.holdersOf(issue);
-        // Nobody holding it up (or a feature request): the administrators hear it first.
-        const first = holders.length ? holders : await administrators();
-        const extra = issue.level >= 2 ? await contacts() : [];
-        if (await this.escalate(organizationId, issue, dedupe([...first, ...extra]), holders, now)) sent += 1;
+        const recipients = await escalationRecipients({ level: issue.level, holders, contacts, administrators });
+        if (await this.escalate(organizationId, issue, recipients, holders, now)) sent += 1;
       } catch (e) {
         console.error(`[sla] escalation of ${issue.source} ${issue.id} failed:`, (e as Error).message);
       }
@@ -266,11 +271,6 @@ function urlFor(issue: OverdueIssue, p: SlaPerson): string {
 // The desk repository's rows carry no `external` flag — they are internal people.
 function toPeople(rows: { id: string; name: string; email: string; firstName: string }[]): SlaPerson[] {
   return rows.map((r) => ({ ...r, external: false }));
-}
-
-function dedupe(people: SlaPerson[]): SlaPerson[] {
-  const seen = new Set<string>();
-  return people.filter((p) => !seen.has(p.id) && !!seen.add(p.id));
 }
 
 function describeLate(now: Date, due: Date): string {

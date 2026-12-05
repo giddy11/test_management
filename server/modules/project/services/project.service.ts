@@ -158,6 +158,18 @@ export class ProjectService {
       p.canManage = isPlatformManager || (leadProjectIds?.has(p.id) ?? false);
     });
 
+    // Each card's testing guides: counts and step results. Drafts count only
+    // where this viewer may see them (their own, or all in projects they manage).
+    if (!result.data.length) return result;
+    const guides: Map<string, unknown> = await this.projectRepo.guideSummaries(
+      result.data.map((p: Project) => p.id),
+      actor.id,
+      result.data.filter((p: Project) => p.canManage).map((p: Project) => p.id)
+    );
+    result.data.forEach((p: Project) => {
+      p.guideSummary = (guides.get(p.id) as Project["guideSummary"]) ?? null;
+    });
+
     return result;
   }
 

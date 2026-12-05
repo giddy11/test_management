@@ -31,6 +31,9 @@ export interface Project {
   // lets the Contact support widget offer to set a missing number inline
   // instead of sending the viewer to the project page.
   canManage?: boolean;
+  // Attached by ProjectService.fetchProjects — not a column. The project's
+  // testing guides at a glance (see ProjectRepository.guideSummaries).
+  guideSummary?: import("../repositories/project.repository").ProjectGuideSummary | null;
 }
 
 const Project = new EntitySchema<Project>({

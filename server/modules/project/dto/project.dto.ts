@@ -32,6 +32,8 @@ export function toProjectResponse(project: Project | null) {
         }, [])
       : undefined,
     suiteCount: project.suiteCount ?? 0,
+    // Only on the projects list (undefined elsewhere); null = no guides the viewer can see.
+    guideSummary: project.guideSummary,
     // The underlying token is permanent once minted (see setFeedbackLink /
     // setWidgetLink) — only surface it while its feature is actually enabled,
     // so the UI's enabled/disabled state still reads straight off this field.

@@ -183,6 +183,7 @@ export interface ProjectBreakdown {
   name: string
   suiteCount: number
   caseCount: number
+  guideCount?: number
 }
 export interface SuiteBreakdown {
   id: string
@@ -199,6 +200,9 @@ export interface TopPerformer {
   id: string
   name: string
   total: number
+  // What the total is made of: run results recorded and guide steps ticked.
+  runResults?: number
+  guideSteps?: number
   passes: number
   failures: number
   passRate: number
@@ -208,8 +212,48 @@ export interface StatusBreakdown {
   byStatus: Distribution[]
   byProject: { projectId: string; projectName: string; total: number; byStatus: Distribution[] }[]
 }
+// Where a guide's steps stand, by each step's latest mark from anyone:
+// passed (Done), failing (an issue), retest (an issue whose bug is now fixed),
+// untested (nobody has marked it).
+export interface GuideStepCounts {
+  checks: number
+  passed: number
+  failing: number
+  retest: number
+  untested: number
+}
+export interface DashboardGuide extends GuideStepCounts {
+  id: string
+  title: string
+  feature: string | null
+  projectId: string
+  projectName: string
+  testers: number // people who have ticked a step
+  assignees: number // people asked to test it
+  lastActivityAt: string | null
+  needsUpdate: boolean // the code changed since it was written
+}
+export interface DashboardTestGuides {
+  total: number
+  published: number
+  drafts: number
+  needsUpdate: number
+  testers: number
+  steps: GuideStepCounts // across every published guide in scope
+  passRate: number
+  guides: DashboardGuide[] // the most recently tested few
+}
+export interface DashboardMyGuide {
+  id: string
+  title: string
+  projectId: string
+  projectName: string
+  dueDate: string | null
+  someSections: boolean // given some sections rather than the whole guide
+  progress: { done: number; issues: number; total: number }
+}
 export interface DashboardOverview {
-  totals: { projects: number; suites: number; cases: number; runs: number }
+  totals: { projects: number; suites: number; cases: number; runs: number; guides?: number }
   caseStatus: Distribution[]
   casePriority: Distribution[]
   resultBreakdown: {
@@ -227,6 +271,9 @@ export interface DashboardOverview {
   topPerformers?: TopPerformer[]
   featureRequests?: StatusBreakdown
   bugs?: StatusBreakdown
+  // Optional so an older server's payload still renders.
+  testGuides?: DashboardTestGuides
+  myGuides?: DashboardMyGuide[]
 }
 
 export interface RecentRun {

@@ -472,10 +472,12 @@ const ALL_SECTIONS: DocSection[] = [
         <P>
           <Strong>Escalation</Strong> is also under SLA rules, and is off until an administrator turns
           it on. Once on, an open ticket, bug or feature request that runs past its first-response or
-          resolution target reminds whoever is holding it (its assignees, or the IT queue for a ticket
-          not yet escalated). Later — at a percentage of the target past due, 50% and 100% by default —
-          the escalation contacts you pick are told, twice, the second time as critical. It applies to
-          issues created after you turn it on, never to the existing backlog.
+          resolution target is reported to the escalation contacts you pick — at the target, then twice
+          more at a percentage of the target past due (50% and 100% by default), the last time as
+          critical. Only those contacts are told. If you pick none, whoever is holding the issue (its
+          assignees, or the IT queue for a ticket not yet escalated) is reminded instead, and the people
+          who can change the SLA rules join from the second escalation. It applies to issues created
+          after you turn it on, never to the existing backlog.
         </P>
       </div>
     ),

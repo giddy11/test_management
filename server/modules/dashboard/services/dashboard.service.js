@@ -36,6 +36,55 @@ function groupByProject(rows) {
   };
 }
 
+// How many guides the dashboard lists by name; the step totals cover them all.
+const GUIDES_LISTED = 8;
+
+// Published guides with their step counts → the totals across all of them and
+// the most recently tested few, by name.
+function summariseGuides(totals, rows, testers) {
+  const steps = { checks: 0, passed: 0, failing: 0, retest: 0, untested: 0 };
+  const guides = rows.map((r) => {
+    const untested = Math.max(0, r.checks - r.passed - r.failing - r.retest);
+    steps.checks += r.checks;
+    steps.passed += r.passed;
+    steps.failing += r.failing;
+    steps.retest += r.retest;
+    steps.untested += untested;
+    return {
+      id: r.id,
+      title: r.title,
+      feature: r.feature ?? null,
+      projectId: r.projectId,
+      projectName: r.projectName,
+      checks: r.checks,
+      passed: r.passed,
+      failing: r.failing,
+      retest: r.retest,
+      untested,
+      testers: r.testers,
+      assignees: r.assignees,
+      lastActivityAt: r.lastActivityAt ?? null,
+      needsUpdate: Boolean(r.needsUpdate),
+    };
+  });
+  // Most recently tested first; never-tested ones after, newest first.
+  const time = (d) => (d ? new Date(d).getTime() : 0);
+  const byRecent = rows
+    .map((r, i) => ({ g: guides[i], at: time(r.lastActivityAt), published: time(r.publishedAt) }))
+    .sort((a, b) => b.at - a.at || b.published - a.published)
+    .map((x) => x.g);
+  return {
+    total: totals.total,
+    published: totals.published,
+    drafts: totals.drafts,
+    needsUpdate: totals.needsUpdate,
+    testers,
+    steps,
+    passRate: steps.checks > 0 ? Math.round((steps.passed / steps.checks) * 100) : 0,
+    guides: byRecent.slice(0, GUIDES_LISTED),
+  };
+}
+
 class DashboardService {
   static Instance = new DashboardService();
 
@@ -62,6 +111,10 @@ class DashboardService {
       topPerformers,
       featureRequests,
       bugs,
+      guideTotals,
+      guideRows,
+      guideTesters,
+      myGuides,
     ] = await Promise.all([
       this.repo.totals(organizationId, projectId, userId),
       this.repo.caseDistribution(organizationId, projectId, "status", userId),
@@ -74,6 +127,13 @@ class DashboardService {
         : Promise.resolve(null),
       seesOrgWide ? this.repo.featureRequestBreakdown(organizationId, projectId) : Promise.resolve(null),
       seesOrgWide ? this.repo.bugBreakdown(organizationId, projectId) : Promise.resolve(null),
+      // Testing guides: same scope as the rest (everything in the organisation
+      // with analytics.read, otherwise the caller's own projects).
+      this.repo.guideTotals(organizationId, projectId, userId),
+      this.repo.guideProgress(organizationId, projectId, userId),
+      this.repo.guideTesterCount(organizationId, projectId, userId),
+      // Always the caller's own assignments, whoever they are.
+      this.repo.myGuides(organizationId, projectId, actor.id),
     ]);
 
     const passRate =
@@ -82,7 +142,7 @@ class DashboardService {
         : 0;
 
     return {
-      totals,
+      totals: { ...totals, guides: guideTotals.total },
       caseStatus,
       casePriority,
       resultBreakdown,
@@ -95,6 +155,8 @@ class DashboardService {
             id: p.id,
             name: [p.firstName, p.lastName].filter(Boolean).join(" "),
             total: p.total,
+            runResults: p.runResults,
+            guideSteps: p.guideSteps,
             passes: p.passes,
             failures: p.failures,
             passRate: p.passRate,
@@ -102,6 +164,16 @@ class DashboardService {
         : undefined,
       featureRequests: featureRequests ? groupByProject(featureRequests) : undefined,
       bugs: bugs ? groupByProject(bugs) : undefined,
+      testGuides: summariseGuides(guideTotals, guideRows, guideTesters),
+      myGuides: myGuides.map((g) => ({
+        id: g.id,
+        title: g.title,
+        projectId: g.projectId,
+        projectName: g.projectName,
+        dueDate: g.dueDate ?? null,
+        someSections: Boolean(g.someSections),
+        progress: { done: g.done, issues: g.issues, total: g.total },
+      })),
     };
   }
 

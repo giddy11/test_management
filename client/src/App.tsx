@@ -33,6 +33,7 @@ const FeatureRequestDetailPage = lazy(() => import("@/pages/featureRequests/Feat
 const BugDetailPage = lazy(() => import("@/pages/bugs/BugDetailPage"))
 const OrganizationsPage = lazy(() => import("@/pages/OrganizationsPage"))
 const SettingsPage = lazy(() => import("@/pages/SettingsPage"))
+const MyWorkPage = lazy(() => import("@/pages/MyWorkPage"))
 const WhatsAppWidgetPage = lazy(() => import("@/pages/widget/WhatsAppWidgetPage"))
 const LandingPage = lazy(() => import("@/pages/public/LandingPage"))
 const PrivacyPage = lazy(() => import("@/pages/public/PrivacyPage"))
@@ -106,6 +107,9 @@ export default function App() {
                 {/* Reachable by every authenticated role, including IT supporters */}
                 <Route element={<DashboardLayout />}>
                   <Route path="/settings" element={<SettingsPage />} />
+                  {/* Your own assigned and reported items; the API only counts
+                      the kinds your permissions let you open. */}
+                  <Route path="/my-work" element={<MyWorkPage />} />
                 </Route>
 
                 {/* Internal (product-org) roles only */}

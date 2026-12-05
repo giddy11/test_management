@@ -111,7 +111,7 @@ export const NOTIFICATION_GROUPS: NotificationCategoryGroup[] = [
         key: "sla",
         label: "SLA escalations",
         description:
-          "When a ticket or bug assigned to you, or one you're an escalation contact for, runs past its SLA target.",
+          "When a ticket, bug or feature request runs past its SLA target and you're an escalation contact — or, if none are picked, it's assigned to you.",
         channels: BOTH,
         audience: ["sla.read"],
       },

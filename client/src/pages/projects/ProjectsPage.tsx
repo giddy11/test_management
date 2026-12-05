@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ProjectFormDialog } from "@/components/projects/ProjectFormDialog"
+import { ProjectGuideIndicator } from "@/components/projects/ProjectGuideIndicator"
 import { PageLoader } from "@/components/shared/PageLoader"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { useProjects, useDeleteProject } from "@/hooks/useProjects"
@@ -108,6 +109,7 @@ export default function ProjectsPage() {
                   ? <span className="text-amber-600">No suites yet</span>
                   : <span>{p.suiteCount} suite{p.suiteCount === 1 ? "" : "s"}</span>}
               </div>
+              <ProjectGuideIndicator projectId={p.id} summary={p.guideSummary} canManage={p.canManage} />
             </CardHeader>
             {canManage && (
               <CardContent className="flex justify-end gap-1 pt-0">

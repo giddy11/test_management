@@ -5,6 +5,7 @@ const { permissionsFor } = require("../../../test/actors");
 function makeProjectRepo() {
   return {
     fetchPaginated: jest.fn(),
+    guideSummaries: jest.fn().mockResolvedValue(new Map()),
     findById: jest.fn(),
     create: jest.fn(),
     save: jest.fn(),

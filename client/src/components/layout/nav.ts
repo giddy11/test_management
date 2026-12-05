@@ -23,6 +23,7 @@ import {
   BarChart3,
   Tags,
   MailSearch,
+  BriefcaseBusiness,
   type LucideIcon,
 } from "lucide-react"
 import { can, canAny } from "@/lib/can"
@@ -67,6 +68,8 @@ export const IT_NAV_ITEMS: NavItem[] = [
 
 // Workspace — shared by both products.
 export const WORKSPACE_NAV_ITEMS: NavItem[] = [
+  // Everyone's own assigned and reported items, across both products.
+  { title: "My work", to: "/my-work", icon: BriefcaseBusiness },
   // user.read is deliberately NOT the bar here: engineers hold it so the
   // assignee picker works, but the Team page exists to manage people.
   { title: "Team", to: "/team", icon: Users, permission: "user.create", tourId: "nav-team" },

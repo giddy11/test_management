@@ -17,6 +17,7 @@ import { PlanLimitBanner } from "@/components/subscription/PlanLimitBanner"
 import { SubscriptionRequiredModal } from "@/components/subscription/SubscriptionRequiredModal"
 import { PlanExpiryIndicator } from "@/components/subscription/PlanExpiryIndicator"
 import { AiTokenIndicator } from "@/components/layout/AiTokenIndicator"
+import { MyWorkBar } from "@/components/layout/MyWorkBar"
 import { PreviewBanner } from "@/components/layout/PreviewBanner"
 import { PresenceProvider } from "@/contexts/PresenceContext"
 import { useAuth } from "@/contexts/AuthContext"
@@ -48,19 +49,24 @@ export function DashboardLayout() {
           <SiteBannerBar />
           <PlanLimitBanner />
           <SubscriptionRequiredModal />
-          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-            <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="mr-2 h-4" />
-            <span className="hidden text-sm font-medium sm:inline">ServiceDesk4u</span>
-            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 sm:flex-initial">
-              <AiTokenIndicator />
-              <PlanExpiryIndicator />
-              <InstallAppButton className="mr-1" />
-              {can("project.read") && <GlobalSearch />}
-              <NotificationBell />
-              <ThemeToggle />
-            </div>
-          </header>
+          {/* The header and the "your work" strip under it stick together, so the
+              person's own counts stay in view however far a page scrolls. */}
+          <div className="sticky top-0 z-10 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+            <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+              <SidebarTrigger className="-ml-1" />
+              <Separator orientation="vertical" className="mr-2 h-4" />
+              <span className="hidden text-sm font-medium sm:inline">ServiceDesk4u</span>
+              <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 sm:flex-initial">
+                <AiTokenIndicator />
+                <PlanExpiryIndicator />
+                <InstallAppButton className="mr-1" />
+                {can("project.read") && <GlobalSearch />}
+                <NotificationBell />
+                <ThemeToggle />
+              </div>
+            </header>
+            <MyWorkBar />
+          </div>
           {/* pb-24 keeps the end of a page (e.g. a right-aligned pager) scrollable
               clear of the floating WhatsApp button, which sits fixed bottom-right. */}
           {/* A div, not <main>: SidebarInset already renders the page's <main> landmark. */}

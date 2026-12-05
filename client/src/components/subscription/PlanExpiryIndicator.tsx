@@ -5,7 +5,8 @@
 //
 // Hidden when there's nothing to count down: Free, a plan with no end date,
 // or an organisation already locked (the lock screen says it). The platform
-// owner isn't on a customer plan. Admins can click through to their plan.
+// owner isn't on a customer plan. Only org admins see it, and it links to
+// their plan settings.
 import { Link } from "react-router-dom"
 import { CalendarClock } from "lucide-react"
 import { useAuth } from "@/contexts/AuthContext"
@@ -18,7 +19,10 @@ const DAY = 86_400_000
 export function PlanExpiryIndicator() {
   const { can } = useAuth()
   const { data: plan } = useMyPlan()
-  if (!plan || plan.blocked || can("platform.read")) return null
+  // Only the people who manage the organisation's plan see it; everyone else
+  // has nothing to act on, and the lock screen tells them if it runs out.
+  const isAdmin = can("user.create") || can("role.manage")
+  if (!isAdmin || !plan || plan.blocked || can("platform.read")) return null
 
   const endsAt = plan.status === "trial" ? plan.trialEndsAt : plan.status === "active" ? plan.paidUntil : null
   if (!endsAt) return null
@@ -39,23 +43,12 @@ export function PlanExpiryIndicator() {
     tone === "soon" && "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
     tone === "urgent" && "border-destructive/40 bg-destructive/10 text-destructive",
   )
-  const content = (
-    <>
+  return (
+    <Link to="/settings?tab=plan" className={cn(className, "hover:brightness-110")} title={title} data-cy="plan-expiry">
       <CalendarClock className="size-3.5 shrink-0" aria-hidden />
       {/* On a phone the plan name goes, the countdown stays. */}
       <span className="hidden truncate sm:inline">{label} ·</span>
       <span className="truncate">{when}</span>
-    </>
-  )
-
-  const isAdmin = can("user.create") || can("role.manage")
-  return isAdmin ? (
-    <Link to="/settings?tab=plan" className={cn(className, "hover:brightness-110")} title={title} data-cy="plan-expiry">
-      {content}
     </Link>
-  ) : (
-    <span className={className} title={title} data-cy="plan-expiry">
-      {content}
-    </span>
   )
 }

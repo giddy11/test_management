@@ -4,6 +4,14 @@
 const { AppDataSource } = require("../../../infrastructure/database/dataSource");
 const { buildMeta, getOffset } = require("../../../shared/pagination/paginate");
 
+// Counting testing-guide steps (shared with the projects list).
+const {
+  sectionsOf,
+  checksOf,
+  needsUpdate,
+  FIXED_BUG,
+} = require("../../testGuide/repositories/guideStepSql");
+
 class DashboardRepository {
   static Instance = new DashboardRepository();
 
@@ -51,6 +59,18 @@ class DashboardRepository {
     return `(
       EXISTS (SELECT 1 FROM test_case_assignees uta WHERE uta.test_case_id = ${caseAlias}.id AND uta.user_id = ${u})
       OR EXISTS (SELECT 1 FROM project_members ulm WHERE ulm.project_id = ${projectAlias}.id AND ulm.user_id = ${u} AND ulm.role = 'team_lead')
+    )`;
+  }
+
+  // A guide (alias g, inside project alias p) the user may see: published, or
+  // a draft they wrote, or any draft in a project they lead.
+  userGuideScope(params, userId, guideAlias = "g", projectAlias = "p") {
+    params.push(userId);
+    const u = `$${params.length}`;
+    return `(
+      ${guideAlias}.status = 'published'
+      OR ${guideAlias}.created_by_id = ${u}
+      OR EXISTS (SELECT 1 FROM project_members glm WHERE glm.project_id = ${projectAlias}.id AND glm.user_id = ${u} AND glm.role = 'team_lead')
     )`;
   }
 
@@ -135,10 +155,13 @@ class DashboardRepository {
     const [pScope, params] = this.scope(organizationId, projectId);
     const projScope = userId ? ` AND ${this.userProjectScope(params, userId)}` : "";
     const caseScope = userId ? ` AND ${this.userCaseScope(params, userId)}` : "";
+    const guideScope = userId ? ` AND ${this.userGuideScope(params, userId, "gg")}` : "";
     return this.ds.query(
       `SELECT p.id, p.name,
         count(DISTINCT ts.id)::int AS "suiteCount",
-        count(DISTINCT tc.id)::int AS "caseCount"
+        count(DISTINCT tc.id)::int AS "caseCount",
+        (SELECT count(*)::int FROM test_guides gg
+          WHERE gg.project_id = p.id AND gg.deleted_at IS NULL${guideScope}) AS "guideCount"
        FROM projects p
        LEFT JOIN test_suites ts ON ts.project_id = p.id AND ts.deleted_at IS NULL
        LEFT JOIN test_cases tc ON tc.suite_id = ts.id AND tc.deleted_at IS NULL${caseScope}
@@ -180,30 +203,174 @@ class DashboardRepository {
     );
   }
 
+  // Testers ranked by what passed: run results they recorded plus guide steps
+  // they ticked (Done counts as a pass, an issue as a failure).
   async topPerformers(organizationId, projectId, limit = 8) {
     const [pScope, params] = this.scope(organizationId, projectId);
     params.push(limit);
     return this.ds.query(
-      `SELECT u.id,
+      `WITH work AS (
+         SELECT res.executed_by_id AS user_id, 'run' AS kind,
+                res.status = 'pass' AS passed, res.status = 'fail' AS failed
+         FROM test_run_results res
+         JOIN test_runs r ON res.run_id = r.id
+         JOIN projects p ON r.project_id = p.id
+         WHERE ${pScope} AND res.executed_by_id IS NOT NULL AND res.status IS NOT NULL
+         UNION ALL
+         SELECT c.user_id, 'guide' AS kind, c.status = 'done' AS passed, c.status = 'issue' AS failed
+         FROM test_guide_checks c
+         JOIN test_guides g ON g.id = c.guide_id AND g.deleted_at IS NULL
+         JOIN projects p ON g.project_id = p.id
+         WHERE ${pScope}
+       )
+       SELECT u.id,
         u.first_name AS "firstName",
         u.last_name AS "lastName",
         count(*)::int AS total,
-        count(*) FILTER (WHERE res.status = 'pass')::int AS passes,
-        count(*) FILTER (WHERE res.status = 'fail')::int AS failures,
+        count(*) FILTER (WHERE w.kind = 'run')::int AS "runResults",
+        count(*) FILTER (WHERE w.kind = 'guide')::int AS "guideSteps",
+        count(*) FILTER (WHERE w.passed)::int AS passes,
+        count(*) FILTER (WHERE w.failed)::int AS failures,
         ROUND(
           CASE WHEN count(*) > 0
-            THEN count(*) FILTER (WHERE res.status = 'pass')::numeric / count(*)::numeric * 100
+            THEN count(*) FILTER (WHERE w.passed)::numeric / count(*)::numeric * 100
             ELSE 0
           END, 1
         )::float AS "passRate"
-       FROM test_run_results res
-       JOIN users u ON res.executed_by_id = u.id
-       JOIN test_runs r ON res.run_id = r.id
-       JOIN projects p ON r.project_id = p.id
-       WHERE ${pScope} AND res.executed_by_id IS NOT NULL AND res.status IS NOT NULL
+       FROM work w
+       JOIN users u ON w.user_id = u.id
        GROUP BY u.id, u.first_name, u.last_name
        ORDER BY passes DESC, "passRate" DESC
        LIMIT $${params.length}`,
+      params
+    );
+  }
+
+  // How many guides there are, published and in draft, and how many published
+  // ones the code has moved on from.
+  async guideTotals(organizationId, projectId, userId) {
+    const [pScope, params] = this.scope(organizationId, projectId);
+    const visible = userId
+      ? ` AND ${this.userProjectScope(params, userId)} AND ${this.userGuideScope(params, userId)}`
+      : "";
+    const [row] = await this.ds.query(
+      `SELECT count(*)::int AS total,
+        count(*) FILTER (WHERE g.status = 'published')::int AS published,
+        count(*) FILTER (WHERE g.status = 'draft')::int AS drafts,
+        count(*) FILTER (WHERE g.status = 'published' AND ${needsUpdate("g")})::int AS "needsUpdate"
+       FROM test_guides g
+       JOIN projects p ON g.project_id = p.id
+       WHERE ${pScope} AND g.deleted_at IS NULL${visible}`,
+      params
+    );
+    return row;
+  }
+
+  // Every published guide with where its steps stand. A step's state is its
+  // LATEST mark from anyone (as in release readiness): Done = passed; an issue
+  // = failing, or "retest" once the bug filed from it is fixed; no mark =
+  // untested (worked out by the caller). Only steps still in the guide count.
+  async guideProgress(organizationId, projectId, userId) {
+    const [pScope, params] = this.scope(organizationId, projectId);
+    const projScope = userId ? ` AND ${this.userProjectScope(params, userId)}` : "";
+    return this.ds.query(
+      `WITH guides AS (
+         SELECT g.id, g.title, g.feature, g.project_id, p.name AS project_name,
+                g.content, g.drift, g.published_at
+         FROM test_guides g
+         JOIN projects p ON g.project_id = p.id
+         WHERE ${pScope}${projScope} AND g.deleted_at IS NULL AND g.status = 'published'
+       ),
+       steps AS (
+         SELECT DISTINCT gd.id AS guide_id, ch->>'id' AS check_id
+         FROM guides gd
+         CROSS JOIN LATERAL ${sectionsOf("gd")} s
+         CROSS JOIN LATERAL ${checksOf("s")} ch
+         WHERE ch->>'id' IS NOT NULL
+       ),
+       latest AS (
+         SELECT DISTINCT ON (c.guide_id, c.check_id) c.guide_id, c.check_id, c.status, c.bug_id
+         FROM test_guide_checks c
+         JOIN steps st ON st.guide_id = c.guide_id AND st.check_id = c.check_id
+         ORDER BY c.guide_id, c.check_id, c.updated_at DESC
+       ),
+       tally AS (
+         SELECT st.guide_id,
+           count(*)::int AS checks,
+           count(l.check_id) FILTER (WHERE l.status = 'done')::int AS passed,
+           count(l.check_id) FILTER (WHERE l.status = 'issue' AND (b.id IS NULL OR b.status::text NOT IN ${FIXED_BUG}))::int AS failing,
+           count(l.check_id) FILTER (WHERE l.status = 'issue' AND b.status::text IN ${FIXED_BUG})::int AS retest
+         FROM steps st
+         LEFT JOIN latest l ON l.guide_id = st.guide_id AND l.check_id = st.check_id
+         LEFT JOIN bugs b ON b.id = l.bug_id AND b.deleted_at IS NULL
+         GROUP BY st.guide_id
+       )
+       SELECT gd.id, gd.title, gd.feature,
+         gd.project_id AS "projectId", gd.project_name AS "projectName",
+         COALESCE(t.checks, 0) AS checks,
+         COALESCE(t.passed, 0) AS passed,
+         COALESCE(t.failing, 0) AS failing,
+         COALESCE(t.retest, 0) AS retest,
+         (SELECT count(DISTINCT c.user_id)::int FROM test_guide_checks c WHERE c.guide_id = gd.id) AS testers,
+         (SELECT count(*)::int FROM test_guide_assignees a WHERE a.guide_id = gd.id) AS assignees,
+         (SELECT max(c.updated_at) FROM test_guide_checks c WHERE c.guide_id = gd.id) AS "lastActivityAt",
+         ${needsUpdate("gd")} AS "needsUpdate",
+         gd.published_at AS "publishedAt"
+       FROM guides gd
+       LEFT JOIN tally t ON t.guide_id = gd.id`,
+      params
+    );
+  }
+
+  // People who ticked guide steps in scope (for "N testers").
+  async guideTesterCount(organizationId, projectId, userId) {
+    const [pScope, params] = this.scope(organizationId, projectId);
+    const projScope = userId ? ` AND ${this.userProjectScope(params, userId)}` : "";
+    const [row] = await this.ds.query(
+      `SELECT count(DISTINCT c.user_id)::int AS n
+       FROM test_guide_checks c
+       JOIN test_guides g ON g.id = c.guide_id AND g.deleted_at IS NULL AND g.status = 'published'
+       JOIN projects p ON g.project_id = p.id
+       WHERE ${pScope}${projScope}`,
+      params
+    );
+    return row.n;
+  }
+
+  // The published guides this user was asked to test, with how far they've got
+  // through the steps they were given (the whole guide or some sections).
+  async myGuides(organizationId, projectId, userId) {
+    const [pScope, params] = this.scope(organizationId, projectId);
+    params.push(userId);
+    const u = `$${params.length}`;
+    return this.ds.query(
+      `WITH mine AS (
+         SELECT g.id, g.title, g.project_id, p.name AS project_name, g.content,
+                a.section_ids, a.due_date
+         FROM test_guide_assignees a
+         JOIN test_guides g ON g.id = a.guide_id AND g.deleted_at IS NULL AND g.status = 'published'
+         JOIN projects p ON g.project_id = p.id
+         WHERE ${pScope} AND a.user_id = ${u}
+       ),
+       given AS (
+         SELECT DISTINCT m.id AS guide_id, ch->>'id' AS check_id
+         FROM mine m
+         CROSS JOIN LATERAL ${sectionsOf("m")} s
+         CROSS JOIN LATERAL ${checksOf("s")} ch
+         WHERE ch->>'id' IS NOT NULL
+           AND (m.section_ids IS NULL OR jsonb_typeof(m.section_ids) <> 'array' OR m.section_ids ? (s->>'id'))
+       )
+       SELECT m.id, m.title, m.project_id AS "projectId", m.project_name AS "projectName",
+         m.due_date::text AS "dueDate",
+         (m.section_ids IS NOT NULL AND jsonb_typeof(m.section_ids) = 'array') AS "someSections",
+         count(gv.check_id)::int AS total,
+         count(c.check_id) FILTER (WHERE c.status = 'done')::int AS done,
+         count(c.check_id) FILTER (WHERE c.status = 'issue')::int AS issues
+       FROM mine m
+       LEFT JOIN given gv ON gv.guide_id = m.id
+       LEFT JOIN test_guide_checks c ON c.guide_id = gv.guide_id AND c.check_id = gv.check_id AND c.user_id = ${u}
+       GROUP BY m.id, m.title, m.project_id, m.project_name, m.due_date, m.section_ids
+       ORDER BY m.due_date ASC NULLS LAST, m.title`,
       params
     );
   }

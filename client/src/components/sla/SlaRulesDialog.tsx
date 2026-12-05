@@ -179,6 +179,45 @@ function FollowTicketsToggle({
   )
 }
 
+// Hours as people say them: "45 min", "4h", "1.5h".
+function formatHours(h: number): string {
+  if (h < 1) return `${Math.round(h * 60)} min`
+  return `${Math.round(h * 10) / 10}h`
+}
+
+// The escalation percentages read as "how late, measured in the issue's own
+// target" — 100% means late by the whole target again. Spelled out with the
+// numbers typed, on two sample targets, so 200% never has to be guessed at.
+function EscalationExample({ level2, level3 }: { level2: string; level3: string }) {
+  const l2 = Number(level2)
+  const l3 = Number(level3)
+  const valid = Number.isFinite(l2) && Number.isFinite(l3) && l2 >= 1 && l3 > l2
+  return (
+    <div className="space-y-1.5 rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground" data-cy="sla-escalation-example">
+      <p>
+        The percentage is <Strong>how late</Strong> the issue is, measured against its own target: 100% means it is
+        late by the whole target again, 200% by twice the target. Each target — first response and resolution —
+        escalates on its own.
+      </p>
+      {valid && (
+        <ul className="list-disc space-y-0.5 pl-4">
+          {[24, 4].map((target) => {
+            const second = target * (l2 / 100)
+            const third = target * (l3 / 100)
+            return (
+              <li key={target}>
+                A {formatHours(target)} target: first alert at {formatHours(target)}, second at{" "}
+                {formatHours(target + second)} ({formatHours(second)} late), third (critical) at{" "}
+                {formatHours(target + third)} ({formatHours(third)} late).
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export function SlaRulesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { data: settings, isLoading } = useSlaSettings(open)
   const update = useUpdateSlaSettings()
@@ -423,7 +462,8 @@ export function SlaRulesDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                 </Label>
                 <p className="mt-1 text-xs text-muted-foreground">
                   When an open ticket, bug or feature request runs past its first-response or resolution target,
-                  whoever is holding it up is reminded. Later, the contacts below hear about it — twice.
+                  the contacts below are told — then twice more as it gets later. Only they are told: nobody
+                  else gets these alerts.
                 </p>
               </div>
 
@@ -449,7 +489,7 @@ export function SlaRulesDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                 <div className="grid grid-cols-2 gap-3">
                   <div className="grid gap-1">
                     <Label htmlFor="sla-l2" className="text-xs font-normal">
-                      Second escalation, % of the target past due
+                      Second escalation — how late, as % of the target
                     </Label>
                     <Input
                       id="sla-l2"
@@ -462,7 +502,7 @@ export function SlaRulesDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   </div>
                   <div className="grid gap-1">
                     <Label htmlFor="sla-l3" className="text-xs font-normal">
-                      Third (critical), % of the target past due
+                      Third (critical) — how late, as % of the target
                     </Label>
                     <Input
                       id="sla-l3"
@@ -474,10 +514,7 @@ export function SlaRulesDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                     />
                   </div>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Example: a 24-hour target with 50% and 100% escalates at 24h (reminder), 36h and 48h. Each target —
-                  first response and resolution — escalates on its own.
-                </p>
+                <EscalationExample level2={level2} level3={level3} />
 
                 <div className="grid gap-1.5">
                   <Label>Escalation contacts</Label>
@@ -499,8 +536,8 @@ export function SlaRulesDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   ) : null}
                   <p className="text-xs text-muted-foreground">
                     {contactIds.length
-                      ? `${contactIds.length} selected.`
-                      : "None selected — people who can change the SLA rules are told."}
+                      ? `${contactIds.length} selected — only they get the alerts.`
+                      : "None selected — whoever is holding the issue is reminded, and the people who can change the SLA rules are told too from the second escalation."}
                   </p>
                 </div>
               </div>

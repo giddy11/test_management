@@ -22,7 +22,25 @@ export interface Project {
   // Only populated by the list endpoint (GET /projects) — whether the viewer
   // may edit this project (team lead, or holds project.manageall).
   canManage?: boolean
+  // Only populated by the list endpoint: the project's testing guides at a
+  // glance. null = no guides the viewer can see.
+  guideSummary?: ProjectGuideSummary | null
   createdAt: string
+}
+
+// Step counts cover published guides; each step's state is its latest mark
+// from anyone (passed, failing, retest once its bug is fixed, or untested).
+export interface ProjectGuideSummary {
+  published: number
+  drafts: number // the drafts the viewer may see
+  needsUpdate: number // published guides whose code changed since they were written
+  assignedToMe: number // published guides the viewer was asked to test
+  checks: number
+  passed: number
+  failing: number
+  retest: number
+  untested: number
+  lastActivityAt: string | null
 }
 
 export interface ProjectMemberInput {

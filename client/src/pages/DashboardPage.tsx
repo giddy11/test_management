@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom"
-import { FolderKanban, Layers, ClipboardList, FlaskConical, Trophy, ChevronRight, Lightbulb, Bug, LayoutDashboard, Gauge } from "lucide-react"
+import { FolderKanban, Layers, ClipboardList, FlaskConical, Trophy, ChevronRight, Lightbulb, Bug, LayoutDashboard, Gauge, BookOpenCheck } from "lucide-react"
 import {
   Card,
   CardContent,
@@ -18,6 +18,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { ResultDonut, DistributionBars } from "@/components/dashboard/AnalyticsCharts"
 import { RecentRunsCard } from "@/components/dashboard/RecentRunsCard"
+import { GuideProgressCard, GuideResultsCard, MyGuidesCard } from "@/components/dashboard/TestGuideCards"
 import { SlaDashboard } from "@/components/sla/SlaDashboard"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PageLoader } from "@/components/shared/PageLoader"
@@ -26,7 +27,7 @@ import { useDashboard } from "@/hooks/useDashboard"
 import { useAuth } from "@/contexts/AuthContext"
 import type { LucideIcon } from "lucide-react"
 
-function StatCard({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: number }) {
+function StatCard({ icon: Icon, label, value, hint }: { icon: LucideIcon; label: string; value: number; hint?: string }) {
   return (
     <Card data-cy={`stat-${label.toLowerCase().replace(/\s+/g, "-")}`}>
       <CardContent className="flex items-center gap-3 p-4">
@@ -35,7 +36,10 @@ function StatCard({ icon: Icon, label, value }: { icon: LucideIcon; label: strin
         </div>
         <div>
           <div className="text-2xl font-semibold leading-none">{value}</div>
-          <div className="text-xs text-muted-foreground">{label}</div>
+          <div className="text-xs text-muted-foreground">
+            {label}
+            {hint && <span> · {hint}</span>}
+          </div>
         </div>
       </CardContent>
     </Card>
@@ -173,12 +177,26 @@ function OverviewTab() {
           <OnboardingTour />
 
           {/* Totals */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-tour="stat-cards">
+          <div
+            className={`grid gap-4 sm:grid-cols-2 ${data.testGuides ? "md:grid-cols-3 xl:grid-cols-5" : "lg:grid-cols-4"}`}
+            data-tour="stat-cards"
+          >
             <StatCard icon={FolderKanban} label="Projects" value={data.totals.projects} />
             <StatCard icon={Layers} label="Test suites" value={data.totals.suites} />
             <StatCard icon={ClipboardList} label="Test cases" value={data.totals.cases} />
             <StatCard icon={FlaskConical} label="Test runs" value={data.totals.runs} />
+            {data.testGuides && (
+              <StatCard
+                icon={BookOpenCheck}
+                label="Test guides"
+                value={data.testGuides.total}
+                hint={data.testGuides.drafts > 0 ? `${data.testGuides.drafts} draft${data.testGuides.drafts === 1 ? "" : "s"}` : undefined}
+              />
+            )}
           </div>
+
+          {/* The guides the viewer was asked to test — the most useful thing for a tester. */}
+          {data.myGuides && data.myGuides.length > 0 && <MyGuidesCard guides={data.myGuides} />}
 
           {/* Analytics */}
           <div className="grid gap-4 lg:grid-cols-3">
@@ -207,12 +225,22 @@ function OverviewTab() {
             </Card>
           </div>
 
+          {/* Testing guides: where their steps stand, and which guides are being tested */}
+          {data.testGuides && (
+            <div className="grid gap-4 lg:grid-cols-3">
+              <GuideResultsCard data={data.testGuides} />
+              <GuideProgressCard data={data.testGuides} className="lg:col-span-2" />
+            </div>
+          )}
+
           {/* Projects → Suites → Cases breakdown */}
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Projects breakdown</CardTitle>
-                <CardDescription>Test suites and cases per project</CardDescription>
+                <CardDescription>
+                  {data.testGuides ? "Test suites, cases and testing guides per project" : "Test suites and cases per project"}
+                </CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 {data.projectsBreakdown.length === 0 ? (
@@ -224,6 +252,7 @@ function OverviewTab() {
                         <TableHead>Project</TableHead>
                         <TableHead className="text-right">Suites</TableHead>
                         <TableHead className="text-right">Cases</TableHead>
+                        {data.testGuides && <TableHead className="text-right">Guides</TableHead>}
                         <TableHead className="w-8" />
                       </TableRow>
                     </TableHeader>
@@ -237,6 +266,13 @@ function OverviewTab() {
                           <TableCell className="text-right">
                             <Badge variant="secondary">{p.caseCount}</Badge>
                           </TableCell>
+                          {data.testGuides && (
+                            <TableCell className="text-right">
+                              <Link to={`/projects/${p.id}?tab=guides`} title={`${p.name}: testing guides`}>
+                                <Badge variant="secondary">{p.guideCount ?? 0}</Badge>
+                              </Link>
+                            </TableCell>
+                          )}
                           <TableCell>
                             <Link to={`/projects/${p.id}`}>
                               <ChevronRight className="size-4 text-muted-foreground hover:text-foreground" />
@@ -320,13 +356,16 @@ function OverviewTab() {
                 <Trophy className="size-4 text-yellow-500" />
                 <div>
                   <CardTitle className="text-base">Top performers</CardTitle>
-                  <CardDescription>Ranked by tests passed</CardDescription>
+                  <CardDescription>
+                    {data.testGuides ? "Ranked by tests passed, in runs and testing guides" : "Ranked by tests passed"}
+                  </CardDescription>
                 </div>
               </CardHeader>
               <CardContent className="p-0">
                 {data.topPerformers.length === 0 ? (
                   <p className="px-6 py-4 text-sm text-muted-foreground">
-                    No execution data yet. Results are recorded when testers mark cases pass/fail in a run.
+                    No execution data yet. Results are recorded when testers mark cases pass/fail in a run
+                    {data.testGuides ? ", or tick steps Done or Issue in a testing guide" : ""}.
                   </p>
                 ) : (
                   <Table>
@@ -343,7 +382,14 @@ function OverviewTab() {
                       {data.topPerformers.map((p, i) => (
                         <TableRow key={p.id}>
                           <TableCell className="text-muted-foreground font-medium">{i + 1}</TableCell>
-                          <TableCell className="font-medium">{p.name}</TableCell>
+                          <TableCell>
+                            <div className="font-medium">{p.name}</div>
+                            {p.guideSteps !== undefined && p.runResults !== undefined && (
+                              <div className="text-xs text-muted-foreground">
+                                {p.runResults} run result{p.runResults === 1 ? "" : "s"} · {p.guideSteps} guide step{p.guideSteps === 1 ? "" : "s"}
+                              </div>
+                            )}
+                          </TableCell>
                           <TableCell className="text-right text-muted-foreground">{p.total}</TableCell>
                           <TableCell className="text-right text-muted-foreground">{p.passes}</TableCell>
                           <TableCell className="text-right">
