@@ -131,7 +131,7 @@ function AssignedSection({ rows }: { rows: KindCounts[] }) {
 
       {/* What the open work is, by kind. Only where there's room for it beside
           the sidebar; the tooltip and the list say the same on smaller screens. */}
-      <div className="ml-1 hidden items-center gap-1 xl:flex">
+      <div className="ml-1 hidden items-center gap-1 2xl:flex">
         {rows
           .filter((r) => r.open > 0)
           .map((r) => (
@@ -216,9 +216,10 @@ export function MyWorkBar() {
       data-cy="my-work-bar"
       className="flex h-9 items-center gap-3 border-b bg-muted/40 pl-4 pr-4 text-xs text-muted-foreground"
     >
-      {/* The counts scroll sideways on a narrow screen; the way to the full
-          list stays put on the right. */}
-      <div className="flex min-w-0 flex-1 items-center gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* The counts scroll sideways when they don't fit; the way to the full
+          list stays put on the right. The fade at the right edge hints that
+          there's more to swipe to (it falls on empty space when all fits). */}
+      <div className="flex min-w-0 flex-1 items-center gap-4 overflow-x-auto overscroll-x-contain pr-4 [mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {data.assigned.length > 0 && <AssignedSection rows={data.assigned} />}
         {data.assigned.length > 0 && data.reported.length > 0 && (
           <span className="h-4 w-px shrink-0 bg-border" aria-hidden />

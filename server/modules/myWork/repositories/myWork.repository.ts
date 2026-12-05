@@ -8,15 +8,18 @@
 //            IT asked them something. Only on the reported side.
 //   done     finished from this person's point of view. For an assignee that
 //            includes "handed back for review" (a fixed bug, a request ready for
-//            review): their part is over.
+//            review): their part is over. A testing guide is done once every
+//            step they were given has their result on it.
 //
 // Every source is one SELECT of the same columns, glued with UNION ALL, so
 // the counts and the list come from one definition and can't drift apart.
-// Project-bound items (tickets, bugs, feature requests) only count in projects
-// the person can still open, by the same rule as ProjectService.assertAccess.
+// Project-bound items (tickets, bugs, feature requests, testing guides) only
+// count in projects the person can still open, by the same rule as
+// ProjectService.assertAccess.
 import { AppDataSource } from "../../../infrastructure/database/dataSource";
+import { checksOf, FIXED_BUG, sectionsOf } from "../../testGuide/repositories/guideStepSql";
 
-export const WORK_KINDS = ["ticket", "bug", "feature_request", "it_request"] as const;
+export const WORK_KINDS = ["ticket", "bug", "feature_request", "it_request", "guide"] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
 export const WORK_SIDES = ["assigned", "reported"] as const;
 export type WorkSide = (typeof WORK_SIDES)[number];
@@ -50,13 +53,19 @@ export interface WorkItemRow {
   kind: WorkKind;
   state: WorkState;
   id: string;
-  number: number;
+  // The reference number; none for a testing guide.
+  number: number | null;
   title: string;
   status: string;
   projectId: string | null;
   projectName: string | null;
   createdAt: Date;
   touchedAt: Date;
+  // Testing guides only: steps given to this person, and how many carry their
+  // result; the "finish by" date, if one was set.
+  stepsDone: number | null;
+  stepsTotal: number | null;
+  dueDate: string | null;
 }
 
 // $1 user, $2 organisation, $3 sees every project of the organisation.
@@ -84,7 +93,55 @@ const columns = (o: {
   '${o.side}'::text AS side, '${o.kind}'::text AS kind, (${o.state})::text AS state,
   ${o.alias}.id AS id, ${o.alias}.${o.number} AS number, ${o.alias}.title AS title, ${o.alias}.status::text AS status,
   ${o.project ? "p.id" : "NULL::uuid"} AS "projectId", ${o.project ? "p.name" : "NULL::text"} AS "projectName",
-  ${o.alias}.created_at AS "createdAt", COALESCE(${o.alias}.status_updated_at, ${o.alias}.created_at) AS "touchedAt"`;
+  ${o.alias}.created_at AS "createdAt", COALESCE(${o.alias}.status_updated_at, ${o.alias}.created_at) AS "touchedAt",
+  NULL::int AS "stepsDone", NULL::int AS "stepsTotal", NULL::text AS "dueDate"`;
+
+// Testing guides assigned to the person ($1). Its own shape (an aggregate over
+// the guide's steps), but the same columns in the same order as columns().
+//
+// The steps given to them are the whole guide, or only the sections named in
+// their assignment (as on the dashboard's "Your testing guides"). A step is
+// finished once THEIR latest result is on it: passed, or an issue raised whose
+// bug isn't fixed yet. An issue whose bug has since been fixed needs a retest,
+// so the guide is back to open until they test that step again.
+const GUIDES_ASSIGNED = `
+  SELECT 'assigned'::text AS side, 'guide'::text AS kind,
+    (CASE WHEN gp.finished >= gp.total THEN 'done' ELSE 'open' END)::text AS state,
+    gp.id AS id, NULL::int AS number, gp.title AS title,
+    (CASE
+       WHEN gp.finished >= gp.total THEN 'done'
+       WHEN gp.retest > 0 THEN 'retest'
+       WHEN gp.marked = 0 THEN 'not_started'
+       ELSE 'in_progress'
+     END)::text AS status,
+    gp.project_id AS "projectId", gp.project_name::text AS "projectName",
+    gp.assigned_at AS "createdAt", COALESCE(gp.last_mark_at, gp.assigned_at) AS "touchedAt",
+    gp.finished AS "stepsDone", gp.total AS "stepsTotal", gp.due_date AS "dueDate"
+  FROM (
+    SELECT g.id, g.title, g.project_id, p.name AS project_name,
+      a.created_at AS assigned_at, a.due_date::text AS due_date,
+      count(st.check_id)::int AS total,
+      count(c.check_id)::int AS marked,
+      count(c.check_id) FILTER (
+        WHERE c.status = 'done' OR (c.status = 'issue' AND (b.id IS NULL OR b.status::text NOT IN ${FIXED_BUG}))
+      )::int AS finished,
+      count(c.check_id) FILTER (WHERE c.status = 'issue' AND b.status::text IN ${FIXED_BUG})::int AS retest,
+      max(c.updated_at) AS last_mark_at
+    FROM test_guide_assignees a
+    JOIN test_guides g ON g.id = a.guide_id AND g.deleted_at IS NULL AND g.status = 'published'
+    JOIN projects p ON p.id = g.project_id
+    LEFT JOIN LATERAL (
+      SELECT DISTINCT ch->>'id' AS check_id
+      FROM ${sectionsOf("g")} s
+      CROSS JOIN LATERAL ${checksOf("s")} ch
+      WHERE ch->>'id' IS NOT NULL
+        AND (a.section_ids IS NULL OR jsonb_typeof(a.section_ids) <> 'array' OR a.section_ids ? (s->>'id'))
+    ) st ON true
+    LEFT JOIN test_guide_checks c ON c.guide_id = g.id AND c.check_id = st.check_id AND c.user_id = $1
+    LEFT JOIN bugs b ON b.id = c.bug_id AND b.deleted_at IS NULL
+    WHERE a.user_id = $1 AND ${PROJECT_VISIBLE}
+    GROUP BY g.id, g.title, g.project_id, p.name, a.created_at, a.due_date
+  ) gp`;
 
 // Bug statuses: Open, In Progress, Reopened still need work (as in BugRepository).
 const BUG_OPEN = `b.status IN ('Open', 'In Progress', 'Reopened')`;
@@ -178,7 +235,8 @@ function parts(sources: WorkSources): Part[] {
           FROM feature_requests fr
           JOIN projects p ON p.id = fr.project_id
          WHERE fr.submitted_by_id = $1 AND fr.deleted_at IS NULL AND ${PROJECT_VISIBLE}`,
-      }
+      },
+      { side: "assigned", kind: "guide", sql: GUIDES_ASSIGNED }
     );
   }
   if (sources.itAssigned) {

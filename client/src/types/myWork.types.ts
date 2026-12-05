@@ -1,7 +1,7 @@
 // types/myWork.types.ts — the signed-in person's own work (mirrors
 // server/modules/myWork): what is assigned to them and what they reported.
 
-export const WORK_KINDS = ["ticket", "bug", "feature_request", "it_request"] as const
+export const WORK_KINDS = ["ticket", "bug", "feature_request", "it_request", "guide"] as const
 export type WorkKind = (typeof WORK_KINDS)[number]
 export type WorkSide = "assigned" | "reported"
 /** open: still needs work. waiting: waiting on YOU (reported side only). done: finished. */
@@ -24,13 +24,19 @@ export interface WorkItem {
   kind: WorkKind
   state: WorkState
   id: string
-  code: string
+  /** "BF-20261128-014", "SR-000123"…; null for a testing guide. */
+  code: string | null
   title: string
+  /** The item's own status. A testing guide's is worked out: not_started | in_progress | retest | done. */
   status: string
   projectId: string | null
   projectName: string | null
   createdAt: string
   updatedAt: string
+  /** Testing guides only: the steps given to you, and how many carry your result. */
+  steps: { done: number; total: number } | null
+  /** Testing guides only: "finish by", YYYY-MM-DD. */
+  dueDate: string | null
 }
 
 export interface WorkListParams {
@@ -46,4 +52,5 @@ export const WORK_KIND_LABELS: Record<WorkKind, { one: string; many: string }> =
   bug: { one: "Bug", many: "Bugs" },
   feature_request: { one: "Feature request", many: "Feature requests" },
   it_request: { one: "IT request", many: "IT requests" },
+  guide: { one: "Testing guide", many: "Testing guides" },
 }

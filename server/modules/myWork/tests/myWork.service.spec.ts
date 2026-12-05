@@ -117,7 +117,27 @@ describe("MyWorkService.list", () => {
 
     expect(repo.list).toHaveBeenCalledWith(expect.objectContaining({ userId: "user-1" }), q);
     expect(data.map((d) => d.code)).toEqual(["BF-20261103-014", "SR-000123"]);
-    expect(data[0]).toMatchObject({ projectName: "Shop", updatedAt: touched.toISOString() });
+    expect(data[0]).toMatchObject({ projectName: "Shop", updatedAt: touched.toISOString(), steps: null });
     expect(meta).toMatchObject({ total: 2, page: 1, hasNext: false });
+  });
+
+  it("gives a testing guide its step progress and due date, and no code", async () => {
+    const at = new Date("2026-12-01T09:00:00Z");
+    const { service } = serviceWith({
+      list: {
+        rows: [
+          {
+            side: "assigned", kind: "guide", state: "open", id: "g1", number: null, title: "Checkout",
+            status: "in_progress", projectId: "p1", projectName: "Shop", createdAt: at, touchedAt: at,
+            stepsDone: 3, stepsTotal: 8, dueDate: "2026-12-10",
+          },
+        ],
+        total: 1,
+      },
+    });
+
+    const { data } = await service.list(tester, { side: "assigned", page: 1, limit: 20 });
+
+    expect(data[0]).toMatchObject({ code: null, steps: { done: 3, total: 8 }, dueDate: "2026-12-10" });
   });
 });

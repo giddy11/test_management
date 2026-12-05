@@ -16,12 +16,14 @@ export function myWorkHref(filters: { side?: WorkSide; state?: WorkState; kind?:
 export function workItemHref(item: Pick<WorkItem, "kind" | "id" | "code" | "projectId">): string {
   switch (item.kind) {
     case "ticket":
-      return `/all-feedback?q=${encodeURIComponent(item.code)}`
+      return `/all-feedback?q=${encodeURIComponent(item.code ?? "")}`
     case "bug":
       return `/projects/${item.projectId}/bugs/${item.id}`
     case "feature_request":
       return `/projects/${item.projectId}/feature-requests/${item.id}`
     case "it_request":
       return `/requests/${item.id}`
+    case "guide":
+      return `/projects/${item.projectId}/guides/${item.id}`
   }
 }

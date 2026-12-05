@@ -11,7 +11,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { MyWorkEndpoints } from "@/endpoints/myWork.endpoints"
 import { ApiError } from "@/transport/http"
 import { useAuth } from "@/contexts/AuthContext"
-import type { WorkListParams } from "@/types/myWork.types"
+import { WORK_KINDS, type WorkListParams } from "@/types/myWork.types"
+
+// The server may know kinds this build doesn't yet (an installed app runs its
+// cached code until it updates); leave those out rather than break the header.
+const isKnownKind = (row: { kind: string }): boolean => (WORK_KINDS as readonly string[]).includes(row.kind)
 
 export const MY_WORK_KEY = ["my-work"]
 const SUMMARY_KEY = [...MY_WORK_KEY, "summary"]
@@ -51,7 +55,7 @@ export function useMyWorkSummary() {
     queryFn: async () => {
       const res = await MyWorkEndpoints.summary()
       if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
-      return res.data
+      return { assigned: res.data.assigned.filter(isKnownKind), reported: res.data.reported.filter(isKnownKind) }
     },
     enabled: !!user,
     staleTime: 30_000,
@@ -66,7 +70,7 @@ export function useMyWorkList(params: WorkListParams) {
     queryFn: async () => {
       const res = await MyWorkEndpoints.list(params)
       if (!res.success) throw new ApiError(res.message, res.statusCode)
-      return { data: res.data ?? [], meta: res.meta }
+      return { data: (res.data ?? []).filter(isKnownKind), meta: res.meta }
     },
     refetchOnWindowFocus: true,
     placeholderData: (previous) => previous,

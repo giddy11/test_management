@@ -59,8 +59,97 @@ const STATE_DOT: Record<WorkState, string> = {
   done: "bg-emerald-500",
 }
 
+// A testing guide's status is worked out from the person's own results.
+const GUIDE_STATUS_META: Record<string, { label: string; badge: string }> = {
+  not_started: { label: "Not started", badge: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
+  in_progress: { label: "In progress", badge: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
+  retest: { label: "Retest needed", badge: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300" },
+  done: { label: "Done", badge: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" },
+}
+
+// "Finish by" for a guide; red once it has passed with steps still to do.
+function DueDate({ item }: { item: WorkItem }) {
+  if (!item.dueDate) return null
+  const due = new Date(`${item.dueDate}T00:00:00`)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const overdue = item.state !== "done" && due < today
+  const label = shortDate(due.toISOString())
+  return (
+    <Badge variant={overdue ? "destructive" : "outline"} className="text-[10px]">
+      {overdue ? `Overdue · was due ${label}` : `Due ${label}`}
+    </Badge>
+  )
+}
+
+function StepsProgress({ steps }: { steps: { done: number; total: number } }) {
+  const share = steps.total ? steps.done / steps.total : 1
+  return (
+    <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
+      <span className="h-1.5 w-20 overflow-hidden rounded-full bg-muted" aria-hidden>
+        <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${share * 100}%` }} />
+      </span>
+      <span className="tabular-nums">
+        {steps.done} of {steps.total} step{steps.total === 1 ? "" : "s"}
+      </span>
+    </span>
+  )
+}
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+
+function StateDot({ item, side }: { item: WorkItem; side: WorkSide }) {
+  return (
+    <span
+      className={cn("size-2 shrink-0 rounded-full", STATE_DOT[item.state])}
+      title={STATE_LABEL[side][item.state]}
+      aria-label={STATE_LABEL[side][item.state]}
+      role="img"
+    />
+  )
+}
+
+function StatusBadge({ item }: { item: WorkItem }) {
+  const status = statusDisplay(item)
+  return status.badge ? (
+    <span className={cn("shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium", status.badge)}>
+      {status.label}
+    </span>
+  ) : (
+    <Badge variant="secondary" className="shrink-0">
+      {status.label}
+    </Badge>
+  )
+}
+
+// What it is, where it lives, and (for a testing guide) how far along and by when.
+function ItemDetails({ item }: { item: WorkItem }) {
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-1">
+        <Badge variant="outline" className="text-[10px]">
+          {WORK_KIND_LABELS[item.kind].one}
+        </Badge>
+        {item.projectName && (
+          <Badge variant="outline" className="max-w-full truncate border-primary/40 text-[10px]">
+            {item.projectName}
+          </Badge>
+        )}
+        <DueDate item={item} />
+      </div>
+      {item.steps && (
+        <div className="mt-1.5">
+          <StepsProgress steps={item.steps} />
+        </div>
+      )}
+    </>
+  )
+}
+
 function statusDisplay(item: WorkItem): { label: string; badge?: string } {
   switch (item.kind) {
+    case "guide":
+      return GUIDE_STATUS_META[item.status] ?? { label: item.status }
     case "ticket":
       return { label: FEEDBACK_STATUS_LABELS[item.status as FeedbackStatus] ?? item.status }
     case "bug":
@@ -142,13 +231,18 @@ export default function MyWorkPage() {
       </div>
 
       <Tabs value={side} onValueChange={(v) => setFilters({ side: v as WorkSide, state: null, kind: null })}>
-        <TabsList>
-          <TabsTrigger value="assigned" data-cy="my-work-tab-assigned">
-            Assigned to me
+        {/* On a phone the two tabs split the width, and the labels drop "to me" / "by me". */}
+        <TabsList className="w-full sm:w-fit">
+          <TabsTrigger value="assigned" className="flex-1 sm:flex-none" data-cy="my-work-tab-assigned">
+            <span>
+              Assigned<span className="hidden min-[360px]:inline"> to me</span>
+            </span>
             {summary && <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{totalsOf(summary.assigned).open}</span>}
           </TabsTrigger>
-          <TabsTrigger value="reported" data-cy="my-work-tab-reported">
-            Reported by me
+          <TabsTrigger value="reported" className="flex-1 sm:flex-none" data-cy="my-work-tab-reported">
+            <span>
+              Reported<span className="hidden min-[360px]:inline"> by me</span>
+            </span>
             {summary && totalsOf(summary.reported).waiting > 0 && (
               <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 text-[10px] font-semibold text-white tabular-nums">
                 {totalsOf(summary.reported).waiting}
@@ -200,7 +294,7 @@ export default function MyWorkPage() {
         </div>
         {sideRows.length > 1 && (
           <Select value={kind ?? "all"} onValueChange={(v) => setFilters({ kind: v === "all" ? null : (v as WorkKind), page: 1 })}>
-            <SelectTrigger className="w-48" size="sm">
+            <SelectTrigger className="w-full sm:w-48" size="sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -215,78 +309,81 @@ export default function MyWorkPage() {
         )}
       </div>
 
-      <div className="rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-36">Ref</TableHead>
-              <TableHead>Title</TableHead>
-              <TableHead className="w-44">Status</TableHead>
-              <TableHead className="w-28">Updated</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading && (
+      {/* A table where there's room for one, a stacked list where there isn't
+          (a phone, or a small tablet beside the sidebar). Decided by the width
+          this page actually gets, not the screen's. */}
+      <div className="@container">
+        <ul className="divide-y rounded-lg border @2xl:hidden" data-cy="my-work-list">
+          {(isLoading || items.length === 0) && (
+            <li className="px-4 py-8 text-center text-sm text-muted-foreground">
+              {isLoading ? "Loading…" : EMPTY[side][state ?? "all"]}
+            </li>
+          )}
+          {items.map((item) => (
+            <li key={`${item.kind}-${item.id}`} className="space-y-1.5 p-3" data-cy="my-work-card">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2 font-mono text-xs text-muted-foreground">
+                  <StateDot item={item} side={side} />
+                  <span className="truncate">{item.code ?? STATE_LABEL[side][item.state]}</span>
+                </span>
+                <StatusBadge item={item} />
+              </div>
+              <Link to={workItemHref(item)} className="block font-medium leading-snug hover:underline">
+                {item.title}
+              </Link>
+              <ItemDetails item={item} />
+              <p className="text-xs text-muted-foreground">Updated {shortDate(item.updatedAt)}</p>
+            </li>
+          ))}
+        </ul>
+
+        <div className="hidden rounded-lg border @2xl:block">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={4} className="h-24 text-center text-sm text-muted-foreground">
-                  Loading…
-                </TableCell>
+                <TableHead className="w-40">Ref</TableHead>
+                <TableHead>Title</TableHead>
+                <TableHead className="w-40">Status</TableHead>
+                <TableHead className="w-24">Updated</TableHead>
               </TableRow>
-            )}
-            {!isLoading && items.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={4} className="h-24 text-center text-sm text-muted-foreground">
-                  {EMPTY[side][state ?? "all"]}
-                </TableCell>
-              </TableRow>
-            )}
-            {items.map((item) => {
-              const status = statusDisplay(item)
-              return (
+            </TableHeader>
+            <TableBody>
+              {(isLoading || items.length === 0) && (
+                <TableRow>
+                  <TableCell colSpan={4} className="h-24 text-center text-sm text-muted-foreground">
+                    {isLoading ? "Loading…" : EMPTY[side][state ?? "all"]}
+                  </TableCell>
+                </TableRow>
+              )}
+              {items.map((item) => (
                 <TableRow key={`${item.kind}-${item.id}`} data-cy="my-work-row">
                   <TableCell className="font-mono text-xs text-muted-foreground">
                     <span className="flex items-center gap-2">
-                      <span
-                        className={cn("size-2 shrink-0 rounded-full", STATE_DOT[item.state])}
-                        title={STATE_LABEL[side][item.state]}
-                      />
-                      {item.code}
+                      <StateDot item={item} side={side} />
+                      {item.code ?? "—"}
                     </span>
                   </TableCell>
                   <TableCell className="max-w-md whitespace-normal">
                     <Link to={workItemHref(item)} className="font-medium leading-snug hover:underline">
                       {item.title}
                     </Link>
-                    <div className="mt-1 flex flex-wrap items-center gap-1">
-                      <Badge variant="outline" className="text-[10px]">
-                        {WORK_KIND_LABELS[item.kind].one}
-                      </Badge>
-                      {item.projectName && (
-                        <Badge variant="outline" className="border-primary/40 text-[10px]">
-                          {item.projectName}
-                        </Badge>
-                      )}
+                    <div className="mt-1">
+                      <ItemDetails item={item} />
                     </div>
                   </TableCell>
                   <TableCell>
-                    {status.badge ? (
-                      <span className={cn("rounded-md px-2 py-0.5 text-xs font-medium", status.badge)}>{status.label}</span>
-                    ) : (
-                      <Badge variant="secondary">{status.label}</Badge>
-                    )}
+                    <StatusBadge item={item} />
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {new Date(item.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                  </TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{shortDate(item.updatedAt)}</TableCell>
                 </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </div>
 
       {meta && meta.totalPages > 1 && (
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-between gap-2 sm:justify-end">
           <Button variant="outline" size="sm" disabled={!meta.hasPrev} onClick={() => setFilters({ page: page - 1 })}>
             Previous
           </Button>

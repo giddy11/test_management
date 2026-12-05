@@ -36,29 +36,34 @@ export interface WorkItem {
   kind: WorkKind;
   state: WorkState;
   id: string;
-  code: string;
+  // The reference code ("BF-20261128-014", "SR-000123"); none for a testing guide.
+  code: string | null;
   title: string;
   status: string;
   projectId: string | null;
   projectName: string | null;
   createdAt: string;
   updatedAt: string;
+  // Testing guides only.
+  steps: { done: number; total: number } | null;
+  dueDate: string | null;
 }
 
-const PREFIX: Record<Exclude<WorkKind, "it_request">, string> = {
+const PREFIX: Record<Exclude<WorkKind, "it_request" | "guide">, string> = {
   ticket: "TKT",
   bug: "BF",
   feature_request: "FR",
 };
 
-function codeOf(row: WorkItemRow): string {
+function codeOf(row: WorkItemRow): string | null {
+  if (row.number === null || row.kind === "guide") return null;
   return row.kind === "it_request"
     ? formatReference(row.number)
     : formatReferenceCode(PREFIX[row.kind], row.number, row.createdAt);
 }
 
 // Same order everywhere, so the strip doesn't reshuffle between refreshes.
-const KIND_ORDER: WorkKind[] = ["ticket", "bug", "feature_request", "it_request"];
+const KIND_ORDER: WorkKind[] = ["guide", "ticket", "bug", "feature_request", "it_request"];
 
 export class MyWorkService {
   static Instance = new MyWorkService();
@@ -80,7 +85,7 @@ export class MyWorkService {
       organizationId: actor.organizationId,
       seesAllProjects: seesAllProjects(actor),
       sources: {
-        // Tickets, bugs and feature requests all live in projects.
+        // Tickets, bugs, feature requests and testing guides all live in projects.
         projectItems: can(actor, "project.read"),
         // Assigned IT requests are worked from IT's queue.
         itAssigned: inDesk && can(actor, "servicedesk.work"),
@@ -137,6 +142,8 @@ export class MyWorkService {
       projectName: row.projectName,
       createdAt: new Date(row.createdAt).toISOString(),
       updatedAt: new Date(row.touchedAt).toISOString(),
+      steps: row.stepsTotal == null ? null : { done: row.stepsDone ?? 0, total: row.stepsTotal },
+      dueDate: row.dueDate,
     }));
     return { data, meta: buildMetaFromTotal(q.page, q.limit, total) };
   }
