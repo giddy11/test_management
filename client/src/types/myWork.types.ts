@@ -27,15 +27,20 @@ export interface WorkItem {
   /** "BF-20261128-014", "SR-000123"…; null for a testing guide. */
   code: string | null
   title: string
-  /** The item's own status. A testing guide's is worked out: not_started | in_progress | retest | done. */
+  /**
+   * The item's own status. A testing guide's is worked out: not_started | in_progress | retest | done
+   * for one assigned to you; not_started | testing | needs_update | done for one you wrote.
+   */
   status: string
   projectId: string | null
   projectName: string | null
   createdAt: string
   updatedAt: string
-  /** Testing guides only: the steps given to you, and how many carry your result. */
+  /** Testing guides assigned to you: the steps given to you, and how many carry your result. */
   steps: { done: number; total: number } | null
-  /** Testing guides only: "finish by", YYYY-MM-DD. */
+  /** Testing guides you wrote: the testers you asked, and how many have finished. */
+  testers?: { done: number; total: number } | null
+  /** Testing guides: "finish by", YYYY-MM-DD; for one you wrote, the nearest among testers still going. */
   dueDate: string | null
 }
 

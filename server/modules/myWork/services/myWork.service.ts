@@ -44,8 +44,10 @@ export interface WorkItem {
   projectName: string | null;
   createdAt: string;
   updatedAt: string;
-  // Testing guides only.
+  // Testing guides assigned to the person: their steps, done of total.
   steps: { done: number; total: number } | null;
+  // Testing guides they wrote: the testers asked, finished of total.
+  testers: { done: number; total: number } | null;
   dueDate: string | null;
 }
 
@@ -143,6 +145,7 @@ export class MyWorkService {
       createdAt: new Date(row.createdAt).toISOString(),
       updatedAt: new Date(row.touchedAt).toISOString(),
       steps: row.stepsTotal == null ? null : { done: row.stepsDone ?? 0, total: row.stepsTotal },
+      testers: row.testersTotal == null ? null : { done: row.testersDone ?? 0, total: row.testersTotal },
       dueDate: row.dueDate,
     }));
     return { data, meta: buildMetaFromTotal(q.page, q.limit, total) };

@@ -138,6 +138,26 @@ describe("MyWorkService.list", () => {
 
     const { data } = await service.list(tester, { side: "assigned", page: 1, limit: 20 });
 
-    expect(data[0]).toMatchObject({ code: null, steps: { done: 3, total: 8 }, dueDate: "2026-12-10" });
+    expect(data[0]).toMatchObject({ code: null, steps: { done: 3, total: 8 }, testers: null, dueDate: "2026-12-10" });
+  });
+
+  it("gives a guide the person wrote its testers' progress instead of steps", async () => {
+    const at = new Date("2026-12-01T09:00:00Z");
+    const { service } = serviceWith({
+      list: {
+        rows: [
+          {
+            side: "reported", kind: "guide", state: "open", id: "g2", number: null, title: "Refunds",
+            status: "testing", projectId: "p1", projectName: "Shop", createdAt: at, touchedAt: at,
+            stepsDone: null, stepsTotal: null, dueDate: "2026-12-08", testersDone: 1, testersTotal: 3,
+          },
+        ],
+        total: 1,
+      },
+    });
+
+    const { data } = await service.list(tester, { side: "reported", page: 1, limit: 20 });
+
+    expect(data[0]).toMatchObject({ code: null, steps: null, testers: { done: 1, total: 3 }, dueDate: "2026-12-08" });
   });
 });

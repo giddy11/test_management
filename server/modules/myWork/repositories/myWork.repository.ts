@@ -5,11 +5,13 @@
 //   open     still needs work.
 //   waiting  done on the other side and now waiting on THIS person: a fixed
 //            bug or a finished feature request to confirm, an IT request where
-//            IT asked them something. Only on the reported side.
+//            IT asked them something, a guide they wrote whose code has since
+//            changed. Only on the reported side.
 //   done     finished from this person's point of view. For an assignee that
 //            includes "handed back for review" (a fixed bug, a request ready for
 //            review): their part is over. A testing guide is done once every
-//            step they were given has their result on it.
+//            step they were given has their result on it; a guide they wrote,
+//            once every tester they asked has done the same.
 //
 // Every source is one SELECT of the same columns, glued with UNION ALL, so
 // the counts and the list come from one definition and can't drift apart.
@@ -17,7 +19,7 @@
 // count in projects the person can still open, by the same rule as
 // ProjectService.assertAccess.
 import { AppDataSource } from "../../../infrastructure/database/dataSource";
-import { checksOf, FIXED_BUG, sectionsOf } from "../../testGuide/repositories/guideStepSql";
+import { checksOf, FIXED_BUG, needsUpdate, sectionsOf } from "../../testGuide/repositories/guideStepSql";
 
 export const WORK_KINDS = ["ticket", "bug", "feature_request", "it_request", "guide"] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
@@ -61,11 +63,16 @@ export interface WorkItemRow {
   projectName: string | null;
   createdAt: Date;
   touchedAt: Date;
-  // Testing guides only: steps given to this person, and how many carry their
-  // result; the "finish by" date, if one was set.
+  // Testing guides assigned to this person: the steps they were given, and how
+  // many carry their result.
   stepsDone: number | null;
   stepsTotal: number | null;
+  // Testing guides: the "finish by" date. For a guide they wrote, the nearest
+  // one among the testers who haven't finished.
   dueDate: string | null;
+  // Testing guides they wrote: the testers asked, and how many have finished.
+  testersDone: number | null;
+  testersTotal: number | null;
 }
 
 // $1 user, $2 organisation, $3 sees every project of the organisation.
@@ -94,7 +101,24 @@ const columns = (o: {
   ${o.alias}.id AS id, ${o.alias}.${o.number} AS number, ${o.alias}.title AS title, ${o.alias}.status::text AS status,
   ${o.project ? "p.id" : "NULL::uuid"} AS "projectId", ${o.project ? "p.name" : "NULL::text"} AS "projectName",
   ${o.alias}.created_at AS "createdAt", COALESCE(${o.alias}.status_updated_at, ${o.alias}.created_at) AS "touchedAt",
-  NULL::int AS "stepsDone", NULL::int AS "stepsTotal", NULL::text AS "dueDate"`;
+  NULL::int AS "stepsDone", NULL::int AS "stepsTotal", NULL::text AS "dueDate",
+  NULL::int AS "testersDone", NULL::int AS "testersTotal"`;
+
+// The steps one assignment covers (alias a, on guide g): the whole guide, or
+// only the sections it names. One row per step id.
+const ASSIGNED_STEPS = `
+  LATERAL (
+    SELECT DISTINCT ch->>'id' AS check_id
+    FROM ${sectionsOf("g")} s
+    CROSS JOIN LATERAL ${checksOf("s")} ch
+    WHERE ch->>'id' IS NOT NULL
+      AND (a.section_ids IS NULL OR jsonb_typeof(a.section_ids) <> 'array' OR a.section_ids ? (s->>'id'))
+  )`;
+
+// Of those steps (st), the ones the assignee's own latest result (c, with the
+// bug filed from it as b) settles: passed, or an issue whose bug isn't fixed
+// yet. An issue whose bug has since been fixed needs a retest.
+const FINISHED_STEP = `c.status = 'done' OR (c.status = 'issue' AND (b.id IS NULL OR b.status::text NOT IN ${FIXED_BUG}))`;
 
 // Testing guides assigned to the person ($1). Its own shape (an aggregate over
 // the guide's steps), but the same columns in the same order as columns().
@@ -116,32 +140,77 @@ const GUIDES_ASSIGNED = `
      END)::text AS status,
     gp.project_id AS "projectId", gp.project_name::text AS "projectName",
     gp.assigned_at AS "createdAt", COALESCE(gp.last_mark_at, gp.assigned_at) AS "touchedAt",
-    gp.finished AS "stepsDone", gp.total AS "stepsTotal", gp.due_date AS "dueDate"
+    gp.finished AS "stepsDone", gp.total AS "stepsTotal", gp.due_date AS "dueDate",
+    NULL::int AS "testersDone", NULL::int AS "testersTotal"
   FROM (
     SELECT g.id, g.title, g.project_id, p.name AS project_name,
       a.created_at AS assigned_at, a.due_date::text AS due_date,
       count(st.check_id)::int AS total,
       count(c.check_id)::int AS marked,
-      count(c.check_id) FILTER (
-        WHERE c.status = 'done' OR (c.status = 'issue' AND (b.id IS NULL OR b.status::text NOT IN ${FIXED_BUG}))
-      )::int AS finished,
+      count(c.check_id) FILTER (WHERE ${FINISHED_STEP})::int AS finished,
       count(c.check_id) FILTER (WHERE c.status = 'issue' AND b.status::text IN ${FIXED_BUG})::int AS retest,
       max(c.updated_at) AS last_mark_at
     FROM test_guide_assignees a
     JOIN test_guides g ON g.id = a.guide_id AND g.deleted_at IS NULL AND g.status = 'published'
     JOIN projects p ON p.id = g.project_id
-    LEFT JOIN LATERAL (
-      SELECT DISTINCT ch->>'id' AS check_id
-      FROM ${sectionsOf("g")} s
-      CROSS JOIN LATERAL ${checksOf("s")} ch
-      WHERE ch->>'id' IS NOT NULL
-        AND (a.section_ids IS NULL OR jsonb_typeof(a.section_ids) <> 'array' OR a.section_ids ? (s->>'id'))
-    ) st ON true
+    LEFT JOIN ${ASSIGNED_STEPS} st ON true
     LEFT JOIN test_guide_checks c ON c.guide_id = g.id AND c.check_id = st.check_id AND c.user_id = $1
     LEFT JOIN bugs b ON b.id = c.bug_id AND b.deleted_at IS NULL
     WHERE a.user_id = $1 AND ${PROJECT_VISIBLE}
     GROUP BY g.id, g.title, g.project_id, p.name, a.created_at, a.due_date
   ) gp`;
+
+// Testing guides the person ($1) wrote, once they've asked someone to test
+// them: how many of those testers have finished their steps (by the rule
+// above, from each tester's own results). Done when all of them have; waiting
+// on the author when the code changed since the guide was written (the guides
+// list's "Code changed" badge), since the steps may no longer match the app.
+// The due date shown is the nearest among the testers still going.
+const GUIDES_CREATED = `
+  SELECT 'reported'::text AS side, 'guide'::text AS kind,
+    (CASE
+       WHEN gc.needs_update THEN 'waiting'
+       WHEN gc.testers_done >= gc.testers THEN 'done'
+       ELSE 'open'
+     END)::text AS state,
+    gc.id AS id, NULL::int AS number, gc.title AS title,
+    (CASE
+       WHEN gc.needs_update THEN 'needs_update'
+       WHEN gc.testers_done >= gc.testers THEN 'done'
+       WHEN gc.marked = 0 THEN 'not_started'
+       ELSE 'testing'
+     END)::text AS status,
+    gc.project_id AS "projectId", gc.project_name::text AS "projectName",
+    gc.created_at AS "createdAt", COALESCE(gc.last_mark_at, gc.published_at, gc.created_at) AS "touchedAt",
+    NULL::int AS "stepsDone", NULL::int AS "stepsTotal", gc.next_due AS "dueDate",
+    gc.testers_done AS "testersDone", gc.testers AS "testersTotal"
+  FROM (
+    SELECT t.id, t.title, t.project_id, t.project_name, t.created_at, t.published_at, t.needs_update,
+      count(*)::int AS testers,
+      count(*) FILTER (WHERE t.finished >= t.total)::int AS testers_done,
+      sum(t.marked)::int AS marked,
+      (min(t.due_date) FILTER (WHERE t.finished < t.total))::text AS next_due,
+      max(t.last_mark_at) AS last_mark_at
+    FROM (
+      -- One row per tester asked.
+      SELECT g.id, g.title, g.project_id, p.name AS project_name, g.created_at, g.published_at,
+        ${needsUpdate("g")} AS needs_update,
+        a.due_date,
+        count(st.check_id)::int AS total,
+        count(c.check_id)::int AS marked,
+        count(c.check_id) FILTER (WHERE ${FINISHED_STEP})::int AS finished,
+        max(c.updated_at) AS last_mark_at
+      FROM test_guides g
+      JOIN projects p ON p.id = g.project_id
+      JOIN test_guide_assignees a ON a.guide_id = g.id
+      LEFT JOIN ${ASSIGNED_STEPS} st ON true
+      LEFT JOIN test_guide_checks c ON c.guide_id = g.id AND c.check_id = st.check_id AND c.user_id = a.user_id
+      LEFT JOIN bugs b ON b.id = c.bug_id AND b.deleted_at IS NULL
+      WHERE g.created_by_id = $1 AND g.deleted_at IS NULL AND g.status = 'published' AND ${PROJECT_VISIBLE}
+      GROUP BY g.id, g.title, g.project_id, p.name, g.created_at, g.published_at, g.drift, a.user_id, a.due_date
+    ) t
+    GROUP BY t.id, t.title, t.project_id, t.project_name, t.created_at, t.published_at, t.needs_update
+  ) gc`;
 
 // Bug statuses: Open, In Progress, Reopened still need work (as in BugRepository).
 const BUG_OPEN = `b.status IN ('Open', 'In Progress', 'Reopened')`;
@@ -236,7 +305,8 @@ function parts(sources: WorkSources): Part[] {
           JOIN projects p ON p.id = fr.project_id
          WHERE fr.submitted_by_id = $1 AND fr.deleted_at IS NULL AND ${PROJECT_VISIBLE}`,
       },
-      { side: "assigned", kind: "guide", sql: GUIDES_ASSIGNED }
+      { side: "assigned", kind: "guide", sql: GUIDES_ASSIGNED },
+      { side: "reported", kind: "guide", sql: GUIDES_CREATED }
     );
   }
   if (sources.itAssigned) {

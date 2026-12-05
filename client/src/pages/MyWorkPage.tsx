@@ -47,7 +47,7 @@ const EMPTY: Record<WorkSide, Record<WorkState | "all", string>> = {
   },
   reported: {
     open: "Nothing you reported is still being worked on.",
-    waiting: "Nothing is waiting on you: no fixes to confirm, no questions to answer.",
+    waiting: "Nothing is waiting on you: no fixes to confirm, no questions to answer, no guides to refresh.",
     done: "Nothing you reported has been resolved yet.",
     all: "You haven't reported anything yet.",
   },
@@ -59,11 +59,17 @@ const STATE_DOT: Record<WorkState, string> = {
   done: "bg-emerald-500",
 }
 
-// A testing guide's status is worked out from the person's own results.
+// A testing guide's status is worked out: from the person's own results on one
+// assigned to them, from their testers' results on one they wrote.
 const GUIDE_STATUS_META: Record<string, { label: string; badge: string }> = {
   not_started: { label: "Not started", badge: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
   in_progress: { label: "In progress", badge: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
   retest: { label: "Retest needed", badge: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300" },
+  // A guide you wrote that testers have started on. Not "In progress": that's
+  // already what the Reported tab calls every open item.
+  testing: { label: "Testing", badge: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
+  // The code changed since the guide was written (the guides list's badge).
+  needs_update: { label: "Code changed", badge: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300" },
   done: { label: "Done", badge: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" },
 }
 
@@ -82,15 +88,16 @@ function DueDate({ item }: { item: WorkItem }) {
   )
 }
 
-function StepsProgress({ steps }: { steps: { done: number; total: number } }) {
-  const share = steps.total ? steps.done / steps.total : 1
+// "7 of 12 steps" on a guide assigned to you; "1 of 3 testers finished" on one you wrote.
+function GuideProgress({ progress, label }: { progress: { done: number; total: number }; label: string }) {
+  const share = progress.total ? progress.done / progress.total : 1
   return (
     <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
-      <span className="h-1.5 w-20 overflow-hidden rounded-full bg-muted" aria-hidden>
+      <span className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden>
         <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${share * 100}%` }} />
       </span>
       <span className="tabular-nums">
-        {steps.done} of {steps.total} step{steps.total === 1 ? "" : "s"}
+        {progress.done} of {progress.total} {label}
       </span>
     </span>
   )
@@ -139,7 +146,15 @@ function ItemDetails({ item }: { item: WorkItem }) {
       </div>
       {item.steps && (
         <div className="mt-1.5">
-          <StepsProgress steps={item.steps} />
+          <GuideProgress progress={item.steps} label={item.steps.total === 1 ? "step" : "steps"} />
+        </div>
+      )}
+      {item.testers && (
+        <div className="mt-1.5">
+          <GuideProgress
+            progress={item.testers}
+            label={`${item.testers.total === 1 ? "tester" : "testers"} finished`}
+          />
         </div>
       )}
     </>
