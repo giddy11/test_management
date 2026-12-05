@@ -149,6 +149,18 @@ export class TestGuideController {
     }
   }
 
+  static async setStatusMany(req: any, res: any, next: any) {
+    try {
+      const { projectId, ids, status } = req.validated.body;
+      const data = await TestGuideService.Instance.setStatusMany(req.user, projectId, ids, status);
+      res
+        .status(200)
+        .json(ApiResponse.ok(status === "published" ? "Testing guides published" : "Testing guides moved to draft", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async assign(req: any, res: any, next: any) {
     try {
       const data = await TestGuideService.Instance.assign(req.user, req.validated.params.id, req.validated.body);

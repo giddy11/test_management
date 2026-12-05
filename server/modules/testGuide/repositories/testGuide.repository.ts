@@ -215,6 +215,22 @@ export class TestGuideRepository {
     await AppDataSource.query(`UPDATE "test_guides" SET "deleted_at" = now() WHERE "id" = ANY($1::uuid[])`, [ids]);
   }
 
+  // Publishes these guides (or moves them back to draft), as setStatus does one
+  // at a time. Returns the ids that actually changed.
+  async setStatusMany(ids: string[], status: TestGuideStatus, actorId: string): Promise<string[]> {
+    // TypeORM answers an UPDATE with [rows, rowCount].
+    const [rows]: [{ id: string }[], number] = await AppDataSource.query(
+      `UPDATE "test_guides"
+          SET "status" = $2::varchar,
+              "published_at" = CASE WHEN $2::varchar = 'published' THEN now() ELSE NULL END,
+              "updated_by_id" = $3, "updated_at" = now()
+        WHERE "id" = ANY($1::uuid[]) AND "status" <> $2::varchar AND "deleted_at" IS NULL
+        RETURNING "id"`,
+      [ids, status, actorId]
+    );
+    return rows.map((r) => r.id);
+  }
+
   // One person's ticks on one guide. Bounded by the guide's check count.
   findChecksForUser(guideId: string, userId: string): Promise<CheckRow[]> {
     return AppDataSource.query(

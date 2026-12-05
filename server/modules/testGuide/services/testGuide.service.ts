@@ -141,8 +141,9 @@ export class TestGuideService {
               marks.filter((m) => m.guideId === r.id)
             )
           : null;
-      // canEdit: whether the caller may delete (or edit) this one, so the list can offer it.
-      return { ...r, myProgress, canEdit: this.canEdit(actor, r, canManage) };
+      // canEdit: whether the caller may delete (or edit) this one, so the list can
+      // offer it. canPublish: whether they may publish it or move it back to draft.
+      return { ...r, myProgress, canEdit: this.canEdit(actor, r, canManage), canPublish: canManage };
     });
     return { data, meta: buildMetaFromTotal(params.page, params.limit, total) };
   }
@@ -310,6 +311,42 @@ export class TestGuideService {
       });
     }
     return { deleted: allowed.length, skipped: new Set(ids).size - allowed.length };
+  }
+
+  // Publishes several guides of one project, or moves them back to draft.
+  // Managers only, as for one guide. Guides already in that state are counted
+  // as `already`; ones not in this project (or deleted) as `skipped`.
+  async setStatusMany(
+    actor: Actor,
+    projectId: string,
+    ids: string[],
+    status: TestGuideStatus
+  ): Promise<{ changed: number; already: number; skipped: number }> {
+    await this.projects.getProject(actor, projectId);
+    await this.projects.assertCanManageProject(actor, projectId);
+    const unique = [...new Set(ids)];
+    const found = await this.repo.findInProject(projectId, unique);
+    const toChange = found.filter((g) => g.status !== status);
+    const changedIds = toChange.length ? await this.repo.setStatusMany(toChange.map((g) => g.id), status, actor.id) : [];
+    const changed = toChange.filter((g) => changedIds.includes(g.id));
+    if (changed.length) {
+      const verb = status === "published" ? "Published" : "Moved back to draft";
+      this.activity.log(actor, {
+        action: status === "published" ? "test_guide.published" : "test_guide.unpublished",
+        summary:
+          changed.length === 1
+            ? `${verb} testing guide "${changed[0].title}"`
+            : `${verb} ${changed.length} testing guides: ${changed.map((g) => `"${g.title}"`).join(", ").slice(0, 300)}`,
+        entityType: "test_guide",
+        entityId: changed[0].id,
+        metadata: { projectId, guideIds: changed.map((g) => g.id) },
+      });
+    }
+    return {
+      changed: changed.length,
+      already: found.length - toChange.length,
+      skipped: unique.length - found.length + (toChange.length - changed.length),
+    };
   }
 
   // A tester marks one check done, flags an issue with it, or clears their tick.

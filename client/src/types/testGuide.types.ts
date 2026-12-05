@@ -105,6 +105,8 @@ export interface TestGuideListItem extends TestGuideSummary {
   myProgress: AssigneeProgress | null
   // Whether the signed-in user may edit or delete this guide.
   canEdit: boolean
+  // Whether they may publish it or move it back to draft (missing from older servers).
+  canPublish?: boolean
 }
 
 export interface GuideDrift {

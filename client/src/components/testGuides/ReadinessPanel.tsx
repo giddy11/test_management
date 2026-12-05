@@ -177,11 +177,18 @@ export function ReadinessPanel({ projectId }: { projectId: string }) {
           {data.testers.length > 0 && (
             <div className="space-y-1">
               <p className="font-medium">Testers</p>
-              <ul className="grid gap-1 sm:grid-cols-2">
+              {/* One bordered row per tester, so a status can't read as belonging to
+                  the name in the next column. */}
+              <ul className="grid gap-2 sm:grid-cols-2" data-cy="readiness-testers">
                 {data.testers.map((t) => (
-                  <li key={t.userId} className="flex justify-between gap-2">
-                    <span>{t.name || "Unnamed"}</span>
-                    <span className={cn("text-xs", t.marks ? "text-muted-foreground" : t.assignedGuides ? "text-amber-600" : "text-muted-foreground")}>
+                  <li key={t.userId} className="flex min-w-0 items-center justify-between gap-3 rounded-md border px-3 py-1.5">
+                    <span className="truncate">{t.name || "Unnamed"}</span>
+                    <span
+                      className={cn(
+                        "shrink-0 text-xs",
+                        t.marks ? "text-muted-foreground" : t.assignedGuides ? "text-amber-600" : "text-muted-foreground"
+                      )}
+                    >
                       {t.marks
                         ? `${t.marks} steps${t.issues ? `, ${t.issues} issues` : ""}`
                         : t.assignedGuides

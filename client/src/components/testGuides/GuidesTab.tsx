@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { BookOpenCheck, Sparkles, Trash2, Upload } from "lucide-react"
+import { BookOpenCheck, Send, Sparkles, Trash2, Undo2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -14,7 +14,7 @@ import { GuideFromSpecDialog } from "@/components/testGuides/GuideFromSpecDialog
 import { DueBadge } from "@/components/testGuides/assignment"
 import { cn } from "@/lib/utils"
 import { useAiStatus } from "@/hooks/useAi"
-import { useDeleteTestGuides, useTestGuides } from "@/hooks/useTestGuides"
+import { useDeleteTestGuides, useSetGuidesStatus, useTestGuides } from "@/hooks/useTestGuides"
 import { ApiError } from "@/transport/http"
 import type { TestGuideStatus } from "@/types/testGuide.types"
 
@@ -40,12 +40,18 @@ export function GuidesTab({ projectId }: { projectId: string }) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirmDelete, setConfirmDelete] = useState(false)
   const deleteMany = useDeleteTestGuides(projectId)
+  const setStatusMany = useSetGuidesStatus(projectId)
   const { data: specAi } = useAiStatus("test_guide_from_spec")
 
   // Only guides the signed-in user may delete get a checkbox.
   const deletable = guides.filter((g) => g.canEdit)
   const allPicked = deletable.length > 0 && deletable.every((g) => selected.has(g.id))
   const somePicked = deletable.some((g) => selected.has(g.id))
+
+  // Of the ticked guides, the ones the user may publish or move back to draft.
+  const picked = guides.filter((g) => selected.has(g.id) && g.canPublish)
+  const pickedDrafts = picked.filter((g) => g.status === "draft")
+  const pickedPublished = picked.filter((g) => g.status === "published")
 
   // Forget ticks on guides that left the list (filtered out, or deleted).
   useEffect(() => {
@@ -76,6 +82,26 @@ export function GuidesTab({ projectId }: { projectId: string }) {
         setConfirmDelete(false)
       },
     })
+
+  const changeStatus = (status: "published" | "draft") =>
+    setStatusMany.mutate(
+      { ids: (status === "published" ? pickedDrafts : pickedPublished).map((g) => g.id), status },
+      {
+        onSuccess: ({ changed, skipped }) => {
+          const guidesWord = `${changed} guide${changed === 1 ? "" : "s"}`
+          toast.success(
+            status === "published"
+              ? `Published ${guidesWord}. Testers can follow ${changed === 1 ? "it" : "them"} now`
+              : `Moved ${guidesWord} back to draft`
+          )
+          if (skipped) toast.info(`${skipped} couldn't be changed (already gone)`)
+          setSelected(new Set())
+        },
+        onError: (e) => toast.error(e instanceof ApiError ? e.message : "Couldn't change the guides"),
+      }
+    )
+
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 
   return (
     <div className="space-y-4">
@@ -123,6 +149,24 @@ export function GuidesTab({ projectId }: { projectId: string }) {
       {selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/50 px-3 py-2 text-sm" data-cy="guides-bulk-bar">
           <span className="font-medium">{selected.size} selected</span>
+          {pickedDrafts.length > 0 && (
+            <Button size="sm" onClick={() => changeStatus("published")} disabled={setStatusMany.isPending} data-cy="guides-bulk-publish">
+              <Send className="mr-1 size-4" />
+              {pickedDrafts.length === selected.size ? "Publish" : `Publish ${plural(pickedDrafts.length, "draft")}`}
+            </Button>
+          )}
+          {pickedPublished.length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => changeStatus("draft")}
+              disabled={setStatusMany.isPending}
+              data-cy="guides-bulk-unpublish"
+            >
+              <Undo2 className="mr-1 size-4" />
+              {pickedPublished.length === selected.size ? "Back to draft" : `Move ${pickedPublished.length} back to draft`}
+            </Button>
+          )}
           <Button size="sm" variant="destructive" onClick={() => setConfirmDelete(true)} data-cy="guides-bulk-delete">
             <Trash2 className="mr-1 size-4" /> Delete
           </Button>

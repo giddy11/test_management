@@ -7,6 +7,7 @@ import { TestGuideController } from "../controllers/testGuide.controller";
 import {
   assignGuideSchema,
   bulkDeleteGuidesSchema,
+  bulkGuideStatusSchema,
   createTestGuideSchema,
   fetchProgressSchema,
   fetchTestGuidesSchema,
@@ -75,6 +76,7 @@ router.post(
 router.get("/for-bug", authMiddleware, access, validate(guidesForBugSchema), TestGuideController.guidesForBug);
 router.post("/", authMiddleware, access, validate(createTestGuideSchema), TestGuideController.create);
 router.post("/bulk-delete", authMiddleware, access, validate(bulkDeleteGuidesSchema), TestGuideController.removeMany);
+router.post("/bulk-status", authMiddleware, access, validate(bulkGuideStatusSchema), TestGuideController.setStatusMany);
 router.get("/:id", authMiddleware, access, validate(idParamSchema), TestGuideController.fetchById);
 router.patch("/:id", authMiddleware, access, validate(updateTestGuideSchema), TestGuideController.update);
 router.delete("/:id", authMiddleware, access, validate(idParamSchema), TestGuideController.remove);

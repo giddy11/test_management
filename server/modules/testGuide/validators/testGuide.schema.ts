@@ -32,6 +32,15 @@ export const bulkDeleteGuidesSchema = z.object({
   }),
 });
 
+// Publish several guides (or move them back to draft) in one go.
+export const bulkGuideStatusSchema = z.object({
+  body: z.object({
+    projectId: uuid,
+    ids: z.array(uuid).min(1).max(100),
+    status: z.enum(TEST_GUIDE_STATUSES),
+  }),
+});
+
 export const createTestGuideSchema = z.object({
   body: z.object({
     projectId: uuid,

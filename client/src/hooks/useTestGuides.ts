@@ -138,6 +138,23 @@ export function useDeleteTestGuides(projectId: string) {
   })
 }
 
+// Publishes several guides, or moves them back to draft (managers only).
+export function useSetGuidesStatus(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { ids: string[]; status: TestGuideStatus }) => {
+      const res = await TestGuideEndpoints.setStatusMany(projectId, v.ids, v.status)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: [GUIDES, projectId] })
+      qc.invalidateQueries({ queryKey: [GUIDES, "detail"] })
+      qc.invalidateQueries({ queryKey: [GUIDES, "readiness"] })
+    },
+  })
+}
+
 export function useSetGuideCheck(id: string) {
   const qc = useQueryClient()
   return useMutation({

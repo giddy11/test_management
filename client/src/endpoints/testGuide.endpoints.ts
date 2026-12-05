@@ -38,6 +38,12 @@ export const TestGuideEndpoints = {
   remove: (id: string) => wrapCall<null>("DELETE", `/api/v1/test-guides/${id}`),
   removeMany: (projectId: string, ids: string[]) =>
     wrapCall<{ deleted: number; skipped: number }>("POST", "/api/v1/test-guides/bulk-delete", { projectId, ids }),
+  setStatusMany: (projectId: string, ids: string[], status: TestGuideStatus) =>
+    wrapCall<{ changed: number; already: number; skipped: number }>("POST", "/api/v1/test-guides/bulk-status", {
+      projectId,
+      ids,
+      status,
+    }),
   setCheck: (id: string, checkId: string, status: TestGuideCheckStatus | null, note?: string | null) =>
     wrapCall<GuideCheckMark | null>(
       "PUT",
