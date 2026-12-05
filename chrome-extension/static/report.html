@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Report a bug · ServiceDesk4u</title>
+    <link rel="icon" href="icons/icon32.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="report.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brandbar">
+        <img src="icons/icon32.png" alt="" />
+        <span class="name">Report a bug</span>
+        <span id="env" class="badge test hidden">TEST</span>
+      </div>
+      <div id="page" class="muted small ellipsis"></div>
+    </header>
+    <div class="layout">
+      <section class="left">
+        <div class="toolbar" id="toolbar"></div>
+        <div class="shot-wrap" id="shot"></div>
+        <p class="muted small" id="shot-hint"></p>
+      </section>
+      <section class="right" id="right">
+        <div class="loading"><span class="spinner"></span> Loading…</div>
+      </section>
+    </div>
+    <script src="report.js"></script>
+  </body>
+</html>

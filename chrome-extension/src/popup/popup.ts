@@ -1,0 +1,198 @@
+// src/popup/popup.ts
+// The toolbar popup: report a bug on this page, turn recording on for this
+// site, open the testing guides, and the work assigned to you.
+import { errorText, getClient, onAuthChanged, signOut, storedEmail } from "../shared/api";
+import { $, clear, h, openTab } from "../shared/dom";
+import { PENDING_SITE_KEY, send, type SiteStatus } from "../shared/messages";
+import { endpoints } from "../shared/settings";
+import { signInForm } from "../shared/signin";
+import type { WorkItem } from "../shared/types";
+import { KIND_ICON, KIND_LABEL, openSidePanel, workItemPath } from "../shared/work";
+
+const main = $("#main");
+$("#settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
+
+void render();
+onAuthChanged(() => void render());
+
+async function render(): Promise<void> {
+  const { environment, apiUrl, appUrl } = await endpoints();
+  $("#env").classList.toggle("hidden", environment !== "test");
+  $("#env").title = apiUrl;
+
+  const client = await getClient();
+  if (!client) {
+    clear(main, await signInForm(() => void send({ type: "badge:refresh" })));
+    return;
+  }
+
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const email = await storedEmail(apiUrl);
+
+  const site = h("div", { class: "card soft" }, h("div", { class: "loading" }, h("span", { class: "spinner" }), "Checking this page…"));
+  const work = h("section", { class: "stack" }, h("div", { class: "loading" }, h("span", { class: "spinner" }), "Loading your work…"));
+
+  const capturable = Boolean(tab?.url && /^https?:/i.test(tab.url));
+  const report = h(
+    "button",
+    {
+      class: "primary block report",
+      disabled: !capturable,
+      title: capturable ? "Screenshot this page and write the bug" : "Open the page you're testing first",
+      onclick: async () => {
+        report.disabled = true;
+        report.textContent = "Capturing…";
+        const reply = await send({ type: "capture", tabId: tab?.id });
+        if (reply.ok) window.close();
+        else {
+          report.disabled = false;
+          report.textContent = "🐞 Report a bug on this page";
+          site.prepend(h("div", { class: "notice bad" }, reply.error));
+        }
+      },
+    },
+    "🐞 Report a bug on this page"
+  );
+
+  clear(
+    main,
+    h(
+      "div",
+      { class: "who" },
+      h("span", { class: "muted ellipsis" }, email ?? "Signed in"),
+      h("button", { class: "link small", onclick: async () => (await signOut(), void send({ type: "badge:refresh" })) }, "Sign out")
+    ),
+    h("div", { class: "stack" }, report, h("div", { class: "muted small" }, "Shortcut: ", h("span", { class: "kbd" }, "Alt"), "+", h("span", { class: "kbd" }, "Shift"), "+", h("span", { class: "kbd" }, "B"), " · or right-click the page")),
+    site,
+    h(
+      "button",
+      { class: "block", onclick: () => tab && void openSidePanel(tab.windowId).then(() => window.close()) },
+      "📋 Testing guides (side panel)"
+    ),
+    work
+  );
+
+  if (tab?.id !== undefined) void renderSite(site, tab);
+  void renderWork(work, appUrl, tab?.windowId);
+}
+
+async function renderSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise<void> {
+  let status: SiteStatus;
+  try {
+    status = await send({ type: "site:status", tabId: tab.id! });
+  } catch (e) {
+    clear(card, h("span", { class: "muted small" }, errorText(e)));
+    return;
+  }
+  const host = tab.url ? new URL(tab.url).host : "";
+  if (!status.pattern) {
+    clear(card, h("span", { class: "muted small" }, "Recording isn't available on this page."));
+    return;
+  }
+  const pattern = status.pattern;
+
+  if (status.enabled) {
+    const { errors, failedRequests, steps } = status.counts;
+    clear(
+      card,
+      h(
+        "div",
+        { class: "row between" },
+        h("div", { class: "grow" }, h("div", {}, h("span", { class: "badge ok" }, "● Recording"), " ", h("strong", {}, host)), h("div", { class: "muted small" }, `${errors} error${errors === 1 ? "" : "s"} · ${failedRequests} failed request${failedRequests === 1 ? "" : "s"} · ${steps} step${steps === 1 ? "" : "s"} so far`)),
+        h(
+          "button",
+          {
+            class: "small",
+            onclick: async () => {
+              await send({ type: "site:disable", pattern });
+              void renderSite(card, tab);
+            },
+          },
+          "Turn off"
+        )
+      )
+    );
+    return;
+  }
+
+  const turnOn = h(
+    "button",
+    {
+      class: "small",
+      onclick: async () => {
+        // Chrome asks the user. The popup can close while Chrome's prompt is
+        // up, so the background finishes the job from permissions.onAdded too.
+        // Not awaited: permissions.request has to run while this still counts
+        // as the click.
+        void chrome.storage.session.set({ [PENDING_SITE_KEY]: { pattern, tabId: tab.id } });
+        const granted = await chrome.permissions.request({ origins: [pattern] });
+        if (!granted) return;
+        const reply = await send({ type: "site:enable", pattern, tabId: tab.id });
+        if (!reply.ok) card.append(h("div", { class: "notice bad" }, reply.error ?? "Couldn't turn recording on."));
+        else {
+          await renderSite(card, tab);
+          card.append(h("div", { class: "notice info small" }, "Recording from now on. Reload the page to also catch errors while it loads."));
+        }
+      },
+    },
+    "Turn on"
+  );
+  clear(
+    card,
+    h(
+      "div",
+      { class: "row between" },
+      h("div", { class: "grow" }, h("div", {}, "Record on ", h("strong", {}, host), "?"), h("div", { class: "muted small" }, "Console errors, failed requests and your clicks are kept for 20 minutes and attached to bugs you report. Nothing you type is recorded.")),
+      turnOn
+    )
+  );
+}
+
+async function renderWork(section: HTMLElement, appUrl: string, windowId?: number): Promise<void> {
+  const client = await getClient();
+  if (!client) return;
+  let items: WorkItem[];
+  try {
+    items = await client.myWork("open", 8);
+  } catch (e) {
+    clear(section, h("div", { class: "notice bad" }, errorText(e)));
+    return;
+  }
+
+  const open = (item: WorkItem) => {
+    if (item.kind === "guide" && item.projectId && windowId !== undefined) {
+      void openSidePanel(windowId, { guideId: item.id, projectId: item.projectId }).then(() => window.close());
+    } else {
+      openTab(`${appUrl}${workItemPath(item)}`);
+      window.close();
+    }
+  };
+
+  clear(
+    section,
+    h("div", { class: "row between" }, h("h2", {}, "Assigned to you"), h("a", { onclick: () => openTab(`${appUrl}/my-work`) }, "See all")),
+    items.length
+      ? h(
+          "div",
+          { class: "work" },
+          items.map((item) =>
+            h(
+              "button",
+              { class: "work-item", title: KIND_LABEL[item.kind], onclick: () => open(item) },
+              h("span", { class: "icon" }, KIND_ICON[item.kind]),
+              h(
+                "span",
+                { class: "grow" },
+                h("div", { class: "title ellipsis" }, item.title),
+                h(
+                  "div",
+                  { class: "muted small ellipsis" },
+                  [item.code, item.status.replace(/_/g, " "), item.steps ? `${item.steps.done}/${item.steps.total} steps` : null, item.dueDate ? `due ${item.dueDate}` : null].filter(Boolean).join(" · ")
+                )
+              )
+            )
+          )
+        )
+      : h("p", { class: "muted" }, "Nothing open is assigned to you. 🎉")
+  );
+}

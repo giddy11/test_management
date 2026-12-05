@@ -1,0 +1,223 @@
+// src/shared/api.ts
+// The ServiceDesk4u API as the Chrome extension uses it. Plain fetch: extension
+// pages and the service worker reach any host in host_permissions without
+// CORS, so the server needs no change for this.
+//
+// Tokens live in chrome.storage.local, one set per API address. The server
+// rotates refresh tokens (each one works once), and the popup, the side panel,
+// the report page and the service worker can all hit a 401 at the same
+// moment, so refreshing is serialised with a Web Lock shared by every
+// extension context: whoever gets the lock second finds the new tokens
+// already stored and uses them.
+import { endpoints } from "./settings";
+import type {
+  BugDraft,
+  BugDraftBody,
+  BugItem,
+  CheckRow,
+  CheckStatus,
+  CreateBugBody,
+  GuideDetail,
+  GuideListItem,
+  Me,
+  Project,
+  SimilarTicket,
+  Tokens,
+  WorkItem,
+  WorkState,
+  WorkSummary,
+} from "./types";
+
+interface ApiEnvelope<T> {
+  success: boolean;
+  message: string;
+  data: (T & { reason?: string }) | null;
+  errors?: { field: string; message: string }[];
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly errors: { field: string; message: string }[] = []
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+const VERSION = chrome.runtime.getManifest().version;
+const tokenKey = (apiUrl: string) => `tokens:${apiUrl}`;
+const emailKey = (apiUrl: string) => `email:${apiUrl}`;
+
+export async function storedTokens(apiUrl: string): Promise<Tokens | null> {
+  const t = (await chrome.storage.local.get(tokenKey(apiUrl)))[tokenKey(apiUrl)] as Tokens | undefined;
+  return t?.accessToken ? t : null;
+}
+
+export async function storedEmail(apiUrl: string): Promise<string | null> {
+  return ((await chrome.storage.local.get(emailKey(apiUrl)))[emailKey(apiUrl)] as string | undefined) ?? null;
+}
+
+export async function signIn(email: string, password: string): Promise<void> {
+  const { apiUrl } = await endpoints();
+  let res: Response;
+  try {
+    res = await fetch(`${apiUrl}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ServiceDesk4u-Client": `chrome-extension ${VERSION}` },
+      body: JSON.stringify({ email, password }),
+    });
+  } catch (e) {
+    throw new ApiError(`Could not reach ServiceDesk4u at ${apiUrl}. ${e instanceof Error ? e.message : ""}`.trim(), 0);
+  }
+  const body = (await res.json().catch(() => null)) as ApiEnvelope<{ tokens: Tokens }> | null;
+  if (!res.ok || !body?.data?.tokens) throw new ApiError(body?.message ?? `Sign-in failed (${res.status})`, res.status);
+  await chrome.storage.local.set({ [tokenKey(apiUrl)]: body.data.tokens, [emailKey(apiUrl)]: email });
+}
+
+export async function signOut(): Promise<void> {
+  const { apiUrl } = await endpoints();
+  await chrome.storage.local.remove(tokenKey(apiUrl));
+}
+
+export async function isSignedIn(): Promise<boolean> {
+  const { apiUrl } = await endpoints();
+  return Boolean(await storedTokens(apiUrl));
+}
+
+// Calls run on every change to the stored tokens of any environment, so pages
+// can switch between signed-in and signed-out views.
+export function onAuthChanged(fn: () => void): void {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && Object.keys(changes).some((k) => k.startsWith("tokens:") || k === "settings")) fn();
+  });
+}
+
+// A client for the current environment, or null when signed out.
+export async function getClient(): Promise<Client | null> {
+  const { apiUrl } = await endpoints();
+  return (await storedTokens(apiUrl)) ? new Client(apiUrl) : null;
+}
+
+export class Client {
+  constructor(readonly apiUrl: string) {}
+
+  me(): Promise<Me> {
+    return this.call("GET", "/api/v1/auth/me");
+  }
+
+  listProjects(): Promise<Project[]> {
+    return this.call("GET", "/api/v1/projects?limit=100");
+  }
+
+  myWorkSummary(): Promise<WorkSummary> {
+    return this.call("GET", "/api/v1/my-work/summary");
+  }
+
+  myWork(state: WorkState = "open", limit = 20): Promise<WorkItem[]> {
+    return this.call("GET", `/api/v1/my-work?side=assigned&state=${state}&limit=${limit}`);
+  }
+
+  listGuides(projectId: string): Promise<GuideListItem[]> {
+    return this.call("GET", `/api/v1/test-guides?projectId=${encodeURIComponent(projectId)}&limit=100`);
+  }
+
+  getGuide(id: string): Promise<GuideDetail> {
+    return this.call("GET", `/api/v1/test-guides/${id}`);
+  }
+
+  // status null clears the tick; an issue needs a note (the server checks).
+  setCheck(guideId: string, checkId: string, status: CheckStatus | null, note?: string | null): Promise<CheckRow | null> {
+    return this.call("PUT", `/api/v1/test-guides/${guideId}/checks/${encodeURIComponent(checkId)}`, {
+      status,
+      ...(note !== undefined ? { note } : {}),
+    });
+  }
+
+  // After filing a bug from a step's issue.
+  linkCheck(guideId: string, checkId: string, bugId: string): Promise<unknown> {
+    return this.call("PUT", `/api/v1/test-guides/${guideId}/checks/${encodeURIComponent(checkId)}/links`, { bugId });
+  }
+
+  similarTickets(projectId: string, title: string): Promise<SimilarTicket[]> {
+    return this.call("GET", `/api/v1/ticket-links/similar?projectId=${encodeURIComponent(projectId)}&title=${encodeURIComponent(title.slice(0, 200))}`);
+  }
+
+  draftBug(body: BugDraftBody): Promise<BugDraft> {
+    return this.call("POST", "/api/v1/ai/bug-report-draft", body, 120_000);
+  }
+
+  createBug(body: CreateBugBody): Promise<BugItem> {
+    return this.call("POST", "/api/v1/bugs", body);
+  }
+
+  // Up to 10 files, 10 MB each: images, text/log files and the like.
+  uploadBugAttachments(bugId: string, files: { name: string; blob: Blob }[]): Promise<unknown> {
+    const form = new FormData();
+    for (const f of files) form.append("images", f.blob, f.name);
+    return this.call("POST", `/api/v1/bugs/${bugId}/attachments`, form, 120_000);
+  }
+
+  private async call<T>(method: string, path: string, body?: unknown, timeoutMs = 60_000, retried = false): Promise<T> {
+    const tokens = await storedTokens(this.apiUrl);
+    if (!tokens) throw new ApiError("You're signed out of ServiceDesk4u.", 401);
+
+    const isForm = body instanceof FormData;
+    let res: Response;
+    try {
+      res = await fetch(`${this.apiUrl}${path}`, {
+        method,
+        headers: {
+          ...(body !== undefined && !isForm ? { "Content-Type": "application/json" } : {}),
+          Authorization: `Bearer ${tokens.accessToken}`,
+          "X-ServiceDesk4u-Client": `chrome-extension ${VERSION}`,
+        },
+        body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (e) {
+      const timedOut = e instanceof DOMException && e.name === "TimeoutError";
+      throw new ApiError(timedOut ? "ServiceDesk4u took too long to answer." : `Could not reach ServiceDesk4u. ${e instanceof Error ? e.message : ""}`.trim(), 0);
+    }
+
+    if (res.status === 401 && !retried && (await this.refresh(tokens.accessToken))) {
+      return this.call<T>(method, path, body, timeoutMs, true);
+    }
+    const envelope = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
+    if (!res.ok || !envelope?.success) {
+      const firstField = envelope?.errors?.[0]?.message;
+      throw new ApiError(firstField ? `${envelope?.message ?? "Request failed"}: ${firstField}` : envelope?.message ?? `Request failed (${res.status})`, res.status, envelope?.errors ?? []);
+    }
+    return envelope.data as T;
+  }
+
+  // True when there are working tokens to retry with.
+  private async refresh(failedAccessToken: string): Promise<boolean> {
+    return await navigator.locks.request(`servicedesk4u-refresh:${this.apiUrl}`, async (): Promise<boolean> => {
+      const current = await storedTokens(this.apiUrl);
+      if (!current) return false;
+      // Another page refreshed while this one waited for the lock.
+      if (current.accessToken !== failedAccessToken) return true;
+      if (!current.refreshToken) return false;
+
+      const res = await fetch(`${this.apiUrl}/api/v1/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken: current.refreshToken }),
+      }).catch(() => null);
+      if (!res) return false; // offline: keep the tokens, the next try may work
+      const body = (await res.json().catch(() => null)) as ApiEnvelope<{ tokens: Tokens }> | null;
+      if (!res.ok || !body?.data?.tokens) {
+        // The refresh token is spent or expired: sign out properly, so every
+        // page shows the sign-in form instead of failing call after call.
+        if (res.status === 401 || res.status === 403) await chrome.storage.local.remove(tokenKey(this.apiUrl));
+        return false;
+      }
+      await chrome.storage.local.set({ [tokenKey(this.apiUrl)]: body.data.tokens });
+      return true;
+    });
+  }
+}
+
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

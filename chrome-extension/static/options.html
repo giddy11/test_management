@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ServiceDesk4u settings</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      body { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+      section { margin-top: 20px; }
+      section > h2 { margin-bottom: 8px; }
+      fieldset { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+      .choice { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
+      .site { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+      .site:last-child { border-bottom: none; }
+    </style>
+  </head>
+  <body>
+    <header class="brandbar">
+      <img src="icons/icon32.png" alt="" />
+      <h1>ServiceDesk4u settings</h1>
+    </header>
+
+    <section class="card">
+      <h2>Which ServiceDesk4u</h2>
+      <form id="env-form">
+        <fieldset>
+          <label class="choice"><input type="radio" name="environment" value="production" /> <span><strong>Production</strong><br /><span class="muted small">Your organisation's ServiceDesk4u.</span></span></label>
+          <label class="choice"><input type="radio" name="environment" value="test" /> <span><strong>Test environment</strong><br /><span class="muted small">A test server, for trying the extension out. You sign in to each one separately.</span></span></label>
+          <details>
+            <summary class="small">Addresses</summary>
+            <div class="stack" style="margin-top: 8px">
+              <label class="field">Production API <input type="url" name="apiUrl" /></label>
+              <label class="field">Production web app <input type="url" name="appUrl" /></label>
+              <label class="field">Test API <input type="url" name="testApiUrl" /></label>
+              <label class="field">Test web app <input type="url" name="testAppUrl" /></label>
+            </div>
+          </details>
+          <div class="row">
+            <button type="submit" class="primary">Save</button>
+            <span id="env-status" class="small muted"></span>
+          </div>
+        </fieldset>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Sites being recorded</h2>
+      <p class="muted small">On these sites the extension keeps the last 20 minutes of console errors, failed requests and your clicks, to attach to bugs you report. It never records what you type, request bodies, headers or cookies. Turn a site on from the toolbar popup while you're on it.</p>
+      <div id="sites"></div>
+    </section>
+
+    <section class="card">
+      <h2>Keyboard shortcut</h2>
+      <p class="small">Report a bug on the page you're on: <strong>Alt+Shift+B</strong>. <a id="shortcuts">Change it</a></p>
+    </section>
+
+    <script src="options.js"></script>
+  </body>
+</html>

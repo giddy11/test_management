@@ -1,0 +1,11 @@
+body { width: 360px; padding: 12px; }
+header { margin-bottom: 12px; }
+main { display: flex; flex-direction: column; gap: 12px; }
+.report { font-size: 14px; padding: 10px 12px; }
+.kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--muted); }
+.work { display: flex; flex-direction: column; }
+.work-item { display: flex; gap: 8px; align-items: flex-start; padding: 6px 4px; border-radius: 6px; cursor: pointer; text-align: left; border: none; background: none; width: 100%; }
+.work-item:hover { background: var(--bg-soft); }
+.work-item .icon { width: 18px; text-align: center; flex: none; }
+.work-item .title { font-weight: 500; }
+.who { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }

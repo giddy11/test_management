@@ -1,0 +1,19 @@
+{
+  "name": "servicedesk4u-chrome",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ServiceDesk4u for Chrome: report bugs from the page you're testing, follow testing guides in the side panel, and keep an eye on your work.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "icons": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/make-icons.ps1",
+    "package": "node build.mjs --minify && node scripts/zip.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.6.0"
+  }
+}

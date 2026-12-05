@@ -1,0 +1,31 @@
+body { background: var(--bg-soft); }
+.top { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: var(--bg); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2; }
+.top #page { flex: 1; text-align: right; }
+.layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(360px, 1fr); gap: 20px; padding: 20px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+
+.left { position: sticky; top: 64px; }
+@media (max-width: 980px) { .left { position: static; } }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.toolbar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+.toolbar button.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+.swatch { width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; padding: 0; cursor: pointer; }
+.swatch.on { border-color: var(--text); }
+.shot-wrap { position: relative; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); overflow: hidden; min-height: 200px; }
+canvas.shot { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
+.shot-text { position: absolute; width: 220px; font-weight: 600; border: 1px dashed currentColor; background: rgba(255, 255, 255, 0.92); padding: 2px 4px; }
+.no-shot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 40px 20px; text-align: center; }
+
+.right { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ai-box { background: var(--brand-soft); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.ai-check > input, .ai-check > textarea, .ai-check > select { border-color: var(--warn); background: var(--warn-soft); }
+.ai-check::after { content: "AI's suggestion: check it"; font-weight: 400; font-size: 11px; color: var(--warn); }
+.similar { display: flex; flex-direction: column; gap: 4px; }
+.similar a { display: flex; gap: 6px; align-items: baseline; }
+.attach { display: flex; flex-direction: column; gap: 6px; }
+.attach label { display: flex; gap: 8px; align-items: flex-start; }
+pre.log { max-height: 260px; overflow: auto; font: 11px/1.4 ui-monospace, Consolas, monospace; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 6px; padding: 8px; white-space: pre-wrap; word-break: break-all; margin: 6px 0 0; }
+.guide-ctx { border-left: 3px solid var(--brand); padding: 6px 10px; background: var(--bg-soft); border-radius: 0 6px 6px 0; }
+.done { text-align: center; padding: 24px 8px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.done .big { font-size: 36px; }
