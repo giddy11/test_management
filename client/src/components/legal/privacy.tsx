@@ -18,7 +18,7 @@ import {
 } from "@/components/legal/prose"
 import {
   EFFECTIVE_DATE,
-  LAST_UPDATED,
+  PRIVACY_LAST_UPDATED,
   LegalEntity,
   PRIVACY_EMAIL,
   PRODUCT_NAME,
@@ -32,7 +32,7 @@ export const PRIVACY_POLICY: LegalDocument = {
   title: "Privacy Policy",
   intro:
     "What ServiceDesk4u collects, why we hold it, who else touches it, and how you get it back or have it erased.",
-  lastUpdated: LAST_UPDATED,
+  lastUpdated: PRIVACY_LAST_UPDATED,
   effective: EFFECTIVE_DATE,
   sections: [
     {
@@ -47,8 +47,11 @@ export const PRIVACY_POLICY: LegalDocument = {
           </P>
           <P>
             This policy covers the {PRODUCT_NAME} web application, its public ticket portal,
-            the embeddable live-chat widget, and the documentation and marketing pages on
-            this site. It does not cover anything your organisation builds on top of{" "}
+            the embeddable live-chat widget, the {PRODUCT_NAME} Chrome extension (see{" "}
+            <a href="#chrome-extension" className="font-medium text-brand hover:underline">
+              Chrome extension
+            </a>
+            ), and the documentation and marketing pages on this site. It does not cover anything your organisation builds on top of{" "}
             {PRODUCT_NAME}, or any third-party site that embeds our widget.
           </P>
           <P>
@@ -162,7 +165,14 @@ export const PRIVACY_POLICY: LegalDocument = {
             </li>
             <li>
               <Strong>No third-party analytics.</Strong> There is no analytics SDK, tag
-              manager, session recorder, or heatmap tool in the product.
+              manager, or heatmap tool in the product, and the web application does not
+              record your sessions. The optional Chrome extension can record a short replay,
+              but only on sites you switch recording on for, and it stays in your browser
+              unless you attach it to a bug (see{" "}
+              <a href="#chrome-extension" className="font-medium text-brand hover:underline">
+                Chrome extension
+              </a>
+              ).
             </li>
             <li>
               <Strong>No IP address or device logging by the application.</Strong> Our
@@ -220,6 +230,156 @@ export const PRIVACY_POLICY: LegalDocument = {
             ]}
             caption="Strictly necessary or preference storage only — none of it is used for advertising or profiling."
           />
+          <P>
+            The Chrome extension keeps its own data in the extension&rsquo;s storage, described
+            in the next section.
+          </P>
+        </>
+      ),
+    },
+    {
+      id: "chrome-extension",
+      title: "Chrome extension",
+      body: (
+        <>
+          <P>
+            The {PRODUCT_NAME} Chrome extension lets you report bugs, retest fixes, run test
+            cases, record test flows, run exploratory testing sessions and accessibility checks,
+            and answer tickets from the page you are working on. It has a single purpose:
+            helping you test web applications and handle {PRODUCT_NAME} work in your browser.
+            It works only while you are signed in to {PRODUCT_NAME}.
+          </P>
+
+          <H3>What it reads, and when</H3>
+          <UL>
+            <li>
+              <Strong>Nothing on a site until you allow it.</Strong> The extension can only
+              see a page after you click its icon, use its keyboard shortcut or right-click
+              menu, or switch recording on for that site. Chrome asks for your permission one
+              site at a time. You can switch a site off again, or remove the permission in
+              Chrome, at any time.
+            </li>
+            <li>
+              <Strong>Screenshots</Strong> of the page, only when you ask for one: to report a
+              bug, to run an accessibility check, or during a testing session you started.
+            </li>
+            <li>
+              <Strong>On sites where you switch recording on:</Strong>
+              <UL>
+                <li>
+                  console errors and warnings (each cut to 600 characters)
+                </li>
+                <li>
+                  network requests: the method, the address without its query string, the
+                  status and the timing. It never reads request or response bodies, headers
+                  or cookies.
+                </li>
+                <li>
+                  what you click and choose, as plain steps (&ldquo;Click the
+                  &lsquo;Save&rsquo; button&rdquo;). What you type is not recorded, only
+                  which field you typed in.
+                </li>
+                <li>
+                  a <Strong>session replay</Strong> of the last 30–60 seconds: the page&rsquo;s
+                  structure and changes, scrolling and mouse movement. Form inputs are masked,
+                  and you can hide all page text from replays in the extension&rsquo;s
+                  settings. Sites can exclude any element by marking it{" "}
+                  <code>data-servicedesk4u-block</code>.
+                </li>
+              </UL>
+            </li>
+            <li>
+              <Strong>Recording a test flow.</Strong> Only while you record a flow, and only
+              on that tab, the extension also records the text you type, because a test needs
+              its data. It never records password, card-number or one-time-code fields.
+            </li>
+            <li>
+              <Strong>Exploratory testing sessions.</Strong> While a session you started is
+              running, the extension adds the notes you type to a timeline, along with the
+              titles and addresses of the pages you open, your steps, errors, failed requests,
+              and screenshots if you allowed them. It only does this in the browser window
+              you started the session in.
+            </li>
+            <li>
+              <Strong>Accessibility checks</Strong> run inside the page you are checking. They
+              read the page&rsquo;s structure to find accessibility problems.
+            </li>
+          </UL>
+
+          <H3>What stays in your browser</H3>
+          <P>
+            Everything above stays on your own computer, in the extension&rsquo;s storage,
+            until you choose to send it:
+          </P>
+          <UL>
+            <li>the step and error log: up to 20 minutes per tab, cleared when the tab closes</li>
+            <li>
+              the session replay: kept only in the page&rsquo;s memory, with older parts
+              discarded as they age
+            </li>
+            <li>bug captures (screenshot, log and replay): the newest 8</li>
+            <li>
+              recorded flows (the newest 20), exploratory sessions (the newest 20, with up to
+              400 screenshots in all) and accessibility check results (the newest 10)
+            </li>
+            <li>
+              your sign-in tokens, your settings, and which {PRODUCT_NAME} project goes with
+              each site you work on
+            </li>
+          </UL>
+          <P>
+            Removing the extension deletes all of it.
+          </P>
+
+          <H3>What it sends, and where</H3>
+          <P>
+            The extension only sends data to {PRODUCT_NAME}, and only when you act. That
+            means clicking <Strong>Create bug</Strong>, <Strong>Save test case</Strong>,{" "}
+            <Strong>File bugs</Strong>, a send button, or one of the AI drafting buttons. What
+            you send becomes part of your organisation&rsquo;s content, and is handled as
+            described in the rest of this policy. Attachments are stored with Cloudinary.
+            Separately, while you are signed in, the extension checks your notifications once
+            a minute.
+          </P>
+          <P>
+            The AI drafting buttons send a limited amount of material to the AI provider your
+            organisation has set up (Anthropic, OpenAI or Google Gemini), through{" "}
+            {PRODUCT_NAME}, using your organisation&rsquo;s or your own API key:
+          </P>
+          <UL>
+            <li>
+              <Strong>Drafting a bug report:</Strong> a smaller copy of your marked-up
+              screenshot and a short list of the errors and failed requests. Never the replay.
+            </li>
+            <li>
+              <Strong>Drafting test cases:</Strong> the steps (which, for a recorded flow,
+              include the text you typed), your session notes and charter, and page titles and
+              paths. Never screenshots, errors or requests.
+            </li>
+          </UL>
+
+          <H3>What it never does</H3>
+          <UL>
+            <li>It does not collect your browsing history or read sites you have not allowed.</li>
+            <li>It does not sell your data or use it for advertising, credit or lending decisions.</li>
+            <li>
+              It does not use your data for anything except the features described here, and
+              people only see it when you send it to your organisation.
+            </li>
+          </UL>
+          <Callout>
+            {PRODUCT_NAME}&rsquo;s use of information received from the Chrome extension
+            follows the{" "}
+            <a
+              href="https://developer.chrome.com/docs/webstore/program-policies/policies"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-brand hover:underline"
+            >
+              Chrome Web Store User Data Policy
+            </a>
+            , including its Limited Use requirements.
+          </Callout>
         </>
       ),
     },
@@ -391,6 +551,10 @@ export const PRIVACY_POLICY: LegalDocument = {
               [
                 "Activity log",
                 "Retained as an audit trail for the life of the organisation.",
+              ],
+              [
+                "Chrome extension data on your computer",
+                "Within the limits in the Chrome extension section; all of it is deleted when you remove the extension.",
               ],
               [
                 "One-time ticket lookup codes",
