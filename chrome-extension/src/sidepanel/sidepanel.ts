@@ -1,18 +1,47 @@
 // src/sidepanel/sidepanel.ts
-// Testing guides in Chrome's side panel, next to the app being tested: pick a
-// guide, follow its steps, tick each one Done or flag an Issue, and report a
-// bug from an issue with the step already filled in. Ticks go to the same
-// place as the web app's guide page (PUT /test-guides/:id/checks/:checkId).
+// Chrome's side panel, next to the app being tested, in five tabs:
+//   Guides  — follow a testing guide, tick steps Done or flag an Issue, and
+//             report a bug from an issue with the step filled in (this file;
+//             ticks go to PUT /test-guides/:id/checks/:checkId).
+//   Runs    — work through a test run's cases (runs.ts).
+//   Retest  — fixes to check for bugs you reported (retest.ts).
+//   Tickets — customer tickets assigned to you (tickets.ts).
+//   IT      — approvals and IT requests (it.ts), only where the service desk
+//             is in use.
+// Each tab has its own pane, kept while you switch, so a half-done run or
+// reply isn't lost by peeking at another tab.
 import { Client, errorText, getClient, onAuthChanged } from "../shared/api";
 import { $, clear, h, openTab } from "../shared/dom";
 import { send } from "../shared/messages";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
 import type { CheckRow, CheckStatus, GuideCheck, GuideContext, GuideDetail, GuideListItem, GuideSection, Project } from "../shared/types";
-import { GUIDE_CHANGED_KEY, OPEN_GUIDE_KEY, bugPath, guidePath, type OpenGuideRequest } from "../shared/work";
+import { GUIDE_CHANGED_KEY, OPEN_GUIDE_KEY, SHOW_TAB_KEY, bugPath, guidePath, type OpenGuideRequest } from "../shared/work";
 
-const PROJECT_KEY = "sidepanel:project";
-const main = $("#main");
+import { mountIt } from "./it";
+import { mountRetest } from "./retest";
+import { mountRuns } from "./runs";
+import { mountTickets } from "./tickets";
+import { PROJECT_KEY, loading, problem } from "./ui";
+
+type TabName = "guides" | "runs" | "retest" | "tickets" | "it";
+const TAB_KEY = "sidepanel:tab";
+const TABS: { name: TabName; label: string; icon: string }[] = [
+  { name: "guides", label: "Guides", icon: "📋" },
+  { name: "runs", label: "Runs", icon: "🧪" },
+  { name: "retest", label: "Retest", icon: "🔁" },
+  { name: "tickets", label: "Tickets", icon: "🎫" },
+  { name: "it", label: "IT", icon: "🖥️" },
+];
+
+const root = $("#main");
+const nav = $("#tabs");
+// The Guides pane. Everything below renders into it.
+let main: HTMLElement = h("div", { class: "pane" });
+let panes = new Map<TabName, HTMLElement>();
+const mounted = new Set<TabName>();
+const counters = new Map<TabName, HTMLElement>();
+let currentTab: TabName = "guides";
 
 let signedIn: boolean | null = null;
 let openGuideId: string | null = null;
@@ -41,6 +70,8 @@ async function start(): Promise<void> {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "session") return;
     handle(changes[OPEN_GUIDE_KEY]?.newValue as OpenGuideRequest | undefined);
+    const show = changes[SHOW_TAB_KEY]?.newValue as { tab: TabName; at: number } | undefined;
+    if (show) void showTabRequest(show);
     const changed = changes[GUIDE_CHANGED_KEY]?.newValue as { guideId: string } | undefined;
     if (changed && changed.guideId === openGuideId) void showGuide(changed.guideId);
   });
@@ -50,6 +81,16 @@ async function start(): Promise<void> {
 
   const pending = (await chrome.storage.session.get(OPEN_GUIDE_KEY))[OPEN_GUIDE_KEY] as OpenGuideRequest | undefined;
   if (!handle(pending) && !handledAt) await route();
+  const show = (await chrome.storage.session.get(SHOW_TAB_KEY))[SHOW_TAB_KEY] as { tab: TabName; at: number } | undefined;
+  if (show) await showTabRequest(show);
+}
+
+async function showTabRequest(show: { tab: TabName; at: number }): Promise<void> {
+  void chrome.storage.session.remove(SHOW_TAB_KEY);
+  if (Date.now() - show.at > 60_000 || !TABS.some((t) => t.name === show.tab)) return;
+  const client = await getClient();
+  if (client && panes.size) selectTab(client, show.tab);
+  else await chrome.storage.local.set({ [TAB_KEY]: show.tab }); // used once signed in
 }
 
 async function route(request?: OpenGuideRequest): Promise<void> {
@@ -57,15 +98,78 @@ async function route(request?: OpenGuideRequest): Promise<void> {
   signedIn = Boolean(client);
   if (!client) {
     openGuideId = null;
-    clear(main, await signInForm(() => void route(request)));
+    nav.classList.add("hidden");
+    clear(root, await signInForm(() => void route(request)));
     return;
   }
+  buildTabs(client);
   if (request) {
+    selectTab(client, "guides");
     await chrome.storage.local.set({ [PROJECT_KEY]: request.projectId });
     await showGuide(request.guideId);
   } else {
-    await showList(client);
+    const remembered = (await chrome.storage.local.get(TAB_KEY))[TAB_KEY] as TabName | undefined;
+    selectTab(client, remembered && TABS.some((t) => t.name === remembered) ? remembered : "guides");
   }
+}
+
+// ── Tabs ─────────────────────────────────────────────────────────────────────
+
+function buildTabs(client: Client): void {
+  panes = new Map(TABS.map((t) => [t.name, h("div", { class: "pane hidden" })]));
+  main = panes.get("guides")!;
+  mounted.clear();
+  counters.clear();
+  clear(root, [...panes.values()]);
+  clear(
+    nav,
+    TABS.map((t) => {
+      const count = h("span", { class: "count hidden" });
+      counters.set(t.name, count);
+      return h("button", { class: "tab", "data-tab": t.name, title: t.label, onclick: () => selectTab(client, t.name, true) }, h("span", { class: "icon" }, t.icon), h("span", {}, t.label), count);
+    })
+  );
+  nav.classList.remove("hidden");
+  void loadCounts(client);
+}
+
+function selectTab(client: Client, name: TabName, clicked = false): void {
+  // Clicking the tab you're on reloads it (back to its list).
+  if (clicked && name === currentTab && mounted.has(name)) mounted.delete(name);
+  currentTab = name;
+  void chrome.storage.local.set({ [TAB_KEY]: name });
+  for (const [n, pane] of panes) pane.classList.toggle("hidden", n !== name);
+  for (const b of nav.querySelectorAll<HTMLElement>(".tab")) b.classList.toggle("on", b.dataset.tab === name);
+  if (mounted.has(name)) return;
+  mounted.add(name);
+  const pane = panes.get(name)!;
+  const count = (n: number) => setCount(name, n);
+  if (name === "guides") void showList(client);
+  if (name === "runs") mountRuns(pane, client);
+  if (name === "retest") mountRetest(pane, client, count);
+  if (name === "tickets") mountTickets(pane, client, count);
+  if (name === "it") mountIt(pane, client, count);
+}
+
+function setCount(name: TabName, n: number): void {
+  const el = counters.get(name);
+  if (!el) return;
+  el.textContent = n > 99 ? "99+" : String(n);
+  el.classList.toggle("hidden", n <= 0);
+}
+
+// Numbers on the tabs before they're opened, and the IT tab only where the
+// service desk is in use.
+async function loadCounts(client: Client): Promise<void> {
+  const it = nav.querySelector<HTMLElement>('[data-tab="it"]');
+  const [summary, desk] = await Promise.allSettled([client.myWorkSummary(), client.serviceDeskCounts()]);
+  if (summary.status === "fulfilled") {
+    const of = (side: "assigned" | "reported", kind: string, state: "open" | "waiting") => summary.value[side].find((k) => k.kind === kind)?.[state] ?? 0;
+    setCount("retest", of("reported", "bug", "waiting") + of("reported", "feature_request", "waiting"));
+    setCount("tickets", of("assigned", "ticket", "open"));
+  }
+  if (desk.status === "fulfilled") setCount("it", desk.value.pendingApprovals);
+  else if (it && currentTab !== "it") it.classList.add("hidden");
 }
 
 // ── The list of guides ───────────────────────────────────────────────────────
@@ -375,10 +479,3 @@ function copyButton(text: string, label: string): HTMLButtonElement {
   return b;
 }
 
-function loading(text: string): HTMLElement {
-  return h("div", { class: "loading" }, h("span", { class: "spinner" }), text);
-}
-
-function problem(e: unknown, retry: () => void): HTMLElement {
-  return h("div", { class: "stack" }, h("div", { class: "notice bad" }, errorText(e)), h("button", { onclick: retry }, "Try again"));
-}

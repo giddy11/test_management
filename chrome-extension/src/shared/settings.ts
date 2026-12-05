@@ -13,6 +13,9 @@ export interface Settings {
   appUrl: string;
   testApiUrl: string;
   testAppUrl: string;
+  replay: boolean; // keep a session replay on recorded sites
+  replayMaskText: boolean; // hide all page text in replays, not just inputs
+  notifications: boolean; // desktop notifications for new ServiceDesk4u notifications
 }
 
 export interface Endpoints {
@@ -27,6 +30,9 @@ export const DEFAULT_SETTINGS: Settings = {
   appUrl: "https://www.servicedesk4u.com",
   testApiUrl: "http://localhost:4000",
   testAppUrl: "http://localhost:5173",
+  replay: true,
+  replayMaskText: false,
+  notifications: true,
 };
 
 const KEY = "settings";

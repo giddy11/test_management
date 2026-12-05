@@ -25,6 +25,9 @@ export const AuthEndpoints = {
 
   me: () => wrapCall<User>("GET", "/api/v1/auth/me"),
 
+  // A separate session for the Chrome extension (the /connect-extension page).
+  extensionSession: () => wrapCall<AuthResult>("POST", "/api/v1/auth/extension-session"),
+
   verifyEmail: (email: string, code: string) =>
     wrapCall<User>("POST", "/api/v1/auth/verify-email", { email, code }),
 

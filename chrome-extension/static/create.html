@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>New request · ServiceDesk4u</title>
+    <link rel="icon" href="icons/icon32.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      body { background: var(--bg-soft); }
+      .top { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: var(--bg); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2; }
+      .wrap { max-width: 720px; margin: 20px auto 48px; padding: 0 16px; }
+      #main { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+      .source { border-left: 3px solid var(--brand); padding: 6px 10px; background: var(--bg-soft); border-radius: 0 6px 6px 0; white-space: pre-wrap; max-height: 160px; overflow: auto; }
+      .ai-box { background: var(--brand-soft); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+      .ai-check > input, .ai-check > textarea, .ai-check > select { border-color: var(--warn); background: var(--warn-soft); }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .similar { display: flex; flex-direction: column; gap: 4px; }
+      .similar a { display: flex; gap: 6px; align-items: baseline; }
+      .fields { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
+      .multi { display: flex; flex-wrap: wrap; gap: 4px 14px; font-weight: 400; }
+      .multi label { display: flex; gap: 6px; align-items: center; }
+      .done { text-align: center; padding: 24px 8px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+      .done .big { font-size: 36px; }
+      .why { font-size: 12px; color: var(--muted); }
+      input[type="number"], input[type="date"] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; width: 100%; }
+      @media (max-width: 600px) { .two { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brandbar">
+        <img src="icons/icon32.png" alt="" />
+        <span class="name" id="heading">New request</span>
+        <span id="env" class="badge test hidden">TEST</span>
+      </div>
+    </header>
+    <div class="wrap">
+      <main id="main"><div class="loading"><span class="spinner"></span> Loading…</div></main>
+    </div>
+    <script src="create.js"></script>
+  </body>
+</html>

@@ -177,6 +177,23 @@ describe("AuthService", () => {
     });
   });
 
+  // ── extensionSession ────────────────────────────────────────────────────────
+  describe("extensionSession", () => {
+    it("issues a separate session for the signed-in user", async () => {
+      repo.findUserById.mockResolvedValue({ ...baseUser, provider: AuthProvider.GOOGLE });
+      const result = await service.extensionSession(baseUser.id);
+      expect(result.tokens.accessToken).toEqual(expect.any(String));
+      expect(result.tokens.refreshToken).toEqual(expect.any(String));
+      expect(repo.saveRefreshToken).toHaveBeenCalledWith(expect.objectContaining({ userId: baseUser.id, revoked: false }));
+      expect(repo.revokeRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it("throws 404 when the account no longer exists", async () => {
+      repo.findUserById.mockResolvedValue(null);
+      await expect(service.extensionSession("gone")).rejects.toMatchObject({ statusCode: 404 });
+    });
+  });
+
   // ── refresh ──────────────────────────────────────────────────────────────────
   describe("refresh", () => {
     it("rotates the token: revokes the old record and issues a new pair", async () => {

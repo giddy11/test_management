@@ -168,6 +168,8 @@ export interface CreateBugBody {
   environment?: string;
   severity?: BugSeverity;
   priority?: BugPriority;
+  testCaseId?: string;
+  testRunId?: string;
 }
 
 export type BugDraftField = "title" | "description" | "stepsToReproduce" | "expectedBehavior" | "actualBehavior" | "environment" | "severity" | "priority";
@@ -285,5 +287,220 @@ export interface Capture {
   recording: boolean; // the site had recording turned on
   guide: GuideContext | null;
   selectionText: string | null; // text the tester right-clicked to report
+  run: RunContext | null;
+  // Adding evidence to a bug that already exists (a fix that didn't work),
+  // instead of filing a new one.
+  evidenceFor: EvidenceTarget | null;
+  fullPage: boolean; // the screenshot is the whole page, not just the visible part
+  // rrweb events (JSON) from the last 30–60 seconds, when replay is on.
+  replay: string | null;
+  replayInfo: { events: number; seconds: number } | null;
+}
 
+// A test-case run result a bug is being reported from.
+export interface RunContext {
+  runId: string;
+  runName: string;
+  projectId: string;
+  resultId: string;
+  testCaseId: string;
+  caseTitle: string;
+  actualResult: string;
+  steps: string[];
+  expected: string | null;
+}
+
+export interface EvidenceTarget {
+  kind: "bug";
+  id: string;
+  projectId: string;
+  referenceCode: string;
+  title: string;
+  note: string; // why it's still broken
+}
+
+// A starting point for create.html.
+export interface Draft {
+  id: string;
+  kind: "feature" | "it";
+  selection: string;
+  url: string;
+  title: string;
+  createdAt: number;
+}
+
+// ── v2: notifications, reviews, tickets, IT requests, test runs ─────────────
+
+export interface AppNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  data: Record<string, unknown> | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface BugDetail {
+  id: string;
+  referenceCode: string;
+  projectId: string;
+  title: string;
+  description: string;
+  stepsToReproduce: string[];
+  expectedBehavior: string | null;
+  actualBehavior: string | null;
+  environment: string | null;
+  severity: string;
+  priority: string;
+  status: string;
+  assignedTo: { id: string; name: string } | null;
+  reportedBy: { id: string; name: string } | null;
+  createdAt: string;
+}
+
+export interface Attachment {
+  id: string;
+  fileName: string;
+  fileUrl: string;
+  mimeType: string;
+  fileSizeBytes: number;
+}
+
+export interface FeatureRequestItem {
+  id: string;
+  referenceCode: string;
+  projectId: string;
+  title: string;
+  description: string;
+  status: string;
+  adminResponse: string | null;
+}
+
+export interface FeatureDraft {
+  title: string;
+  category: string;
+  description: string;
+  evidenceSuggestion: string;
+  followUpQuestions: string[];
+  needsConfirmation: string[];
+  creditsCharged?: number;
+}
+
+export interface TicketItem {
+  id: string;
+  ticketCode: string;
+  projectId: string;
+  type: string;
+  channel: string;
+  title: string;
+  description: string;
+  submitterName: string;
+  status: string; // logged | acknowledged | assigned | investigating | resolved | closed
+  severity: string | null;
+  clientCompanyName: string | null;
+  escalatedAt: string | null;
+  adminResponse: string | null;
+  assignees: { id: string; name: string }[];
+  canManage: boolean | null;
+  createdAt: string;
+}
+
+export const TICKET_STATUSES = ["logged", "acknowledged", "assigned", "investigating", "resolved", "closed"] as const;
+
+export interface TicketDiagnosis {
+  id: string;
+  diagnosis: string;
+  confidence: string;
+  summary: string;
+  createdAt: string;
+  report: {
+    agent?: {
+      headline: string;
+      summary: string;
+      customerReply: string;
+      workaround: string;
+      nextStep: string;
+      bugDraft: { title: string; description: string; stepsToReproduce: string[]; expectedBehavior: string; actualBehavior: string; severity: BugSeverity; priority: BugPriority } | null;
+    };
+  };
+}
+
+export type FormFieldType = "text" | "textarea" | "number" | "date" | "select" | "multiselect" | "checkbox";
+export interface CatalogField {
+  key: string;
+  label: string;
+  type: FormFieldType;
+  required: boolean;
+  options?: string[];
+  helpText?: string | null;
+}
+export interface CatalogItem {
+  id: string;
+  categoryId: string;
+  name: string;
+  description: string | null;
+  formSchema: CatalogField[];
+  needsApproval: boolean;
+}
+export interface CatalogCategory {
+  id: string;
+  name: string;
+  description: string | null;
+  icon: string | null;
+  items: CatalogItem[];
+}
+
+export type RequestPriority = "low" | "medium" | "high" | "critical";
+export interface ServiceRequest {
+  id: string;
+  reference: string;
+  title: string;
+  description: string | null;
+  priority: RequestPriority;
+  status: string;
+  item: { name: string; categoryName: string; needsApproval: boolean };
+  requester: { id: string; name: string; email: string };
+  requestedFor: { name: string } | null;
+  formValues: Record<string, unknown>;
+  businessJustification: string | null;
+  overdue: string | null;
+  approvalDueAt: string | null;
+  infoRequestedAt: string | null;
+  createdAt: string;
+  submittedAt: string | null;
+}
+export interface IntakeSuggestion {
+  itemId: string | null;
+  title: string;
+  description: string;
+  formValues: Record<string, string | number | boolean | string[]>;
+  priority: RequestPriority;
+  missingInfo: string[];
+  reason: string;
+}
+
+export interface TestRun {
+  id: string;
+  name: string;
+  projectId: string;
+  status: string;
+  createdByName: string | null;
+  testers: unknown[];
+  createdAt: string;
+}
+
+export type ResultStatus = "pass" | "fail" | "blocked" | "skipped";
+export interface RunResult {
+  id: string;
+  runId: string;
+  testCaseId: string;
+  caseTitle: string | null;
+  caseDescription: string | null;
+  casePriority: string | null;
+  caseSteps: string[] | null;
+  caseExpectedResult: string | null;
+  status: ResultStatus | null;
+  actualResult: string | null;
+  notes: string | null;
 }

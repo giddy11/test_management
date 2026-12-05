@@ -35,3 +35,31 @@ details.section[open] > summary::before { transform: rotate(90deg); }
 .persona { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-bottom: 1px dashed var(--border); }
 .persona:last-child { border-bottom: none; }
 code { font: 12px ui-monospace, Consolas, monospace; background: var(--bg-soft); padding: 0 4px; border-radius: 4px; }
+
+/* Tabs */
+.top { flex-wrap: wrap; }
+.tabs { display: flex; flex-basis: 100%; gap: 2px; margin-top: 4px; background: var(--bg-soft); border-radius: 8px; padding: 2px; }
+.tabs .tab { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 0; border: none; background: none; padding: 5px 2px; font-size: 11px; color: var(--muted); position: relative; border-radius: 6px; }
+.tabs .tab .icon { font-size: 15px; line-height: 1.2; }
+.tabs .tab.on { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.tabs .tab .count { position: absolute; top: 1px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--brand); color: var(--brand-ink); font-size: 10px; font-weight: 700; line-height: 16px; }
+.pane { display: flex; flex-direction: column; gap: 10px; }
+
+/* Runs */
+.progress .blocked { background: var(--warn); }
+.progress .skipped { background: var(--muted); opacity: 0.5; }
+.seg { display: flex; gap: 4px; flex-wrap: wrap; }
+details.check > summary { list-style: none; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+details.check > summary::-webkit-details-marker { display: none; }
+.check.blocked { border-color: var(--warn); background: var(--warn-soft); }
+
+/* Retest */
+.verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.verdict button { padding: 10px; font-weight: 600; }
+.thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.thumbs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); cursor: zoom-in; }
+
+/* IT */
+dl.answers { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 6px 0 0; }
+dl.answers dt { color: var(--muted); }
+dl.answers dd { margin: 0; overflow-wrap: anywhere; }

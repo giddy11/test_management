@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "ServiceDesk4u",
   "short_name": "ServiceDesk4u",
-  "version": "0.1.0",
-  "description": "Report bugs from the page you're testing, follow testing guides in the side panel, and keep an eye on your work in ServiceDesk4u.",
+  "version": "0.2.0",
+  "description": "Report bugs with a replay of what happened, retest fixes, run test cases, answer tickets and raise IT requests, right from the page you are on.",
   "minimum_chrome_version": "120",
   "icons": {
     "16": "icons/icon16.png",
@@ -26,13 +26,38 @@
     "default_path": "sidepanel.html"
   },
   "options_page": "options.html",
-  "permissions": ["activeTab", "scripting", "storage", "sidePanel", "alarms", "contextMenus"],
-  "host_permissions": ["https://testmate-api-drd1.onrender.com/*"],
-  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "sidePanel",
+    "alarms",
+    "contextMenus",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://testmate-api-drd1.onrender.com/*",
+    "https://res.cloudinary.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*",
+    "<all_urls>"
+  ],
   "commands": {
     "report-bug": {
-      "suggested_key": { "default": "Alt+Shift+B" },
+      "suggested_key": {
+        "default": "Alt+Shift+B"
+      },
       "description": "Report a bug on this page"
     }
+  },
+  "externally_connectable": {
+    "matches": [
+      "https://www.servicedesk4u.com/*",
+      "https://servicedesk4u.com/*",
+      "http://localhost/*",
+      "http://127.0.0.1/*"
+    ]
   }
 }

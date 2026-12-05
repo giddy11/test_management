@@ -1,22 +1,37 @@
 // src/background/index.ts
 // The service worker: routes messages from the pages and content scripts,
-// and owns the right-click menu, the keyboard shortcut and the badge.
+// and owns the right-click menu, the keyboard shortcut, the badge and the
+// desktop notifications.
 import { PENDING_SITE_KEY, type Message, type Replies, type SiteStatus } from "../shared/messages";
 import { onAuthChanged } from "../shared/api";
-import { sitePattern } from "../shared/settings";
+import { saveDraft } from "../shared/captureStore";
+import { getSettings, onSettingsChanged, sitePattern } from "../shared/settings";
 import { refreshBadge } from "./badge";
-import { capture } from "./capture";
+import { capture, retake } from "./capture";
+import { handleExternal, startWebSignIn } from "./connect";
 import { counts, forget, read, record } from "./logs";
+import { NOTIFY_ALARM, notificationClicked, notificationClosed, pollNotifications } from "./notify";
 import { activeSites, disableSite, enableSite, syncContentScripts } from "./sites";
 
+const MENU_ROOT = "servicedesk4u";
 const MENU_REPORT = "report-bug";
+const MENU_REPORT_FULL = "report-bug-full";
+const MENU_FEATURE = "feature-from-selection";
+const MENU_IT = "it-from-selection";
 const MENU_GUIDES = "open-guides";
-const ALARM = "my-work";
+const BADGE_ALARM = "my-work";
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: MENU_REPORT, title: "Report a bug on this page", contexts: ["page", "selection", "image", "link"] });
-    chrome.contextMenus.create({ id: MENU_GUIDES, title: "Open testing guides", contexts: ["page"] });
+    const all: chrome.contextMenus.ContextType[] = ["page", "selection", "image", "link"];
+    chrome.contextMenus.create({ id: MENU_ROOT, title: "ServiceDesk4u", contexts: all });
+    chrome.contextMenus.create({ id: MENU_REPORT, parentId: MENU_ROOT, title: "Report a bug on this page", contexts: all });
+    chrome.contextMenus.create({ id: MENU_REPORT_FULL, parentId: MENU_ROOT, title: "Report a bug (whole page screenshot)", contexts: ["page", "selection"] });
+    chrome.contextMenus.create({ id: "sep-1", parentId: MENU_ROOT, type: "separator", contexts: ["selection"] });
+    chrome.contextMenus.create({ id: MENU_FEATURE, parentId: MENU_ROOT, title: "New feature request from “%s”", contexts: ["selection"] });
+    chrome.contextMenus.create({ id: MENU_IT, parentId: MENU_ROOT, title: "New IT request from “%s”", contexts: ["selection"] });
+    chrome.contextMenus.create({ id: "sep-2", parentId: MENU_ROOT, type: "separator", contexts: ["page"] });
+    chrome.contextMenus.create({ id: MENU_GUIDES, parentId: MENU_ROOT, title: "Open the side panel", contexts: ["page"] });
   });
   void setUp();
 });
@@ -24,16 +39,28 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.runtime.onStartup.addListener(() => void setUp());
 
 async function setUp(): Promise<void> {
-  await chrome.alarms.create(ALARM, { periodInMinutes: 5 });
+  await chrome.alarms.create(BADGE_ALARM, { periodInMinutes: 5 });
+  await chrome.alarms.create(NOTIFY_ALARM, { periodInMinutes: 1 });
   await syncContentScripts().catch(() => undefined);
   await refreshBadge();
+  await pollNotifications();
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === ALARM) void refreshBadge();
+  if (alarm.name === BADGE_ALARM) void refreshBadge();
+  if (alarm.name === NOTIFY_ALARM) void pollNotifications();
 });
 
-onAuthChanged(() => void refreshBadge());
+// Also fires on every token refresh, so this mustn't reset the notification
+// cursor (sign-in does that, in api.ts and connect.ts).
+onAuthChanged(() => {
+  void refreshBadge();
+  void pollNotifications();
+});
+onSettingsChanged(() => void syncContentScripts().catch(() => undefined));
+
+chrome.notifications.onClicked.addListener((id) => void notificationClicked(id));
+chrome.notifications.onClosed.addListener((id) => void notificationClosed(id));
 
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command === "report-bug" && tab) void capture(tab);
@@ -41,9 +68,22 @@ chrome.commands.onCommand.addListener((command, tab) => {
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (!tab) return;
-  if (info.menuItemId === MENU_REPORT) void capture(tab, { selectionText: info.selectionText ?? null });
-  // sidePanel.open must run straight from the click, before any await.
-  if (info.menuItemId === MENU_GUIDES) void chrome.sidePanel.open({ windowId: tab.windowId });
+  switch (info.menuItemId) {
+    case MENU_REPORT:
+      void capture(tab, { selectionText: info.selectionText ?? null });
+      break;
+    case MENU_REPORT_FULL:
+      void capture(tab, { selectionText: info.selectionText ?? null, fullPage: true });
+      break;
+    case MENU_FEATURE:
+    case MENU_IT:
+      void openCreate(info.menuItemId === MENU_FEATURE ? "feature" : "it", info.selectionText ?? "", tab.url ?? "", tab.title ?? "");
+      break;
+    case MENU_GUIDES:
+      // sidePanel.open must run straight from the click, before any await.
+      void chrome.sidePanel.open({ windowId: tab.windowId });
+      break;
+  }
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => void forget(tabId));
@@ -60,10 +100,17 @@ chrome.permissions.onRemoved.addListener(() => void syncContentScripts());
 
 chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) => {
   // Only the extension's own pages and its content scripts can send these;
-  // web pages can't reach chrome.runtime.onMessage without externally_connectable.
+  // web pages can only reach onMessageExternal (below).
   if (sender.id !== chrome.runtime.id) return false;
   handle(message, sender).then(sendResponse, (e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }));
   return true; // answering asynchronously
+});
+
+// The web app's /connect-extension page (externally_connectable). Nothing
+// else is accepted from outside.
+chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
+  handleExternal(message, sender).then(sendResponse, (e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+  return true;
 });
 
 async function handle(message: Message, sender: chrome.runtime.MessageSender): Promise<Replies[Message["type"]]> {
@@ -74,8 +121,10 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
     case "capture": {
       const tab = message.tabId !== undefined ? await chrome.tabs.get(message.tabId) : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
       if (!tab) return { ok: false, error: "No page to capture." };
-      return capture(tab, { guide: message.guide ?? null });
+      return capture(tab, { guide: message.guide ?? null, run: message.run ?? null, evidenceFor: message.evidenceFor ?? null, fullPage: message.fullPage ?? false });
     }
+    case "capture:retake":
+      return retake(message.captureId, message.fullPage, sender.tab?.id);
     case "site:status":
       return siteStatus(message.tabId);
     case "site:enable":
@@ -88,14 +137,26 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
     case "badge:refresh":
       await refreshBadge();
       return;
+    case "auth:web":
+      return startWebSignIn();
+    case "create:open":
+      await openCreate(message.kind, message.selection ?? "", message.url ?? "", message.title ?? "");
+      return;
   }
+}
+
+async function openCreate(kind: "feature" | "it", selection: string, url: string, title: string): Promise<void> {
+  const id = crypto.randomUUID();
+  await saveDraft({ id, kind, selection: selection.slice(0, 4000), url, title, createdAt: Date.now() });
+  await chrome.tabs.create({ url: chrome.runtime.getURL(`create.html#${id}`) });
 }
 
 async function siteStatus(tabId: number): Promise<SiteStatus> {
   const tab = await chrome.tabs.get(tabId);
   const pattern = tab.url ? sitePattern(tab.url) : null;
   const restricted = !pattern || /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com)\//.test(tab.url ?? "");
-  if (restricted) return { pattern: null, enabled: false, counts: { errors: 0, failedRequests: 0, steps: 0 } };
-  const enabled = (await activeSites()).includes(pattern);
-  return { pattern, enabled, counts: counts(await read(tabId)) };
+  if (restricted) return { pattern: null, enabled: false, counts: { errors: 0, failedRequests: 0, steps: 0 }, replay: false };
+  const [sites, settings] = await Promise.all([activeSites(), getSettings()]);
+  const enabled = sites.includes(pattern);
+  return { pattern, enabled, counts: counts(await read(tabId)), replay: enabled && settings.replay };
 }

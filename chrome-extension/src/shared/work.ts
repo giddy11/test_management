@@ -48,6 +48,9 @@ export interface OpenGuideRequest {
 
 // The report page sets this after linking a bug to a guide step, so an open
 // side panel reloads that guide and shows the link.
+// { tab, at }: the popup asking the side panel to show one of its tabs.
+export const SHOW_TAB_KEY = "sidepanel:showTab";
+
 export const GUIDE_CHANGED_KEY = "sidepanel:guideChanged";
 
 // Must be called straight from a click: chrome.sidePanel.open needs the

@@ -19,6 +19,8 @@ const options = {
     sidepanel: "src/sidepanel/sidepanel.ts",
     report: "src/report/report.ts",
     options: "src/options/options.ts",
+    replay: "src/replay/replay.ts",
+    create: "src/create/create.ts",
     // Content scripts: the hook runs in the page's own world (to see its
     // console and requests), the recorder in the extension's isolated world.
     "content/pageHook": "src/content/pageHook.ts",

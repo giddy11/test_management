@@ -9,3 +9,11 @@ main { display: flex; flex-direction: column; gap: 12px; }
 .work-item .icon { width: 18px; text-align: center; flex: none; }
 .work-item .title { font-weight: 500; }
 .who { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+.split { display: flex; gap: 6px; }
+.report-alt { font-size: 16px; padding: 8px 12px; }
+.quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.quick button { flex-direction: column; gap: 2px; padding: 8px 4px; font-size: 12px; }
+.quick .icon { font-size: 18px; }
+.retest-banner { width: 100%; display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border: none; border-radius: var(--radius); color: #fff; background: linear-gradient(135deg, #16794c, #1f9d6a); white-space: normal; }
+.retest-banner:hover:not(:disabled) { background: linear-gradient(135deg, #136a42, #1a8a5d); }
+.retest-banner .icon { font-size: 20px; }

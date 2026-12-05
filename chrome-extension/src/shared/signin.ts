@@ -1,8 +1,9 @@
 // src/shared/signin.ts
 // The sign-in form, used by the popup, the side panel and the report page.
-// Email and password, like the VS Code extension. Accounts that only use
-// Google sign-in have no password and can't sign in here yet.
+// Email and password, or through the web app (works with Google sign-in):
+// the web app hands the extension a session of its own (background/connect.ts).
 import { errorText, signIn, storedEmail } from "./api";
+import { send } from "./messages";
 import { h } from "./dom";
 import { endpoints } from "./settings";
 
@@ -12,6 +13,15 @@ export async function signInForm(onDone: () => void): Promise<HTMLElement> {
   const password = h("input", { type: "password", autocomplete: "current-password", required: true });
   const error = h("div", { class: "notice bad hidden", role: "alert" });
   const submit = h("button", { type: "submit", class: "primary block" }, "Sign in");
+  const web = h("button", { type: "button", class: "block" }, h("img", { src: "icons/icon16.png", alt: "" }), "Sign in with the ServiceDesk4u website");
+  const webNote = h("div", { class: "notice info hidden" });
+  web.addEventListener("click", async () => {
+    web.disabled = true;
+    const reply = await send({ type: "auth:web" });
+    web.disabled = false;
+    webNote.textContent = reply.ok ? "Finish signing in in the tab that just opened. This updates by itself once you're in." : reply.error ?? "Couldn't open the website.";
+    webNote.classList.remove("hidden");
+  });
 
   const form = h(
     "form",
@@ -39,10 +49,13 @@ export async function signInForm(onDone: () => void): Promise<HTMLElement> {
     h("label", { class: "field" }, "Password", password),
     error,
     submit,
+    h("div", { class: "or" }, "or"),
+    web,
+    webNote,
     h(
       "p",
       { class: "muted small" },
-      "Use your ServiceDesk4u email and password. Accounts that only sign in with Google can't sign in here yet. ",
+      "Sign in with Google? Use the website button: it signs you in the usual way and connects the extension. ",
       h("a", { onclick: () => chrome.runtime.openOptionsPage() }, "Settings")
     )
   );

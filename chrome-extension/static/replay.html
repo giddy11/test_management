@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Session replay · ServiceDesk4u</title>
+    <link rel="icon" href="icons/icon32.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="replay.css" />
+    <style>
+      body { background: var(--bg-soft); }
+      .top { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--bg); border-bottom: 1px solid var(--border); }
+      .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 16px 20px; align-items: start; }
+      @media (max-width: 1000px) { .wrap { grid-template-columns: 1fr; } }
+      #player { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; overflow: hidden; }
+      .events { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); max-height: 80vh; overflow: auto; }
+      .events h2 { padding: 10px 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); }
+      .ev { display: grid; grid-template-columns: 44px 1fr; gap: 6px; padding: 6px 12px; border: none; background: none; width: 100%; text-align: left; cursor: pointer; border-bottom: 1px solid var(--border); font-size: 12px; }
+      .ev:hover { background: var(--bg-soft); }
+      .ev.now { background: var(--brand-soft); }
+      .ev .t { color: var(--muted); font-variant-numeric: tabular-nums; }
+      .ev.error { color: var(--bad); }
+      .ev.request { color: var(--warn); }
+    </style>
+  </head>
+  <body>
+    <header class="top brandbar">
+      <img src="icons/icon32.png" alt="" />
+      <span class="name">Session replay</span>
+      <span id="title" class="muted small ellipsis grow"></span>
+    </header>
+    <div class="wrap">
+      <div id="player"><div class="loading"><span class="spinner"></span> Loading the replay…</div></div>
+      <aside class="events" id="events"></aside>
+    </div>
+    <script src="replay.js"></script>
+  </body>
+</html>

@@ -36,6 +36,9 @@ router.post("/forgot-password", publicRoute("Password reset"), authRateLimiter, 
 router.post("/reset-password", publicRoute("Password reset"), authRateLimiter, validate(resetPasswordSchema), AuthController.resetPassword);
 
 router.post("/logout", authMiddleware, requireAuthenticatedOnly("Own session"), validate(logoutSchema), AuthController.logout);
+// A session of its own for the Chrome extension, handed over by the web app's
+// /connect-extension page (so Google sign-in works there too).
+router.post("/extension-session", authMiddleware, requireAuthenticatedOnly("Own session"), authRateLimiter, AuthController.extensionSession);
 router.get("/me", authMiddleware, requireAuthenticatedOnly("Own account"), AuthController.me);
 router.patch("/change-password", authMiddleware, requireAuthenticatedOnly("Own password"), validate(changePasswordSchema), AuthController.changePassword);
 router.patch("/profile", authMiddleware, requireAuthenticatedOnly("Own profile"), validate(updateProfileSchema), AuthController.updateProfile);

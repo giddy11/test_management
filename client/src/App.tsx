@@ -34,6 +34,7 @@ const BugDetailPage = lazy(() => import("@/pages/bugs/BugDetailPage"))
 const OrganizationsPage = lazy(() => import("@/pages/OrganizationsPage"))
 const SettingsPage = lazy(() => import("@/pages/SettingsPage"))
 const MyWorkPage = lazy(() => import("@/pages/MyWorkPage"))
+const ConnectExtensionPage = lazy(() => import("@/pages/auth/ConnectExtensionPage"))
 const WhatsAppWidgetPage = lazy(() => import("@/pages/widget/WhatsAppWidgetPage"))
 const LandingPage = lazy(() => import("@/pages/public/LandingPage"))
 const PrivacyPage = lazy(() => import("@/pages/public/PrivacyPage"))
@@ -104,6 +105,10 @@ export default function App() {
 
               {/* Everything below requires a verified email */}
               <Route element={<RequireVerified />}>
+                {/* Hands the ServiceDesk4u Chrome extension a session of its own,
+                    so people who sign in with Google can use it too */}
+                <Route path="/connect-extension" element={<ConnectExtensionPage />} />
+
                 {/* Reachable by every authenticated role, including IT supporters */}
                 <Route element={<DashboardLayout />}>
                   <Route path="/settings" element={<SettingsPage />} />

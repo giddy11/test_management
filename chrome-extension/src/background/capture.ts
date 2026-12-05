@@ -1,43 +1,42 @@
 // src/background/capture.ts
-// Taking a capture of the page being tested: a screenshot of what's visible,
-// the browser and window details, and what the recorder saw. It's saved in
-// chrome.storage.session and opened in report.html#<id>, where the tester
-// marks up the screenshot and writes the bug.
+// Taking a capture of the page being tested: a screenshot (what's visible, or
+// the whole page), the browser and window details, what the recorder saw, and
+// the session replay of the last 30–60 seconds. Saved in IndexedDB (see
+// captureStore.ts) and opened in report.html#<id>.
 //
-// The screenshot needs Chrome's activeTab grant, which comes from clicking
-// the toolbar icon, the keyboard shortcut or the right-click menu. A capture
-// started from the side panel may not have it; then the report page offers
-// to take the screenshot another way.
-import type { CaptureReply } from "../shared/messages";
-import type { Capture, GuideContext, PageInfo } from "../shared/types";
+// Screenshots need Chrome's activeTab grant (clicking the toolbar icon, the
+// shortcut or the right-click menu; it lasts until the tab navigates) or the
+// optional "all sites" access the tester can switch on in Settings so the
+// side panel and the report page can take them too.
+import type { CaptureReply, RetakeReply } from "../shared/messages";
+import { saveCapture, getCapture, updateCapture } from "../shared/captureStore";
+import type { Capture, EvidenceTarget, GuideContext, PageInfo, RunContext } from "../shared/types";
 import { read } from "./logs";
 import { isRecording } from "./sites";
 
-const INDEX_KEY = "captures";
-const KEEP = 3; // screenshots are big; storage.session holds 10 MB in all
+export interface CaptureOptions {
+  guide?: GuideContext | null;
+  run?: RunContext | null;
+  evidenceFor?: EvidenceTarget | null;
+  selectionText?: string | null;
+  fullPage?: boolean;
+}
 
-export async function capture(tab: chrome.tabs.Tab, opts: { guide?: GuideContext | null; selectionText?: string | null } = {}): Promise<CaptureReply> {
+export async function capture(tab: chrome.tabs.Tab, opts: CaptureOptions = {}): Promise<CaptureReply> {
   if (tab.id === undefined) return { ok: false, error: "No page to capture." };
   const url = tab.url ?? "";
   const capturable = /^https?:/i.test(url);
 
-  let screenshot: string | null = null;
-  let screenshotError: string | null = null;
-  if (capturable) {
-    try {
-      screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
-    } catch (e) {
-      screenshotError = e instanceof Error ? e.message : String(e);
-    }
-  } else {
-    screenshotError = "Chrome doesn't let extensions capture this kind of page.";
-  }
+  // The replay first: it's the moments *before* the click that matter.
+  const replayPromise = capturable ? replayFrom(tab.id) : Promise.resolve(null);
+  const shot = capturable ? await screenshot(tab, Boolean(opts.fullPage)) : { dataUrl: null, fullPage: false, error: "Chrome doesn't let extensions capture this kind of page." };
 
-  const [page, browser, log, recording] = await Promise.all([
+  const [page, browser, log, recording, replay] = await Promise.all([
     capturable ? pageInfo(tab.id) : Promise.resolve(null),
     browserDescription(),
     read(tab.id),
     isRecording(url),
+    replayPromise,
   ]);
 
   const item: Capture = {
@@ -46,22 +45,21 @@ export async function capture(tab: chrome.tabs.Tab, opts: { guide?: GuideContext
     tabId: tab.id,
     url,
     title: tab.title ?? "",
-    screenshot,
-    screenshotError,
+    screenshot: shot.dataUrl,
+    screenshotError: shot.error,
+    fullPage: shot.fullPage,
     browser,
     page,
     log,
     recording,
     guide: opts.guide ?? null,
+    run: opts.run ?? null,
+    evidenceFor: opts.evidenceFor ?? null,
     selectionText: opts.selectionText?.slice(0, 2000) ?? null,
+    replay: replay?.json ?? null,
+    replayInfo: replay ? { events: replay.events, seconds: replay.seconds } : null,
   };
-
-  try {
-    await save(item);
-  } catch {
-    // Too big for session storage (a very large screen): keep the rest.
-    await save({ ...item, screenshot: null, screenshotError: "The screenshot was too large to keep." });
-  }
+  await saveCapture(item);
 
   await chrome.tabs.create({
     url: chrome.runtime.getURL(`report.html#${item.id}`),
@@ -72,12 +70,152 @@ export async function capture(tab: chrome.tabs.Tab, opts: { guide?: GuideContext
   return { ok: true, captureId: item.id };
 }
 
-async function save(item: Capture): Promise<void> {
-  const index = ((await chrome.storage.session.get(INDEX_KEY))[INDEX_KEY] as string[] | undefined) ?? [];
-  const next = [...index.filter((id) => id !== item.id), item.id];
-  const dropped = next.slice(0, Math.max(0, next.length - KEEP));
-  if (dropped.length) await chrome.storage.session.remove(dropped.map((id) => `capture:${id}`));
-  await chrome.storage.session.set({ [`capture:${item.id}`]: item, [INDEX_KEY]: next.slice(-KEEP) });
+// From the report page: take the screenshot again (visible part or whole
+// page) from the tab the capture came from. That tab is brought to the front
+// for a moment, because Chrome only screenshots the tab on show.
+export async function retake(captureId: string, fullPage: boolean, reportTabId: number | undefined): Promise<RetakeReply> {
+  const item = await getCapture(captureId);
+  if (!item?.tabId) return { ok: false, error: "The page this capture came from isn't known any more." };
+  let tab: chrome.tabs.Tab;
+  try {
+    tab = await chrome.tabs.get(item.tabId);
+  } catch {
+    return { ok: false, error: "The tab you were testing in was closed." };
+  }
+  await chrome.tabs.update(tab.id!, { active: true });
+  await sleep(350);
+  const shot = await screenshot(tab, fullPage);
+  if (reportTabId !== undefined) await chrome.tabs.update(reportTabId, { active: true }).catch(() => undefined);
+  if (!shot.dataUrl) return { ok: false, error: shot.error ?? "Couldn't take the screenshot.", needsPermission: shot.needsPermission };
+  await updateCapture(captureId, { screenshot: shot.dataUrl, screenshotError: null, fullPage: shot.fullPage });
+  return { ok: true, fullPage: shot.fullPage, note: shot.note };
+}
+
+interface Shot {
+  dataUrl: string | null;
+  fullPage: boolean;
+  error: string | null;
+  needsPermission?: boolean;
+  note?: string;
+}
+
+async function screenshot(tab: chrome.tabs.Tab, fullPage: boolean): Promise<Shot> {
+  try {
+    if (fullPage) return await fullPageScreenshot(tab);
+    return { dataUrl: await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }), fullPage: false, error: null };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    const needsPermission = /activeTab|all_urls|permission|Cannot access/i.test(message);
+    return {
+      dataUrl: null,
+      fullPage: false,
+      error: needsPermission ? "Chrome only lets the extension screenshot a page right after you click its icon, use the shortcut or right-click the page." : message,
+      needsPermission,
+    };
+  }
+}
+
+// ── Full page: scroll, capture each screenful, stitch ────────────────────────
+
+const MAX_CANVAS_PX = 16_000; // well inside Chrome's canvas limits
+const CAPTURE_GAP_MS = 550; // Chrome allows two captureVisibleTab calls a second
+
+async function fullPageScreenshot(tab: chrome.tabs.Tab): Promise<Shot> {
+  const tabId = tab.id!;
+  const [{ result: m } = { result: null }] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: () => {
+      const el = document.scrollingElement ?? document.documentElement;
+      return { scrollHeight: el.scrollHeight, viewHeight: window.innerHeight, viewWidth: window.innerWidth, x: window.scrollX, y: window.scrollY, dpr: window.devicePixelRatio };
+    },
+  });
+  if (!m) throw new Error("Couldn't measure the page.");
+  if (m.scrollHeight <= m.viewHeight + 4) {
+    const visible = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    return { dataUrl: visible, fullPage: false, error: null, note: "This page doesn't scroll (its content scrolls inside a panel), so the visible part was captured." };
+  }
+
+  const cssHeight = Math.min(m.scrollHeight, Math.floor(MAX_CANVAS_PX / m.dpr));
+  const truncated = cssHeight < m.scrollHeight;
+  let canvas: OffscreenCanvas | null = null;
+  let ctx: OffscreenCanvasRenderingContext2D | null = null;
+  let lastCapture = 0;
+
+  try {
+    for (let y = 0, i = 0; y < cssHeight; y += m.viewHeight, i++) {
+      const [{ result: actualY } = { result: y }] = await chrome.scripting.executeScript({
+        target: { tabId },
+        args: [y, i > 0],
+        func: (top: number, hideFixed: boolean) => {
+          const w = window as Window & { __sd4uHidden?: [HTMLElement, string, string][] };
+          window.scrollTo({ top, left: 0, behavior: "instant" as ScrollBehavior });
+          // Fixed headers and floating buttons would repeat on every screenful:
+          // keep them on the first one only.
+          if (hideFixed && !w.__sd4uHidden) {
+            w.__sd4uHidden = [];
+            for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
+              const position = getComputedStyle(el).position;
+              if (position === "fixed" || position === "sticky") {
+                w.__sd4uHidden.push([el, el.style.getPropertyValue("visibility"), el.style.getPropertyPriority("visibility")]);
+                el.style.setProperty("visibility", "hidden", "important");
+              }
+            }
+          }
+          return window.scrollY;
+        },
+      });
+      await sleep(Math.max(i === 0 ? 150 : 350, CAPTURE_GAP_MS - (Date.now() - lastCapture)));
+      const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+      lastCapture = Date.now();
+      const bitmap = await createImageBitmap(await (await fetch(dataUrl)).blob());
+      const scale = bitmap.width / m.viewWidth;
+      if (!canvas) {
+        canvas = new OffscreenCanvas(bitmap.width, Math.round(cssHeight * scale));
+        ctx = canvas.getContext("2d");
+      }
+      ctx!.drawImage(bitmap, 0, Math.round((actualY ?? y) * scale));
+      bitmap.close();
+    }
+  } finally {
+    await chrome.scripting
+      .executeScript({
+        target: { tabId },
+        args: [m.x, m.y],
+        func: (x: number, y: number) => {
+          const w = window as Window & { __sd4uHidden?: [HTMLElement, string, string][] };
+          for (const [el, value, priority] of w.__sd4uHidden ?? []) {
+            if (value) el.style.setProperty("visibility", value, priority);
+            else el.style.removeProperty("visibility");
+          }
+          delete w.__sd4uHidden;
+          window.scrollTo({ top: y, left: x, behavior: "instant" as ScrollBehavior });
+        },
+      })
+      .catch(() => undefined);
+  }
+
+  const blob = await canvas!.convertToBlob({ type: "image/png" });
+  return {
+    dataUrl: await blobToDataUrl(blob),
+    fullPage: true,
+    error: null,
+    note: truncated ? `The page is very long; the first ${cssHeight.toLocaleString()} pixels were captured.` : undefined,
+  };
+}
+
+// ── Replay, page details, browser ────────────────────────────────────────────
+
+async function replayFrom(tabId: number): Promise<{ json: string; events: number; seconds: number } | null> {
+  try {
+    const reply = (await Promise.race([chrome.tabs.sendMessage(tabId, { type: "replay:get" }), sleep(5000).then(() => null)])) as {
+      json: string;
+      events: number;
+      seconds: number;
+    } | null;
+    return reply && typeof reply.json === "string" && reply.events > 1 ? reply : null;
+  } catch {
+    return null; // no recorder on this page (recording off, or the page loaded before it was turned on)
+  }
 }
 
 async function pageInfo(tabId: number): Promise<PageInfo | null> {
@@ -93,7 +231,7 @@ async function pageInfo(tabId: number): Promise<PageInfo | null> {
     });
     return (result?.result as PageInfo | undefined) ?? null;
   } catch {
-    return null; // no access to the page (no activeTab grant from the side panel)
+    return null;
   }
 }
 
@@ -125,4 +263,15 @@ export async function browserDescription(): Promise<string> {
         ? `macOS ${values.platformVersion?.split(".").slice(0, 2).join(".") ?? ""}`.trim()
         : platform || "Unknown OS";
   return `${name} ${version} · ${os}`.replace(/\s+/g, " ").trim();
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 }

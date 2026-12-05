@@ -15,16 +15,15 @@ export async function recordingSites(): Promise<string[]> {
   return ((await chrome.storage.local.get(SITES_KEY))[SITES_KEY] as string[] | undefined) ?? [];
 }
 
-async function grantedOrigins(): Promise<Set<string>> {
-  const all = await chrome.permissions.getAll();
-  return new Set(all.origins ?? []);
-}
+// Covered by a grant for that site, or by "all sites" if the tester gave it.
+const permitted = (pattern: string) => chrome.permissions.contains({ origins: [pattern] }).catch(() => false);
 
 // Sites that are both turned on and still permitted (the user can take the
 // permission away in chrome://extensions at any time).
 export async function activeSites(): Promise<string[]> {
-  const [sites, granted] = await Promise.all([recordingSites(), grantedOrigins()]);
-  return sites.filter((s) => granted.has(s));
+  const sites = await recordingSites();
+  const ok = await Promise.all(sites.map(permitted));
+  return sites.filter((_, i) => ok[i]);
 }
 
 export async function isRecording(url: string | undefined): Promise<boolean> {
@@ -33,7 +32,7 @@ export async function isRecording(url: string | undefined): Promise<boolean> {
 }
 
 export async function enableSite(pattern: string, tabId?: number): Promise<{ ok: boolean; error?: string }> {
-  if (!(await grantedOrigins()).has(pattern)) return { ok: false, error: "Chrome didn't give access to this site." };
+  if (!(await permitted(pattern))) return { ok: false, error: "Chrome didn't give access to this site." };
   const sites = await recordingSites();
   if (!sites.includes(pattern)) await chrome.storage.local.set({ [SITES_KEY]: [...sites, pattern] });
   await syncContentScripts();

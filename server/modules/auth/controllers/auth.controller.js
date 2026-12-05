@@ -72,6 +72,17 @@ class AuthController {
     }
   }
 
+  static async extensionSession(req, res, next) {
+    try {
+      const { user, tokens } = await AuthService.Instance.extensionSession(req.user.id);
+      res
+        .status(200)
+        .json(ApiResponse.ok("Extension connected", toAuthResponse(user, tokens)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async refresh(req, res, next) {
     try {
       const { user, tokens } = await AuthService.Instance.refresh(

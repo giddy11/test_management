@@ -1,13 +1,15 @@
 // src/popup/popup.ts
-// The toolbar popup: report a bug on this page, turn recording on for this
-// site, open the testing guides, and the work assigned to you.
+// The toolbar popup: report a bug on this page (visible part or the whole
+// page), turn recording and replay on for this site, start a feature or IT
+// request, open the side panel, fixes waiting for a retest, and the work
+// assigned to you.
 import { errorText, getClient, onAuthChanged, signOut, storedEmail } from "../shared/api";
 import { $, clear, h, openTab } from "../shared/dom";
 import { PENDING_SITE_KEY, send, type SiteStatus } from "../shared/messages";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
 import type { WorkItem } from "../shared/types";
-import { KIND_ICON, KIND_LABEL, openSidePanel, workItemPath } from "../shared/work";
+import { KIND_ICON, KIND_LABEL, SHOW_TAB_KEY, openSidePanel, workItemPath } from "../shared/work";
 
 const main = $("#main");
 $("#settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
@@ -33,26 +35,29 @@ async function render(): Promise<void> {
   const work = h("section", { class: "stack" }, h("div", { class: "loading" }, h("span", { class: "spinner" }), "Loading your work…"));
 
   const capturable = Boolean(tab?.url && /^https?:/i.test(tab.url));
-  const report = h(
+  const doCapture = async (button: HTMLButtonElement, fullPage: boolean) => {
+    const label = button.textContent;
+    report.disabled = whole.disabled = true;
+    button.textContent = fullPage ? "Scrolling…" : "Capturing…";
+    const reply = await send({ type: "capture", tabId: tab?.id, fullPage });
+    if (reply.ok) window.close();
+    else {
+      report.disabled = whole.disabled = false;
+      button.textContent = label;
+      site.prepend(h("div", { class: "notice bad" }, reply.error));
+    }
+  };
+  const report: HTMLButtonElement = h(
     "button",
-    {
-      class: "primary block report",
-      disabled: !capturable,
-      title: capturable ? "Screenshot this page and write the bug" : "Open the page you're testing first",
-      onclick: async () => {
-        report.disabled = true;
-        report.textContent = "Capturing…";
-        const reply = await send({ type: "capture", tabId: tab?.id });
-        if (reply.ok) window.close();
-        else {
-          report.disabled = false;
-          report.textContent = "🐞 Report a bug on this page";
-          site.prepend(h("div", { class: "notice bad" }, reply.error));
-        }
-      },
-    },
+    { class: "primary grow report", disabled: !capturable, title: capturable ? "Screenshot this page and write the bug" : "Open the page you're testing first", onclick: () => void doCapture(report, false) },
     "🐞 Report a bug on this page"
   );
+  const whole: HTMLButtonElement = h("button", { class: "report-alt", disabled: !capturable, title: "Screenshot the whole page, top to bottom", onclick: () => void doCapture(whole, true) }, "📜");
+  const create = (kind: "feature" | "it") => async () => {
+    await send({ type: "create:open", kind, url: capturable ? tab?.url : "", title: capturable ? tab?.title : "" });
+    window.close();
+  };
+  const retest = h("div");
 
   clear(
     main,
@@ -62,18 +67,48 @@ async function render(): Promise<void> {
       h("span", { class: "muted ellipsis" }, email ?? "Signed in"),
       h("button", { class: "link small", onclick: async () => (await signOut(), void send({ type: "badge:refresh" })) }, "Sign out")
     ),
-    h("div", { class: "stack" }, report, h("div", { class: "muted small" }, "Shortcut: ", h("span", { class: "kbd" }, "Alt"), "+", h("span", { class: "kbd" }, "Shift"), "+", h("span", { class: "kbd" }, "B"), " · or right-click the page")),
+    h("div", { class: "stack" }, h("div", { class: "split" }, report, whole), h("div", { class: "muted small" }, "Shortcut: ", h("span", { class: "kbd" }, "Alt"), "+", h("span", { class: "kbd" }, "Shift"), "+", h("span", { class: "kbd" }, "B"), " · 📜 whole page · or right-click the page")),
     site,
+    retest,
     h(
-      "button",
-      { class: "block", onclick: () => tab && void openSidePanel(tab.windowId).then(() => window.close()) },
-      "📋 Testing guides (side panel)"
+      "div",
+      { class: "quick" },
+      h("button", { onclick: () => tab && void openSidePanel(tab.windowId).then(() => window.close()) }, h("span", { class: "icon" }, "🗂️"), "Side panel"),
+      h("button", { onclick: create("feature") }, h("span", { class: "icon" }, "💡"), "Feature idea"),
+      h("button", { onclick: create("it") }, h("span", { class: "icon" }, "🖥️"), "IT request")
     ),
     work
   );
 
   if (tab?.id !== undefined) void renderSite(site, tab);
   void renderWork(work, appUrl, tab?.windowId);
+  if (tab) void renderRetest(retest, tab.windowId);
+}
+
+// Fixes to the bugs you reported, waiting for you to check them.
+async function renderRetest(box: HTMLElement, windowId: number): Promise<void> {
+  const client = await getClient();
+  const summary = await client?.myWorkSummary().catch(() => null);
+  if (!summary) return;
+  const n = summary.reported.filter((k) => k.kind === "bug" || k.kind === "feature_request").reduce((s, k) => s + k.waiting, 0);
+  if (!n) return;
+  clear(
+    box,
+    h(
+      "button",
+      {
+        class: "retest-banner",
+        onclick: () => {
+          // Open first (needs the click), then say which tab.
+          void openSidePanel(windowId).then(() => window.close());
+          void chrome.storage.session.set({ [SHOW_TAB_KEY]: { tab: "retest", at: Date.now() } });
+        },
+      },
+      h("span", { class: "icon" }, "🔁"),
+      h("span", { class: "grow" }, h("strong", {}, `${n} fix${n === 1 ? " is" : "es are"} waiting for you`), h("div", { class: "small" }, "Check they work, or send them back with a replay.")),
+      h("span", {}, "→")
+    )
+  );
 }
 
 async function renderSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise<void> {
@@ -98,7 +133,7 @@ async function renderSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise<void
       h(
         "div",
         { class: "row between" },
-        h("div", { class: "grow" }, h("div", {}, h("span", { class: "badge ok" }, "● Recording"), " ", h("strong", {}, host)), h("div", { class: "muted small" }, `${errors} error${errors === 1 ? "" : "s"} · ${failedRequests} failed request${failedRequests === 1 ? "" : "s"} · ${steps} step${steps === 1 ? "" : "s"} so far`)),
+        h("div", { class: "grow" }, h("div", {}, h("span", { class: "badge ok" }, status.replay ? "● Recording + replay" : "● Recording"), " ", h("strong", {}, host)), h("div", { class: "muted small" }, `${errors} error${errors === 1 ? "" : "s"} · ${failedRequests} failed request${failedRequests === 1 ? "" : "s"} · ${steps} step${steps === 1 ? "" : "s"} so far`)),
         h(
           "button",
           {
@@ -142,7 +177,7 @@ async function renderSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise<void
     h(
       "div",
       { class: "row between" },
-      h("div", { class: "grow" }, h("div", {}, "Record on ", h("strong", {}, host), "?"), h("div", { class: "muted small" }, "Console errors, failed requests and your clicks are kept for 20 minutes and attached to bugs you report. Nothing you type is recorded.")),
+      h("div", { class: "grow" }, h("div", {}, "Record on ", h("strong", {}, host), "?"), h("div", { class: "muted small" }, "Console errors, failed requests, your clicks and a short replay are kept in your browser and attached to bugs you report. Nothing you type is recorded.")),
       turnOn
     )
   );

@@ -50,6 +50,27 @@
     </section>
 
     <section class="card">
+      <h2>Session replay</h2>
+      <p class="muted small">On recorded sites, the extension keeps a replay of the last 30–60 seconds: what was on screen and what you did, so a developer can watch the bug happen instead of guessing. It stays in your browser until you attach it to a bug, and you can watch it before you send it.</p>
+      <div class="stack">
+        <label class="choice"><input type="checkbox" id="replay" /> <span>Keep a replay on recorded sites</span></label>
+        <label class="choice"><input type="checkbox" id="replayMaskText" /> <span>Hide all page text in replays<br /><span class="muted small">What's typed in fields is always hidden. Turn this on for pages that show customer or personal data.</span></span></label>
+        <p class="muted small">To leave a part of your app out of replays completely, add <code>data-servicedesk4u-block</code> to its HTML.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Desktop notifications</h2>
+      <label class="choice"><input type="checkbox" id="notifications" /> <span>Show ServiceDesk4u notifications on the desktop<br /><span class="muted small">A fix ready for you to retest, an SLA about to breach, an approval waiting: the same ones as the bell in the web app, checked every minute.</span></span></label>
+      <span id="prefs-status" class="small muted"></span>
+    </section>
+
+    <section class="card">
+      <h2>Screenshots on any site</h2>
+      <div id="shots"></div>
+    </section>
+
+    <section class="card">
       <h2>Keyboard shortcut</h2>
       <p class="small">Report a bug on the page you're on: <strong>Alt+Shift+B</strong>. <a id="shortcuts">Change it</a></p>
     </section>

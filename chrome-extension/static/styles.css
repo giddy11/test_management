@@ -127,3 +127,15 @@ label.field > span.hint { font-weight: 400; color: var(--muted); }
 .spinner { width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--brand); border-radius: 50%; animation: spin 0.8s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading { display: flex; align-items: center; gap: 8px; color: var(--muted); padding: 12px 0; }
+
+/* v2 */
+button.warn { border-color: var(--warn); color: var(--warn); }
+button.warn.on { background: var(--warn); color: #fff; }
+button.small.on:not(.ok):not(.bad):not(.warn) { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+label.choice { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
+.empty { text-align: center; padding: 24px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.empty .big { font-size: 28px; }
+.ai-card { border: 1px solid transparent; border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: linear-gradient(var(--bg), var(--bg)) padding-box, linear-gradient(135deg, #7c5cff, var(--brand), #16a3b8) border-box; }
+.expected-box { background: var(--ok-soft); border-radius: 6px; padding: 6px 8px; }
+.or { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--border); }

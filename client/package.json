@@ -37,6 +37,7 @@
     "react-phone-number-input": "^3.4.17",
     "react-router-dom": "^7.18.0",
     "recharts": "^3.9.0",
+    "rrweb-player": "^2.3.1",
     "socket.io-client": "^4.8.3",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.6.0",

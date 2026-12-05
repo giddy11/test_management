@@ -9,7 +9,17 @@
 // Each event is handed to recorder.ts as a JSON string on a window event; the
 // recorder passes it to the background, which keeps the last few minutes.
 // Nothing here changes what the page does: every wrapper calls the original.
+//
+// It also keeps the session replay (rrweb): the page's DOM and every change
+// to it, mouse moves, clicks and scrolls, for the last 30–60 seconds. It runs
+// here rather than in the isolated world because CSS-in-JS libraries style
+// pages through the page's own CSSOM calls, which only this world sees.
+// Every input's value is masked; with "hide page text" on, all text is too.
+// The replay stays in this page's memory until a bug is reported.
+import { record } from "rrweb";
+import type { eventWithTime } from "@rrweb/types";
 import type { RecorderEvent } from "../shared/types";
+import { REPLAY_CONFIG, REPLAY_HELLO, REPLAY_REQUEST, REPLAY_RESPONSE, type ReplayConfig } from "./bridge";
 
 const EVENT = "__servicedesk4u_recorder";
 const MAX_TEXT = 600;
@@ -110,6 +120,74 @@ declare global {
     };
   }
   window.addEventListener("popstate", navigated);
+
+  // ── Session replay ─────────────────────────────────────────────────────────
+  // Two segments: the one being written and the one before it. A fresh full
+  // snapshot starts a new segment every 30 seconds, so the replay always
+  // begins with a snapshot and covers 30 to 60 seconds.
+  let segments: eventWithTime[][] = [];
+  let stopReplay: (() => void) | undefined;
+  const MAX_EVENTS_PER_SEGMENT = 40_000;
+
+  const startReplay = (cfg: ReplayConfig) => {
+    segments = [[]];
+    stopReplay =
+      record({
+        emit(event, isCheckout) {
+          if (isCheckout) {
+            segments.push([]);
+            if (segments.length > 2) segments.shift();
+          }
+          const current = segments[segments.length - 1]!;
+          if (current.length < MAX_EVENTS_PER_SEGMENT) current.push(event);
+        },
+        checkoutEveryNms: 30_000,
+        maskAllInputs: true,
+        maskTextSelector: cfg.maskText ? "*" : undefined,
+        blockSelector: "[data-servicedesk4u-block]",
+        slimDOMOptions: true,
+        inlineStylesheet: true,
+        recordCanvas: false,
+        collectFonts: false,
+        sampling: { mousemove: 60, scroll: 150, input: "last" },
+        errorHandler: () => true, // a recording problem must never break the page
+      }) ?? undefined;
+  };
+
+  window.addEventListener(REPLAY_CONFIG, (e) => {
+    const detail = (e as CustomEvent).detail;
+    if (typeof detail !== "string") return;
+    let cfg: ReplayConfig;
+    try {
+      cfg = JSON.parse(detail) as ReplayConfig;
+    } catch {
+      return;
+    }
+    if (cfg.replay && !stopReplay) startReplay(cfg);
+    else if (!cfg.replay && stopReplay) {
+      stopReplay();
+      stopReplay = undefined;
+      segments = [];
+    }
+  });
+
+  // Answered as "nonce\nevents\nseconds\njson", so the (large) JSON isn't
+  // escaped a second time.
+  window.addEventListener(REPLAY_REQUEST, (e) => {
+    const nonce = (e as CustomEvent).detail;
+    if (typeof nonce !== "string") return;
+    const events = segments.flat();
+    const seconds = events.length > 1 ? Math.round((events[events.length - 1]!.timestamp - events[0]!.timestamp) / 1000) : 0;
+    let json = "";
+    try {
+      json = events.length ? JSON.stringify(events) : "";
+    } catch {
+      json = "";
+    }
+    window.dispatchEvent(new CustomEvent(REPLAY_RESPONSE, { detail: `${nonce}\n${json ? events.length : 0}\n${seconds}\n${json}` }));
+  });
+
+  window.dispatchEvent(new CustomEvent(REPLAY_HELLO));
 
   // ── Helpers ────────────────────────────────────────────────────────────────
   function cleanUrl(raw: string): string {

@@ -6,7 +6,9 @@
 //     reproduce": "Click the "Save" button", "Type in the "Email" field",
 //     "Choose "Lagos" in "City"". What was typed is never recorded, only
 //     which field; password fields are named but nothing more.
+import { getSettings, onSettingsChanged } from "../shared/settings";
 import type { RecorderEvent } from "../shared/types";
+import { REPLAY_CONFIG, REPLAY_HELLO, REPLAY_REQUEST, REPLAY_RESPONSE, type ReplayConfig } from "./bridge";
 
 const EVENT = "__servicedesk4u_recorder";
 const MAX_EVENTS_PER_SECOND = 30;
@@ -59,6 +61,40 @@ declare global {
     }
   };
   window.addEventListener(EVENT, onHookEvent);
+
+  // ── Session replay: settings to the hook, the replay to the background ─────
+  const sendConfig = async () => {
+    try {
+      const s = await getSettings();
+      window.dispatchEvent(new CustomEvent(REPLAY_CONFIG, { detail: JSON.stringify({ replay: s.replay, maskText: s.replayMaskText } satisfies ReplayConfig) }));
+    } catch {
+      /* orphaned after an extension reload */
+    }
+  };
+  window.addEventListener(REPLAY_HELLO, () => void sendConfig());
+  void sendConfig();
+  onSettingsChanged(() => void sendConfig());
+
+  chrome.runtime.onMessage.addListener((message: { type?: string }, _sender, sendResponse) => {
+    if (message?.type !== "replay:get") return false;
+    const nonce = crypto.randomUUID();
+    const timer = setTimeout(() => {
+      window.removeEventListener(REPLAY_RESPONSE, onReply);
+      sendResponse(null);
+    }, 4000);
+    const onReply = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (typeof detail !== "string" || !detail.startsWith(`${nonce}\n`)) return;
+      clearTimeout(timer);
+      window.removeEventListener(REPLAY_RESPONSE, onReply);
+      const [, events, seconds] = detail.split("\n", 3);
+      const json = detail.slice(detail.indexOf("\n", detail.indexOf("\n", nonce.length + 1) + 1) + 1);
+      sendResponse(Number(events) > 0 ? { json, events: Number(events), seconds: Number(seconds) } : null);
+    };
+    window.addEventListener(REPLAY_RESPONSE, onReply);
+    window.dispatchEvent(new CustomEvent(REPLAY_REQUEST, { detail: nonce }));
+    return true;
+  });
 
   // A full page load is a step too ("Open /contacts").
   step(`Open ${location.pathname}${location.search ? "?…" : ""}`);

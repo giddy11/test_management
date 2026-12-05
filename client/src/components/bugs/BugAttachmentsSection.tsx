@@ -1,5 +1,5 @@
-import { useRef, useState } from "react"
-import { Upload, Trash2, Paperclip, FileText } from "lucide-react"
+import { lazy, Suspense, useRef, useState } from "react"
+import { Upload, Trash2, Paperclip, FileText, PlayCircle } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
@@ -13,6 +13,12 @@ import { ApiError } from "@/transport/http"
 import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, fileBadge, isImageAttachment } from "@/lib/attachments"
 import type { BugAttachment } from "@/types/bug.types"
 
+// Only fetched when someone opens a replay (rrweb-player is large).
+const SessionReplayDialog = lazy(() => import("./SessionReplayDialog"))
+
+// A session replay the ServiceDesk4u Chrome extension attached.
+const isReplay = (a: BugAttachment) => /^session-replay.*.zip$/i.test(a.fileName)
+
 function prettySize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
@@ -25,6 +31,7 @@ export function BugAttachmentsSection({ bugId }: { bugId: string }) {
   const upload = useUploadBugAttachments(bugId)
   const del = useDeleteBugAttachment(bugId)
   const [deleting, setDeleting] = useState<BugAttachment | null>(null)
+  const [watching, setWatching] = useState<BugAttachment | null>(null)
 
   const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
@@ -65,6 +72,17 @@ export function BugAttachmentsSection({ bugId }: { bugId: string }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {items.map((a) => (
           <div key={a.id} className="group relative overflow-hidden rounded-lg border">
+            {isReplay(a) ? (
+              <button
+                type="button"
+                onClick={() => setWatching(a)}
+                className="flex aspect-video w-full flex-col items-center justify-center gap-1 bg-gradient-to-br from-primary/15 via-primary/5 to-transparent text-primary transition-colors hover:from-primary/25"
+                data-cy="watch-replay"
+              >
+                <PlayCircle className="size-9" />
+                <span className="text-xs font-semibold">Watch replay</span>
+              </button>
+            ) : (
             <a href={a.fileUrl} target="_blank" rel="noreferrer">
               {isImageAttachment(a) ? (
                 <img src={a.fileUrl} alt={a.fileName} className="aspect-video w-full object-cover" />
@@ -75,6 +93,7 @@ export function BugAttachmentsSection({ bugId }: { bugId: string }) {
                 </div>
               )}
             </a>
+            )}
             <div className="flex items-center justify-between gap-1 px-2 py-1.5">
               <span className="truncate text-xs text-muted-foreground" title={a.fileName}>{a.fileName}</span>
               <span className="shrink-0 text-[10px] text-muted-foreground">{prettySize(a.fileSizeBytes)}</span>
@@ -90,6 +109,12 @@ export function BugAttachmentsSection({ bugId }: { bugId: string }) {
           </div>
         ))}
       </div>
+
+      {watching && (
+        <Suspense fallback={null}>
+          <SessionReplayDialog fileUrl={watching.fileUrl} title={watching.fileName} onOpenChange={(o) => !o && setWatching(null)} />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         open={Boolean(deleting)}

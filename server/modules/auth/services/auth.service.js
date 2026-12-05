@@ -188,6 +188,18 @@ class AuthService {
     return { user: await this.withAccess(user), tokens };
   }
 
+  // ── Chrome extension session ────────────────────────────────────────────────
+  // The web app's /connect-extension page asks for this on behalf of a signed-in
+  // user (any sign-in method, Google included) and hands it to the Chrome
+  // extension. A separate refresh token, so the extension and the web app
+  // rotate their own sessions without signing each other out.
+  async extensionSession(userId) {
+    const user = await this.authRepo.findUserById(userId);
+    if (!user) throw new AppError("Account not found", 404);
+    const tokens = await this.issueTokens(user);
+    return { user: await this.withAccess(user), tokens };
+  }
+
   // ── Refresh ──────────────────────────────────────────────────────────────────
   async refresh({ refreshToken }) {
     let decoded;

@@ -1,16 +1,23 @@
 // src/report/report.ts
 // report.html#<captureId>: the tester marks up the screenshot and writes the
 // bug, with the AI's draft if they want it, a check for similar tickets, and
-// the browser log attached. Creates the bug in ServiceDesk4u, uploads the
-// attachments, and links it to the guide step it came from.
+// the browser log and session replay attached. Creates the bug in
+// ServiceDesk4u, uploads the attachments, and links it to the guide step or
+// test case it came from. In evidence mode (a fix that didn't work) it adds
+// the new capture to the existing bug instead.
 import { ApiError, Client, errorText, getClient, onAuthChanged } from "../shared/api";
 import { $, clear, h, openTab } from "../shared/dom";
+import { deleteCapture, getCapture } from "../shared/captureStore";
+import { send } from "../shared/messages";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
 import { BUG_PRIORITIES, BUG_SEVERITIES, type BugDraft, type BugDraftField, type Capture, type Project, type SimilarTicket } from "../shared/types";
 import { GUIDE_CHANGED_KEY, bugPath } from "../shared/work";
 import { Annotator, COLORS, blobToDataUrl, loadImage, screenshotByScreenShare, type Tool } from "./annotate";
-import { environmentLine, hasLog, logCounts, logSummaryForAi, logText, pageAddress, recordedSteps } from "./logText";
+import { attachBlock, type AttachBlock } from "./attachments";
+import { showDone } from "./done";
+import { buildEvidenceForm } from "./evidence";
+import { environmentLine, logSummaryForAi, pageAddress, recordedSteps } from "./logText";
 
 const captureId = location.hash.slice(1);
 let capture: Capture;
@@ -18,6 +25,7 @@ let annotator: Annotator | null = null;
 let signedIn: boolean | null = null;
 let submitted = false;
 let dirty = false;
+let attach: AttachBlock | null = null;
 
 void init();
 
@@ -26,7 +34,7 @@ async function init(): Promise<void> {
   $("#env").classList.toggle("hidden", environment !== "test");
   $("#env").title = apiUrl;
 
-  const stored = captureId ? ((await chrome.storage.session.get(`capture:${captureId}`))[`capture:${captureId}`] as Capture | undefined) : undefined;
+  const stored = captureId ? await getCapture(captureId).catch(() => undefined) : undefined;
   capture = stored ?? blankCapture();
   $("#page").textContent = capture.url ? `${capture.title ? `${capture.title} — ` : ""}${pageAddress(capture.url)}` : "";
 
@@ -58,7 +66,12 @@ function blankCapture(): Capture {
     log: { console: [], network: [], steps: [] },
     recording: false,
     guide: null,
+    run: null,
+    evidenceFor: null,
     selectionText: null,
+    fullPage: false,
+    replay: null,
+    replayInfo: null,
   };
 }
 
@@ -92,18 +105,23 @@ async function setScreenshot(dataUrl: string | null): Promise<void> {
         h("div", { style: "font-size:32px" }, "🖼️"),
         h("strong", {}, "No screenshot yet"),
         capture.screenshotError ? h("span", { class: "muted small" }, friendlyScreenshotError(capture.screenshotError)) : null,
-        h("div", { class: "row wrap" }, h("button", { class: "primary", onclick: takeAnother }, "Take a screenshot"), h("button", { onclick: () => upload.click() }, "Upload an image")),
+        capture.tabId !== null && capture.id
+          ? h("div", { class: "row wrap" }, h("button", { class: "primary", onclick: () => void retakeFromPage(false) }, "📷 Capture the page"), h("button", { onclick: () => void retakeFromPage(true) }, "📜 Whole page"))
+          : null,
+        h("div", { class: "row wrap" }, h("button", { onclick: takeAnother }, "Pick a tab or window"), h("button", { onclick: () => upload.click() }, "Upload an image")),
         h("span", { class: "muted small" }, "Or paste one with Ctrl+V."),
         upload
       )
     );
     hint.textContent = "Tip: press Alt+Shift+B on the page you're testing to capture it with a screenshot straight away.";
+    attach?.setHasScreenshot(false);
     return;
   }
 
   const image = await loadImage(dataUrl);
   annotator = new Annotator(wrap, image);
   annotator.onChange = () => (dirty = true);
+  attach?.setHasScreenshot(true);
 
   const toolButtons = new Map<Tool, HTMLButtonElement>();
   const tools: [Tool, string, string][] = [
@@ -138,11 +156,52 @@ async function setScreenshot(dataUrl: string | null): Promise<void> {
     h("button", { class: "small", onclick: () => annotator?.undo() }, "Undo"),
     h("button", { class: "small", onclick: () => annotator?.clear() }, "Clear"),
     h("span", { class: "sep" }),
-    h("button", { class: "small", onclick: takeAnother, title: "Pick a tab or window to capture" }, "Retake"),
+    capture.tabId !== null && capture.id ? h("button", { class: "small", onclick: () => void retakeFromPage(false), title: "Take the screenshot again from the page" }, "📷 Retake") : null,
+    capture.tabId !== null && capture.id ? h("button", { class: "small", onclick: () => void retakeFromPage(true), title: "Scroll through the page and capture all of it" }, "📜 Whole page") : null,
+    h("button", { class: "small", onclick: takeAnother, title: "Pick a tab or window to capture" }, "Pick…"),
     h("button", { class: "small", onclick: () => upload.click() }, "Upload"),
     upload
   );
   hint.textContent = "Drag on the screenshot to mark it up. Use Hide over anything private before you send it.";
+}
+
+// Takes the screenshot again from the tab the capture came from. Chrome may
+// refuse (its activeTab grant ended when the page navigated, or the capture
+// started in the side panel); then the tester can switch on "all sites"
+// access once, which Settings can also do, and it works from then on.
+async function retakeFromPage(fullPage: boolean): Promise<void> {
+  const hint = $("#shot-hint");
+  hint.replaceChildren(fullPage ? "Capturing the whole page. It scrolls by itself; leave it a moment…" : "Capturing…");
+  const reply = await send({ type: "capture:retake", captureId: capture.id, fullPage });
+  if (reply.ok) {
+    Object.assign(capture, (await getCapture(capture.id)) ?? {});
+    await setScreenshot(capture.screenshot);
+    if (reply.note) hint.replaceChildren(reply.note);
+    dirty = true;
+    return;
+  }
+  if (reply.needsPermission) {
+    hint.replaceChildren(
+      h(
+        "div",
+        { class: "notice warn" },
+        "Chrome needs your OK for the extension to take screenshots without you clicking its icon first. ",
+        h(
+          "button",
+          {
+            class: "small",
+            onclick: async () => {
+              if (await chrome.permissions.request({ origins: ["<all_urls>"] })) void retakeFromPage(fullPage);
+            },
+          },
+          "Allow screenshots on any site"
+        ),
+        h("div", { class: "small", style: "margin-top:4px" }, "Recording still only happens on the sites you turn it on for. You can take this back in Settings.")
+      )
+    );
+    return;
+  }
+  hint.replaceChildren(h("span", { class: "notice bad" }, reply.error));
 }
 
 function friendlyScreenshotError(error: string): string {
@@ -170,6 +229,14 @@ async function renderRight(): Promise<void> {
     clear(right, await signInForm(() => void renderRight()));
     return;
   }
+  if (capture.evidenceFor) {
+    attach = attachBlock(capture, () => (dirty = true));
+    attach.setHasScreenshot(Boolean(annotator));
+    buildEvidenceForm(right, client, capture, attach, () => annotator, () => {
+      submitted = true;
+    });
+    return;
+  }
   clear(right, h("div", { class: "loading" }, h("span", { class: "spinner" }), "Loading your projects…"));
   let projects: Project[];
   try {
@@ -187,23 +254,24 @@ async function renderRight(): Promise<void> {
 
 async function buildForm(right: HTMLElement, client: Client, projects: Project[]): Promise<void> {
   const g = capture.guide;
+  const r = capture.run;
   const host = capture.url ? safeHost(capture.url) : "";
   const remembered = host ? ((await chrome.storage.local.get(`projectFor:${host}`))[`projectFor:${host}`] as string | undefined) : undefined;
-  const initialProject = g?.projectId ?? (projects.some((p) => p.id === remembered) ? remembered : projects.length === 1 ? projects[0]!.id : "");
+  const initialProject = g?.projectId ?? r?.projectId ?? (projects.some((p) => p.id === remembered) ? remembered : projects.length === 1 ? projects[0]!.id : "");
 
   // Fields
-  const project = h("select", { disabled: Boolean(g) }, h("option", { value: "" }, "Choose a project…"), projects.map((p) => h("option", { value: p.id }, p.name)));
+  const project = h("select", { disabled: Boolean(g || r) }, h("option", { value: "" }, "Choose a project…"), projects.map((p) => h("option", { value: p.id }, p.name)));
   project.value = initialProject ?? "";
   const rough = h("textarea", { rows: 3, maxlength: 3000, placeholder: "In your own words: what did you do, and what went wrong?" });
   if (capture.selectionText) rough.value = `Text on the page: "${capture.selectionText}"\n`;
-  const title = h("input", { type: "text", maxlength: 200, placeholder: "What's broken, in one line", value: g ? `${g.checkTitle}: ${g.note}`.slice(0, 200) : "" });
+  const title = h("input", { type: "text", maxlength: 200, placeholder: "What's broken, in one line", value: g ? `${g.checkTitle}: ${g.note}`.slice(0, 200) : r ? `${r.caseTitle}: ${r.actualResult || "fails"}`.slice(0, 200) : "" });
   const description = h("textarea", { rows: 4, maxlength: 2600, placeholder: "What happened, and anything that helps someone find it" });
   const steps = h("textarea", { rows: 6, placeholder: "One step per line" });
-  steps.value = (g ? g.items.map((i) => i.action) : recordedSteps(capture)).join("\n");
+  steps.value = (g ? g.items.map((i) => i.action) : r?.steps.length ? r.steps : recordedSteps(capture)).join("\n");
   const expected = h("textarea", { rows: 2, maxlength: 2000, placeholder: "What should have happened" });
-  expected.value = g ? g.items.filter((i) => i.expected).map((i) => i.expected!).join("\n").slice(0, 2000) : "";
+  expected.value = g ? g.items.filter((i) => i.expected).map((i) => i.expected!).join("\n").slice(0, 2000) : (r?.expected ?? "").slice(0, 2000);
   const actual = h("textarea", { rows: 2, maxlength: 2000, placeholder: "What happened instead" });
-  actual.value = g?.note ?? "";
+  actual.value = g?.note ?? r?.actualResult ?? "";
   const environment = h("input", { type: "text", maxlength: 255, value: capture.url ? environmentLine(capture) : "" });
   const severity = h("select", {}, BUG_SEVERITIES.map((s) => h("option", { value: s }, s)));
   severity.value = "Minor";
@@ -213,7 +281,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
   const labels: Record<BugDraftField, HTMLLabelElement> = {
     title: h("label", { class: "field" }, "Title", title),
     description: h("label", { class: "field" }, "Description", description),
-    stepsToReproduce: h("label", { class: "field" }, "Steps to reproduce", h("span", { class: "hint" }, g ? "From the guide step. Edit freely." : capture.log.steps.length ? "From the clicks the extension recorded. Edit freely." : "One per line."), steps),
+    stepsToReproduce: h("label", { class: "field" }, "Steps to reproduce", h("span", { class: "hint" }, g ? "From the guide step. Edit freely." : r?.steps.length ? "From the test case. Edit freely." : capture.log.steps.length ? "From the clicks the extension recorded. Edit freely." : "One per line."), steps),
     expectedBehavior: h("label", { class: "field" }, "Expected", expected),
     actualBehavior: h("label", { class: "field" }, "Actual", actual),
     environment: h("label", { class: "field" }, "Environment", environment),
@@ -239,7 +307,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
       .filter(Boolean)
       .join("\n\n")
       .slice(0, 3000);
-    const images = annotator && includeShot.checked ? [await aiImage(annotator)] : [];
+    const images = annotator && attach?.wantsScreenshot() ? [await aiImage(annotator)] : [];
     const form = trimmed({
       title: title.value,
       description: description.value,
@@ -339,35 +407,8 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
   project.addEventListener("change", () => void checkSimilar());
 
   // Attachments
-  const includeShot = h("input", { type: "checkbox", checked: true });
-  const includeLog = h("input", { type: "checkbox", checked: hasLog(capture) });
-  const counts = logCounts(capture);
-  const logPreview = h("details", {}, h("summary", { class: "small" }, "See exactly what's in it"), h("pre", { class: "log" }, logText(capture)));
-  const attachBox = h(
-    "div",
-    { class: "attach" },
-    h("strong", { class: "small" }, "Attach"),
-    h("label", {}, includeShot, h("span", {}, "Screenshot, with your markings", h("div", { class: "muted small" }, "Leave it out if it shows anything private you haven't hidden."))),
-    hasLog(capture)
-      ? h(
-          "label",
-          {},
-          includeLog,
-          h(
-            "span",
-            { class: "grow" },
-            `Browser log: ${counts.errors} error${counts.errors === 1 ? "" : "s"}, ${counts.failedRequests} failed request${counts.failedRequests === 1 ? "" : "s"}, ${counts.steps} step${counts.steps === 1 ? "" : "s"}`,
-            logPreview
-          )
-        )
-      : h(
-          "div",
-          { class: "muted small" },
-          capture.recording
-            ? "Nothing was recorded on this page yet."
-            : "No browser log: recording is off for this site. Turn it on from the toolbar icon to attach console errors and failed requests next time."
-        )
-  );
+  attach = attachBlock(capture, () => (dirty = true));
+  attach.setHasScreenshot(Boolean(annotator));
 
   // Submit
   const error = h("div", { class: "notice bad hidden", role: "alert" });
@@ -389,6 +430,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
     submit.textContent = "Creating the bug…";
     const footer = [
       g ? `Found while testing the guide "${g.guideTitle}", step "${g.checkTitle}".` : "",
+      r ? `Found in the test run "${r.runName}", test case "${r.caseTitle}".` : "",
       capture.url ? `Page: ${pageAddress(capture.url)}` : "",
       "Reported with the ServiceDesk4u Chrome extension.",
     ].filter(Boolean);
@@ -403,15 +445,16 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
         environment: environment.value.trim().slice(0, 255) || undefined,
         severity: severity.value as (typeof BUG_SEVERITIES)[number],
         priority: priority.value as (typeof BUG_PRIORITIES)[number],
+        testCaseId: r?.testCaseId,
+        testRunId: r?.runId,
       });
       submitted = true;
       if (host) await chrome.storage.local.set({ [`projectFor:${host}`]: project.value });
 
       const warnings: string[] = [];
       submit.textContent = "Uploading attachments…";
-      const files: { name: string; blob: Blob }[] = [];
-      if (annotator && includeShot.checked) files.push({ name: "screenshot.png", blob: await screenshotFile(annotator) });
-      if (includeLog.checked && hasLog(capture)) files.push({ name: "browser-log.txt", blob: new Blob([logText(capture)], { type: "text/plain" }) });
+      const { files, skipped } = await attach!.files(annotator);
+      warnings.push(...skipped);
       if (files.length) {
         try {
           await client.uploadBugAttachments(bug.id, files);
@@ -427,7 +470,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
           warnings.push(`Couldn't link the bug to the guide step: ${errorText(e)}`);
         }
       }
-      if (captureId) await chrome.storage.session.remove(`capture:${captureId}`);
+      if (captureId) await deleteCapture(captureId).catch(() => undefined);
       showDone(right, bug.referenceCode, `${appUrl}${bugPath(bug.projectId, bug.id)}`, warnings);
     } catch (e) {
       submit.disabled = false;
@@ -439,6 +482,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
   clear(
     right,
     g ? h("div", { class: "guide-ctx small" }, h("div", { class: "muted" }, `From the guide "${g.guideTitle}"`), h("strong", {}, g.checkTitle), h("div", {}, g.note)) : null,
+    r ? h("div", { class: "guide-ctx small" }, h("div", { class: "muted" }, `From the test run "${r.runName}"`), h("strong", {}, r.caseTitle), r.actualResult ? h("div", {}, r.actualResult) : null) : null,
     h("label", { class: "field" }, "Project", project),
     h("div", { class: "ai-box" }, h("label", { class: "field" }, "What went wrong?", rough), h("div", { class: "row" }, draftButton, h("span", { class: "muted small" }, "Uses the screenshot and the browser log.")), aiStatus, followUps),
     labels.title,
@@ -448,36 +492,12 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
     h("div", { class: "two" }, labels.expectedBehavior, labels.actualBehavior),
     labels.environment,
     h("div", { class: "two" }, labels.severity, labels.priority),
-    attachBox,
+    attach.element,
     error,
     submit
   );
-  if (!annotator) includeShot.closest("label")?.classList.add("hidden");
-  // A screenshot added after the form was built (pasted, uploaded, retaken).
-  const shotObserver = new MutationObserver(() => includeShot.closest("label")?.classList.toggle("hidden", !annotator));
-  shotObserver.observe($("#shot"), { childList: true });
   if (title.value) void checkSimilar();
   (g ? title : rough).focus();
-}
-
-function showDone(right: HTMLElement, code: string, url: string, warnings: string[]): void {
-  clear(
-    right,
-    h(
-      "div",
-      { class: "done" },
-      h("div", { class: "big" }, "✅"),
-      h("h2", {}, `${code} created`),
-      warnings.map((w) => h("div", { class: "notice warn" }, w)),
-      h("div", { class: "row" }, h("button", { class: "primary", onclick: () => openTab(url) }, "Open in ServiceDesk4u"), h("button", { onclick: closeThisTab }, "Close"))
-    )
-  );
-}
-
-function closeThisTab(): void {
-  chrome.tabs.getCurrent((tab) => {
-    if (tab?.id !== undefined) void chrome.tabs.remove(tab.id);
-  });
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -512,12 +532,6 @@ async function aiImage(a: Annotator): Promise<{ mimeType: "image/jpeg"; data: st
     if (data.length <= 440_000) return { mimeType: "image/jpeg", data };
   }
   throw new Error("The screenshot is too detailed to send to the AI. Untick it, or crop by uploading a smaller image.");
-}
-
-// PNG unless that's over the 10 MB upload limit.
-async function screenshotFile(a: Annotator): Promise<Blob> {
-  const png = await a.toBlob("image/png");
-  return png.size < 9_500_000 ? png : a.toBlob("image/jpeg", 0.9);
 }
 
 function similarPath(m: SimilarTicket): string {
