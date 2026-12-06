@@ -495,7 +495,7 @@
       section("Cheaper ways to get most of it", r.alternatives.length ? h("ul", { className: "plain small" }, ...r.alternatives.map((x) => h("li", null, x))) : null),
       live && live.warnings && live.warnings.length ? h("ul", { className: "warning-list small" }, ...live.warnings.map((w) => h("li", null, w))) : null,
       live
-        ? h("p", { className: "small muted" }, `${live.steps} steps · ${live.filesRead} files read · ${live.creditsCharged} credits · ${live.recorded ? "Recorded in ServiceDesk4u" : live.recordError ? `Not recorded: ${live.recordError}` : "Recording…"}`)
+        ? h("p", { className: "small muted" }, `${live.steps} steps · ${live.filesRead} files read · ${live.creditsCharged.toLocaleString("en-US")} tokens · ${live.recorded ? "Recorded in ServiceDesk4u" : live.recordError ? `Not recorded: ${live.recordError}` : "Recording…"}`)
         : a.row
           ? h("p", { className: "small muted" }, `Analysed ${ago(a.row.createdAt)}${a.row.user ? ` by ${a.row.user.name}` : ""}${a.row.branch ? ` on ${a.row.branch}` : ""}`)
           : null,

@@ -458,7 +458,7 @@
       section("To ask the customer", r.missingInfo.length ? h("ul", { className: "plain small" }, ...r.missingInfo.map((x) => h("li", null, x))) : null),
       live && live.warnings && live.warnings.length ? h("ul", { className: "warning-list small" }, ...live.warnings.map((w) => h("li", null, w))) : null,
       live
-        ? h("p", { className: "small muted" }, `${live.steps} steps · ${live.filesRead} files read · ${live.creditsCharged} credits · ${live.recorded ? "Recorded in ServiceDesk4u" : live.recordError ? `Not recorded: ${live.recordError}` : "Recording…"}`)
+        ? h("p", { className: "small muted" }, `${live.steps} steps · ${live.filesRead} files read · ${live.creditsCharged.toLocaleString("en-US")} tokens · ${live.recorded ? "Recorded in ServiceDesk4u" : live.recordError ? `Not recorded: ${live.recordError}` : "Recording…"}`)
         : d.row
           ? h("p", { className: "small muted" }, `Diagnosed ${ago(d.row.createdAt)}${d.row.user ? ` by ${d.row.user.name}` : ""}${d.row.branch ? ` on ${d.row.branch}` : ""}`)
           : null

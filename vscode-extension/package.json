@@ -2,7 +2,7 @@
   "name": "servicedesk4u-vscode",
   "displayName": "ServiceDesk4u",
   "description": "Generate step-by-step testing guides from your code, investigate bug reports and propose fixes for you to review, rate feature requests against your code, and diagnose customer tickets with the reply drafted, with ServiceDesk4u.",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "license": "UNLICENSED",
   "engines": {

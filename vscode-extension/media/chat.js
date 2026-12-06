@@ -208,7 +208,7 @@
       m.error ? h("p", { className: "error small" }, m.error) : null,
       changesCard(m),
       m.rejected.length ? h("p", { className: "muted small" }, `You rejected the change to ${m.rejected.join(", ")}.`) : null,
-      m.status !== "working" && m.stepsUsed ? h("p", { className: "muted small foot" }, `${plural(m.stepsUsed, "step")}${m.credits ? ` · ${plural(m.credits, "credit")}` : ""}`) : null
+      m.status !== "working" && m.stepsUsed ? h("p", { className: "muted small foot" }, `${plural(m.stepsUsed, "step")}${m.credits ? ` · ${m.credits.toLocaleString("en-US")} tokens` : ""}`) : null
     );
   }
 
