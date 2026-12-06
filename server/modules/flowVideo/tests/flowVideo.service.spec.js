@@ -54,7 +54,8 @@ describe("FlowVideoService.create", () => {
     await service.create(ada, { projectId: "p-1", title: "Pay by card", description: "Cart to receipt" }, file);
 
     expect(planLimits.assertCanAdd).toHaveBeenCalledWith(ada, "org-1", "storage_gb", 4);
-    expect(storage.uploadVideo).toHaveBeenCalledWith(file.buffer, { folder: "testmate/flow-videos" });
+    // WebM: an MP4 copy is made too, for browsers that can't play WebM, and a still for its card.
+    expect(storage.uploadVideo).toHaveBeenCalledWith(file.buffer, { folder: "testmate/flow-videos", mp4Copy: true, poster: true });
     expect(videoRepo.create).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: "p-1",

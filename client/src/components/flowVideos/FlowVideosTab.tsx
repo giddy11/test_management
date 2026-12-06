@@ -1,187 +1,109 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
-import { Clapperboard, Download, ExternalLink, Pencil, Plus, Search, Trash2 } from "lucide-react"
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Clapperboard,
+  Download,
+  ExternalLink,
+  Link2,
+  Mic,
+  MonitorPlay,
+  Pencil,
+  Play,
+  Plus,
+  Save,
+  Search,
+  SkipForward,
+  Trash2,
+} from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
-import { InlineLoader } from "@/components/shared/PageLoader"
 import { cn } from "@/lib/utils"
 import { timeAgo } from "@/lib/timeAgo"
 import { useDeleteFlowVideo, useFlowVideos, useUpdateFlowVideo } from "@/hooks/useFlowVideos"
 import { ApiError } from "@/transport/http"
 import type { FlowVideo } from "@/types/flowVideo.types"
 import { NewFlowVideoDialog } from "./NewFlowVideoDialog"
+import { clock, initials, isNew, longDuration, megabytes, mp4Url, posterUrl } from "./media"
 
-// "12:05" or "1:02:03".
-function clock(seconds: number | null): string {
-  if (seconds === null || !Number.isFinite(seconds)) return ""
-  const s = Math.max(0, Math.round(seconds))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const rest = String(s % 60).padStart(2, "0")
-  return h ? `${h}:${String(m).padStart(2, "0")}:${rest}` : `${m}:${rest}`
-}
+const PAGE_SIZE = 12
+const SPEEDS = [1, 1.25, 1.5, 2]
 
-const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`
+type Sort = "newest" | "oldest" | "title" | "longest"
+const SORTS: { value: Sort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+  { value: "title", label: "Title A–Z" },
+  { value: "longest", label: "Longest first" },
+]
 
-// Recordings are WebM, which Safari can't play, and Chrome can't play most .mov
-// files. Cloudinary hands out the same video as MP4 when the address ends in
-// .mp4, so that's offered second: each browser plays the first it can.
-function mp4Url(url: string): string | null {
-  return /\/video\/upload\//.test(url) && /\.(webm|mov)(\?|$)/i.test(url) ? url.replace(/\.(webm|mov)(\?|$)/i, ".mp4$2") : null
+function sortVideos(videos: FlowVideo[], sort: Sort): FlowVideo[] {
+  const list = [...videos]
+  if (sort === "oldest") return list.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  if (sort === "title") return list.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }))
+  if (sort === "longest") return list.sort((a, b) => (b.durationSeconds ?? 0) - (a.durationSeconds ?? 0))
+  return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
 // The project's flow videos: screen recordings of how something is done
 // (signing up, paying, reporting a bug), recorded or uploaded here with
 // "New flow video", or shared from the browser extension.
-// Pick one on the left to watch it. The person who shared a video, or the
-// project's team lead, can rename or delete it (the server decides).
+//   - The gallery: cards with a still, search, sort and pages.
+//   - The watch view (?video=<id>, so a link to a video can be shared): a big
+//     player with speeds, what's next, and the actions.
+// The person who shared a video, or the project's team lead, can rename or
+// delete it (the server decides).
 export function FlowVideosTab({ projectId, canManage, userId }: { projectId: string; canManage: boolean; userId?: string }) {
   const { data: videos = [], isLoading } = useFlowVideos(projectId)
   const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState("")
+  const [sort, setSort] = useState<Sort>("newest")
+  const [page, setPage] = useState(1)
+  const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<FlowVideo | null>(null)
   const [deleting, setDeleting] = useState<FlowVideo | null>(null)
-  const [creating, setCreating] = useState(false)
   const remove = useDeleteFlowVideo(projectId)
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return q ? videos.filter((v) => `${v.title} ${v.description ?? ""} ${v.pageUrl ?? ""}`.toLowerCase().includes(q)) : videos
-  }, [videos, query])
+    const found = q ? videos.filter((v) => `${v.title} ${v.description ?? ""} ${v.pageUrl ?? ""} ${v.createdByName ?? ""}`.toLowerCase().includes(q)) : videos
+    return sortVideos(found, sort)
+  }, [videos, query, sort])
 
-  // The video being watched is in the address (?video=…), so a link to it can be shared.
-  const selectedId = searchParams.get("video")
-  const selected = videos.find((v) => v.id === selectedId) ?? shown[0] ?? null
-  const select = (id: string) =>
+  // A new search or order starts again on the first page.
+  useEffect(() => setPage(1), [query, sort])
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
+  const current = Math.min(page, pages)
+  const onPage = shown.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
+
+  const watchingId = searchParams.get("video")
+  const watching = watchingId ? (videos.find((v) => v.id === watchingId) ?? null) : null
+  const watch = (id: string | null) =>
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
-        next.set("video", id)
+        if (id) next.set("video", id)
+        else next.delete("video")
         return next
       },
-      { replace: true }
+      { replace: false }
     )
-
-  if (isLoading) return <InlineLoader label="Loading flow videos" />
-
-  const newDialog = (
-    <NewFlowVideoDialog projectId={projectId} open={creating} onOpenChange={setCreating} onSaved={(v) => select(v.id)} />
-  )
-
-  if (!videos.length) {
-    return (
-      <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed p-10 text-center" data-cy="flow-videos-empty">
-        <Clapperboard className="size-8 text-muted-foreground" />
-        <div className="space-y-1">
-          <p className="font-medium">No flow videos yet</p>
-          <p className="max-w-lg text-sm text-muted-foreground">
-            A flow video shows how something is done in this project, like signing up or paying, so testers and new
-            teammates can watch it instead of guessing.
-          </p>
-        </div>
-        <Button onClick={() => setCreating(true)} data-cy="flow-video-new">
-          <Plus className="size-4" /> New flow video
-        </Button>
-        <ol className="max-w-md list-decimal space-y-0.5 pl-5 text-left text-sm text-muted-foreground">
-          <li>Press New flow video and choose Record my screen (or upload a video).</li>
-          <li>Pick the tab with your app, do the steps, then press Stop.</li>
-          <li>Give it a title and press Save. It appears here for everyone on the project.</li>
-        </ol>
-        {newDialog}
-      </div>
-    )
-  }
 
   const canChange = (v: FlowVideo) => canManage || (Boolean(userId) && v.createdById === userId)
+  const totalSeconds = videos.reduce((n, v) => n + (v.durationSeconds ?? 0), 0)
 
-  return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(240px,1fr)_minmax(0,2fr)]" data-cy="flow-videos">
-      {newDialog}
-      <div className="flex flex-col gap-2">
-        <Button onClick={() => setCreating(true)} data-cy="flow-video-new">
-          <Plus className="size-4" /> New flow video
-        </Button>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search flow videos" className="pl-8" />
-        </div>
-        <ul className="flex flex-col gap-1" data-cy="flow-video-list">
-          {shown.map((v) => (
-            <li key={v.id}>
-              <button
-                type="button"
-                onClick={() => select(v.id)}
-                className={cn(
-                  "w-full rounded-md border px-3 py-2 text-left transition-colors hover:bg-muted",
-                  selected?.id === v.id && "border-primary bg-muted"
-                )}
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate font-medium">{v.title}</span>
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{clock(v.durationSeconds)}</span>
-                </div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {v.createdByName ?? "Someone"} · {timeAgo(v.createdAt)}
-                </div>
-              </button>
-            </li>
-          ))}
-          {!shown.length && <li className="px-1 text-sm text-muted-foreground">No video matches “{query}”.</li>}
-        </ul>
-      </div>
-
-      {selected && (
-        <div className="flex min-w-0 flex-col gap-3">
-          <video
-            key={selected.id}
-            controls
-            preload="metadata"
-            className="aspect-video w-full rounded-lg bg-black"
-            data-cy="flow-video-player"
-          >
-            <source src={selected.fileUrl} type={selected.mimeType} />
-            {mp4Url(selected.fileUrl) && <source src={mp4Url(selected.fileUrl)!} type="video/mp4" />}
-          </video>
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0 space-y-1">
-              <h3 className="text-lg font-semibold leading-tight">{selected.title}</h3>
-              <p className="text-xs text-muted-foreground">
-                Shared by {selected.createdByName ?? "someone"} · {new Date(selected.createdAt).toLocaleString()}
-                {selected.durationSeconds !== null && ` · ${clock(selected.durationSeconds)}`} · {megabytes(selected.fileSizeBytes)}
-              </p>
-            </div>
-            <div className="flex gap-1">
-              <Button variant="outline" size="sm" asChild>
-                <a href={selected.fileUrl} target="_blank" rel="noreferrer" download={selected.fileName}>
-                  <Download className="size-4" /> Download
-                </a>
-              </Button>
-              {canChange(selected) && (
-                <>
-                  <Button variant="outline" size="sm" onClick={() => setEditing(selected)}>
-                    <Pencil className="size-4" /> Edit
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => setDeleting(selected)} aria-label="Delete video">
-                    <Trash2 className="size-4" />
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-          {selected.pageUrl && (
-            <a href={selected.pageUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 truncate text-sm text-primary hover:underline">
-              <ExternalLink className="size-3.5 shrink-0" /> Starts on {selected.pageUrl}
-            </a>
-          )}
-          {selected.description && <p className="whitespace-pre-wrap text-sm">{selected.description}</p>}
-        </div>
-      )}
-
+  const dialogs = (
+    <>
+      <NewFlowVideoDialog projectId={projectId} open={creating} onOpenChange={setCreating} onSaved={(v) => watch(v.id)} />
       <EditVideoDialog projectId={projectId} video={editing} onClose={() => setEditing(null)} />
       <ConfirmDialog
         open={Boolean(deleting)}
@@ -195,15 +117,476 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
           remove.mutate(deleting.id, {
             onSuccess: () => {
               toast.success("Video deleted")
+              if (watchingId === deleting.id) watch(null)
               setDeleting(null)
             },
             onError: (e) => toast.error(e instanceof ApiError ? e.message : "Couldn't delete the video"),
           })
         }
       />
+    </>
+  )
+
+  if (isLoading) return <GallerySkeleton />
+
+  if (!videos.length) {
+    return (
+      <>
+        <EmptyState onCreate={() => setCreating(true)} />
+        {dialogs}
+      </>
+    )
+  }
+
+  if (watching) {
+    return (
+      <>
+        <WatchView
+          video={watching}
+          queue={shown.some((v) => v.id === watching.id) ? shown : sortVideos(videos, sort)}
+          onBack={() => watch(null)}
+          onWatch={(id) => watch(id)}
+          canChange={canChange(watching)}
+          onEdit={() => setEditing(watching)}
+          onDelete={() => setDeleting(watching)}
+        />
+        {dialogs}
+      </>
+    )
+  }
+
+  return (
+    <div className="space-y-5" data-cy="flow-videos">
+      {/* Header: what this is, how much there is, and the tools. */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="space-y-0.5">
+          <h2 className="text-lg font-semibold tracking-tight">Flow videos</h2>
+          <p className="text-sm text-muted-foreground">
+            {videos.length} video{videos.length === 1 ? "" : "s"}
+            {totalSeconds > 0 && ` · ${longDuration(totalSeconds)} of walkthroughs`} · Watch how things are done in this project.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative sm:w-64">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by title, page or person" className="pl-8" />
+          </div>
+          <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
+            <SelectTrigger className="sm:w-40" aria-label="Sort videos">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SORTS.map((s) => (
+                <SelectItem key={s.value} value={s.value}>
+                  {s.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button onClick={() => setCreating(true)} data-cy="flow-video-new">
+            <Plus className="size-4" /> New flow video
+          </Button>
+        </div>
+      </div>
+
+      {shown.length ? (
+        <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" data-cy="flow-video-list">
+          {onPage.map((v) => (
+            <VideoCard key={v.id} video={v} onOpen={() => watch(v.id)} />
+          ))}
+        </div>
+      ) : (
+        <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+          No video matches “{query}”.{" "}
+          <button type="button" className="font-medium text-primary hover:underline" onClick={() => setQuery("")}>
+            Clear the search
+          </button>
+        </div>
+      )}
+
+      {pages > 1 && <Pager page={current} pages={pages} total={shown.length} onPage={setPage} />}
+      {dialogs}
     </div>
   )
 }
+
+// ── Gallery ───────────────────────────────────────────────────────────────────
+
+function Poster({ video, className, iconSize = "size-8" }: { video: FlowVideo; className?: string; iconSize?: string }) {
+  const src = posterUrl(video.fileUrl)
+  const [failed, setFailed] = useState(false)
+  return (
+    <div className={cn("relative overflow-hidden bg-gradient-to-br from-slate-800 via-slate-900 to-indigo-950", className)}>
+      {src && !failed ? (
+        <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="absolute inset-0 size-full object-cover" />
+      ) : (
+        // No still yet (being made, or not a Cloudinary video): a calm placeholder.
+        <div className="absolute inset-0 flex items-center justify-center">
+          <MonitorPlay className={cn("text-white/30", iconSize)} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function VideoCard({ video, onOpen }: { video: FlowVideo; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="group flex flex-col gap-2.5 text-left focus-visible:outline-none" data-cy="flow-video-card">
+      <div className="relative w-full overflow-hidden rounded-xl ring-1 ring-border transition-shadow group-hover:shadow-lg group-hover:ring-primary/50 group-focus-visible:ring-2 group-focus-visible:ring-primary">
+        <Poster video={video} className="aspect-video w-full transition-transform duration-300 group-hover:scale-[1.03]" />
+        <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/30">
+          <span className="flex size-12 scale-90 items-center justify-center rounded-full bg-white/95 text-slate-900 opacity-0 shadow-lg transition-all group-hover:scale-100 group-hover:opacity-100">
+            <Play className="ml-0.5 size-5 fill-current" />
+          </span>
+        </div>
+        {isNew(video.createdAt) && (
+          <span className="absolute left-2 top-2 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">New</span>
+        )}
+        {video.durationSeconds !== null && (
+          <span className="absolute bottom-2 right-2 rounded-md bg-black/75 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white">{clock(video.durationSeconds)}</span>
+        )}
+      </div>
+      <div className="flex gap-2.5">
+        <Avatar name={video.createdByName} />
+        <div className="min-w-0 space-y-0.5">
+          <p className="line-clamp-2 font-medium leading-snug group-hover:text-primary">{video.title}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {video.createdByName ?? "Someone"} · {timeAgo(video.createdAt)}
+          </p>
+        </div>
+      </div>
+    </button>
+  )
+}
+
+function Avatar({ name, size = "size-8" }: { name: string | null; size?: string }) {
+  return (
+    <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary", size)} aria-hidden>
+      {initials(name)}
+    </span>
+  )
+}
+
+// Page numbers with the ends and the neighbours of the current page: 1 … 4 5 6 … 9
+function pageList(page: number, pages: number): (number | "…")[] {
+  const wanted = new Set([1, pages, page - 1, page, page + 1].filter((p) => p >= 1 && p <= pages))
+  const sorted = [...wanted].sort((a, b) => a - b)
+  const out: (number | "…")[] = []
+  sorted.forEach((p, i) => {
+    if (i && p - sorted[i - 1]! > 1) out.push("…")
+    out.push(p)
+  })
+  return out
+}
+
+function Pager({ page, pages, total, onPage }: { page: number; pages: number; total: number; onPage: (p: number) => void }) {
+  const first = (page - 1) * PAGE_SIZE + 1
+  const last = Math.min(page * PAGE_SIZE, total)
+  const go = (p: number) => {
+    onPage(p)
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
+  return (
+    // The space below keeps the last buttons clear of the floating chat button.
+    <div className="flex flex-col items-center justify-between gap-3 border-t pb-16 pt-4 sm:flex-row" data-cy="flow-video-pager">
+      <p className="text-sm text-muted-foreground">
+        Showing <span className="font-medium text-foreground">{first}–{last}</span> of <span className="font-medium text-foreground">{total}</span>
+      </p>
+      <div className="flex items-center gap-1">
+        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => go(page - 1)} aria-label="Previous page">
+          <ChevronLeft className="size-4" />
+        </Button>
+        {pageList(page, pages).map((p, i) =>
+          p === "…" ? (
+            <span key={`gap-${i}`} className="px-1.5 text-sm text-muted-foreground">
+              …
+            </span>
+          ) : (
+            <Button key={p} variant={p === page ? "default" : "ghost"} size="sm" className="min-w-8 tabular-nums" onClick={() => go(p)} aria-current={p === page ? "page" : undefined}>
+              {p}
+            </Button>
+          )
+        )}
+        <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => go(page + 1)} aria-label="Next page">
+          <ChevronRight className="size-4" />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function GallerySkeleton() {
+  return (
+    <div className="space-y-5" aria-busy="true" aria-label="Loading flow videos">
+      <div className="flex items-end justify-between">
+        <div className="space-y-2">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-4 w-64" />
+        </div>
+        <Skeleton className="h-9 w-40" />
+      </div>
+      <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="space-y-2.5">
+            <Skeleton className="aspect-video w-full rounded-xl" />
+            <div className="flex gap-2.5">
+              <Skeleton className="size-8 rounded-full" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-4/5" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function EmptyState({ onCreate }: { onCreate: () => void }) {
+  const steps = [
+    { icon: MonitorPlay, title: "Record or upload", text: "Press New flow video and pick the tab with your app, or upload a video you already have." },
+    { icon: Mic, title: "Show and tell", text: "Do the steps while you talk people through them. Press Stop when you're done." },
+    { icon: Save, title: "Save it here", text: "Give it a title and save. Everyone on the project can watch it right away." },
+  ]
+  return (
+    <div className="overflow-hidden rounded-2xl border bg-gradient-to-b from-primary/5 to-transparent" data-cy="flow-videos-empty">
+      <div className="flex flex-col items-center gap-4 px-6 pb-8 pt-10 text-center">
+        <span className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+          <Clapperboard className="size-7" />
+        </span>
+        <div className="max-w-xl space-y-1.5">
+          <h2 className="text-xl font-semibold tracking-tight">Show your team how things are done</h2>
+          <p className="text-sm text-muted-foreground">
+            A flow video is a short screen recording of a task in this project, like signing up or paying. Testers and new
+            teammates watch it instead of guessing.
+          </p>
+        </div>
+        <Button size="lg" onClick={onCreate} data-cy="flow-video-new">
+          <Plus className="size-4" /> New flow video
+        </Button>
+      </div>
+      <ol className="grid gap-px border-t bg-border sm:grid-cols-3">
+        {steps.map((s, i) => (
+          <li key={s.title} className="flex gap-3 bg-background p-5">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold">{i + 1}</span>
+            <div className="space-y-1">
+              <p className="flex items-center gap-1.5 text-sm font-medium">
+                <s.icon className="size-4 text-muted-foreground" /> {s.title}
+              </p>
+              <p className="text-sm text-muted-foreground">{s.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+// ── Watch view ────────────────────────────────────────────────────────────────
+
+function WatchView({
+  video,
+  queue,
+  onBack,
+  onWatch,
+  canChange,
+  onEdit,
+  onDelete,
+}: {
+  video: FlowVideo
+  queue: FlowVideo[]
+  onBack: () => void
+  onWatch: (id: string) => void
+  canChange: boolean
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const player = useRef<HTMLVideoElement>(null)
+  const [speed, setSpeed] = useState(1)
+  const [ended, setEnded] = useState(false)
+  const at = queue.findIndex((v) => v.id === video.id)
+  const prev = at > 0 ? queue[at - 1] : undefined
+  const next = at >= 0 && at < queue.length - 1 ? queue[at + 1] : undefined
+  const upNext = [...queue.slice(at + 1), ...queue.slice(0, Math.max(0, at))].slice(0, 8)
+  const mp4 = mp4Url(video.fileUrl)
+
+  // A new video starts at the chosen speed, from the top.
+  useEffect(() => {
+    setEnded(false)
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }, [video.id])
+  useEffect(() => {
+    if (player.current) player.current.playbackRate = speed
+  }, [speed, video.id])
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      toast.success("Link copied. Anyone on the project can open it.")
+    } catch {
+      toast.error("Couldn't copy the link")
+    }
+  }
+
+  return (
+    <div className="space-y-4" data-cy="flow-video-watch">
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
+          <ArrowLeft className="size-4" /> All flow videos
+        </Button>
+        {queue.length > 1 && at >= 0 && (
+          <div className="flex items-center gap-1 text-sm text-muted-foreground">
+            <span className="mr-1 tabular-nums">
+              {at + 1} of {queue.length}
+            </span>
+            <Button variant="outline" size="icon" className="size-8" disabled={!prev} onClick={() => prev && onWatch(prev.id)} aria-label="Previous video">
+              <ChevronLeft className="size-4" />
+            </Button>
+            <Button variant="outline" size="icon" className="size-8" disabled={!next} onClick={() => next && onWatch(next.id)} aria-label="Next video">
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-4">
+          <div className="relative overflow-hidden rounded-xl bg-black shadow-sm ring-1 ring-border">
+            <video
+              ref={player}
+              key={video.id}
+              controls
+              autoPlay
+              playsInline
+              preload="metadata"
+              poster={posterUrl(video.fileUrl) ?? undefined}
+              className="aspect-video w-full"
+              onLoadedMetadata={(e) => (e.currentTarget.playbackRate = speed)}
+              onPlay={() => setEnded(false)}
+              onEnded={() => setEnded(true)}
+              data-cy="flow-video-player"
+            >
+              <source src={video.fileUrl} type={video.mimeType} />
+              {mp4 && <source src={mp4} type="video/mp4" />}
+            </video>
+            {ended && next && (
+              <div className="absolute inset-x-0 bottom-14 flex justify-center px-4">
+                <button
+                  type="button"
+                  onClick={() => onWatch(next.id)}
+                  className="flex max-w-md items-center gap-3 rounded-xl bg-black/80 p-2 pr-4 text-left text-white shadow-lg ring-1 ring-white/10 backdrop-blur hover:bg-black/90"
+                >
+                  <Poster video={next} className="aspect-video w-24 shrink-0 rounded-md" iconSize="size-5" />
+                  <span className="min-w-0">
+                    <span className="block text-[11px] uppercase tracking-wide text-white/60">Up next</span>
+                    <span className="line-clamp-1 text-sm font-medium">{next.title}</span>
+                  </span>
+                  <SkipForward className="size-4 shrink-0" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1 rounded-lg border p-0.5" role="group" aria-label="Playback speed">
+              {SPEEDS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setSpeed(s)}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium tabular-nums transition-colors",
+                    speed === s ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  )}
+                  aria-pressed={speed === s}
+                >
+                  {s}×
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <Button variant="outline" size="sm" onClick={() => void copyLink()}>
+                <Link2 className="size-4" /> Copy link
+              </Button>
+              <Button variant="outline" size="sm" asChild>
+                <a href={video.fileUrl} target="_blank" rel="noreferrer" download={video.fileName}>
+                  <Download className="size-4" /> Download
+                </a>
+              </Button>
+              {canChange && (
+                <>
+                  <Button variant="outline" size="sm" onClick={onEdit}>
+                    <Pencil className="size-4" /> Edit
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={onDelete} aria-label="Delete video" className="text-destructive hover:text-destructive">
+                    <Trash2 className="size-4" />
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <h2 className="text-xl font-semibold leading-tight tracking-tight">{video.title}</h2>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              <Avatar name={video.createdByName} size="size-7" />
+              <span className="font-medium text-foreground">{video.createdByName ?? "Someone"}</span>
+              <span>·</span>
+              <span title={new Date(video.createdAt).toLocaleString()}>{timeAgo(video.createdAt)}</span>
+              {video.durationSeconds !== null && (
+                <>
+                  <span>·</span>
+                  <span className="tabular-nums">{clock(video.durationSeconds)}</span>
+                </>
+              )}
+              <span>·</span>
+              <span>{megabytes(video.fileSizeBytes)}</span>
+            </div>
+            {(video.description || video.pageUrl) && (
+              <div className="space-y-2 rounded-xl bg-muted/50 p-4 text-sm">
+                {video.description && <p className="whitespace-pre-wrap">{video.description}</p>}
+                {video.pageUrl && (
+                  <a href={video.pageUrl} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1.5 text-primary hover:underline">
+                    <ExternalLink className="size-3.5 shrink-0" />
+                    <span className="truncate">Starts on {video.pageUrl.replace(/^https?:\/\//, "")}</span>
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {upNext.length > 0 && (
+          <aside className="space-y-3" aria-label="More flow videos">
+            <h3 className="text-sm font-semibold">Up next</h3>
+            <ul className="space-y-2">
+              {upNext.map((v) => (
+                <li key={v.id}>
+                  <button type="button" onClick={() => onWatch(v.id)} className="group flex w-full gap-3 rounded-lg p-1.5 text-left transition-colors hover:bg-muted">
+                    <div className="relative w-36 shrink-0 overflow-hidden rounded-md">
+                      <Poster video={v} className="aspect-video w-full" iconSize="size-5" />
+                      {v.durationSeconds !== null && (
+                        <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 text-[10px] font-medium tabular-nums text-white">{clock(v.durationSeconds)}</span>
+                      )}
+                    </div>
+                    <div className="min-w-0 space-y-0.5 py-0.5">
+                      <p className="line-clamp-2 text-sm font-medium leading-snug group-hover:text-primary">{v.title}</p>
+                      <p className="truncate text-xs text-muted-foreground">{v.createdByName ?? "Someone"}</p>
+                      <p className="text-xs text-muted-foreground">{timeAgo(v.createdAt)}</p>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Editing ───────────────────────────────────────────────────────────────────
 
 function EditVideoDialog({ projectId, video, onClose }: { projectId: string; video: FlowVideo | null; onClose: () => void }) {
   const [title, setTitle] = useState("")
@@ -236,7 +619,7 @@ function EditVideoDialog({ projectId, video, onClose }: { projectId: string; vid
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit flow video</DialogTitle>
-          <DialogDescription>What people see in the list and under the video.</DialogDescription>
+          <DialogDescription>What people see on the card and under the video.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">

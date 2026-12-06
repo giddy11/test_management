@@ -46,6 +46,7 @@ RECORD A FLOW AS A TEST CASE
 
 FLOW VIDEOS: SHOW HOW IT'S DONE
 • Name it, press Start, do the steps, press Stop. Watch it back, then save it to your project.
+• Talk people through it: your voice is recorded with the video if you like.
 • Everyone on the project can watch it in the Flow Videos tab, so nobody has to guess how a flow works.
 
 EXPLORATORY TESTING SESSIONS

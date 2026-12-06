@@ -7,6 +7,9 @@ const { AppError } = require("../errors/AppError");
 // huge object from being pulled into memory when the server reads a file.
 const MAX_READ_BYTES = 25 * 1024 * 1024;
 
+// A video's card picture: the frame at 1 s, at most 640 px wide.
+const VIDEO_POSTER_TRANSFORMATION = "so_1,w_640,c_limit";
+
 class StorageService {
   static Instance = new StorageService();
   constructor(fetchImpl = (url) => fetch(url)) {
@@ -77,12 +80,25 @@ class StorageService {
 
   // A screen recording. Cloudinary keeps videos apart from images and raw files
   // ("video" resource type) and serves them with a streaming-friendly URL.
+  // options.mp4Copy: also make an MP4 copy (for Safari, which can't play WebM,
+  // and Chrome, which can't play most .mov files), in the background. Made on
+  // the fly instead, it would fail for videos over the plan's "online video
+  // transformation" limit (40 MB on Cloudinary's free plan); made eagerly it
+  // works up to the upload limit. It's served at the same address with .mp4.
+  // options.poster: also a still from the first second, for the video's card,
+  // at …/video/upload/so_1,w_640,c_limit/…/<id>.jpg (the web app builds the
+  // same address: client/src/components/flowVideos/media.ts).
   async uploadVideo(buffer, options) {
+    const eager = [
+      ...(options.mp4Copy ? [{ format: "mp4" }] : []),
+      ...(options.poster ? [{ raw_transformation: VIDEO_POSTER_TRANSFORMATION, format: "jpg" }] : []),
+    ];
     const uploadOptions = {
       folder: options.folder,
       public_id: options.publicId,
       resource_type: "video",
       overwrite: true,
+      ...(eager.length ? { eager, eager_async: true } : {}),
     };
 
     return new Promise((resolve, reject) => {

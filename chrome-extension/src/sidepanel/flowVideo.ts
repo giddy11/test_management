@@ -17,7 +17,7 @@ import type { Project } from "../shared/types";
 import { deleteVideo, recordingSeconds, videoFile, videoMeta } from "../shared/videoStore";
 import { withDuration } from "../shared/webm";
 import { activeTab, confirmInline, projectPicker } from "./ui";
-import { onVideoChange, pickScreen, setVideoNote, startVideo, stopVideo, videoStatus } from "./video";
+import { onVideoChange, pickScreen, setVideoNote, startVideo, stopVideo, videoStatus, voiceLevel } from "./video";
 
 const DRAFT_KEY = "flowVideo:draft"; // chrome.storage.local
 const ID_PREFIX = "flow-video-";
@@ -28,7 +28,20 @@ interface Draft {
   description?: string;
   projectId: string | null;
   pageUrl?: string;
+  voice?: boolean; // what the recording has
+  tabSound?: boolean;
 }
+
+// Whether the extension may use the microphone. The side panel can't ask (the
+// browser refuses without a prompt there), so mic.html asks, once.
+async function micState(): Promise<PermissionStatus | null> {
+  try {
+    return await navigator.permissions.query({ name: "microphone" as PermissionName });
+  } catch {
+    return null;
+  }
+}
+const openMicPage = () => void chrome.tabs.create({ url: chrome.runtime.getURL("mic.html") });
 
 interface Saved {
   title: string;
@@ -45,6 +58,9 @@ const setDraft = (d: Draft | null) => (d ? chrome.storage.local.set({ [DRAFT_KEY
 // Kept outside the card, which is rebuilt when the panel redraws.
 let saved: Saved | null = null;
 let startTitle = "";
+let wantVoice = true;
+let wantTabSound = false;
+let startNote: string | null = null; // e.g. why the voice is missing, shown while recording
 
 function stepsBar(at: 1 | 2 | 3): HTMLElement {
   const names = ["Name it", "Record", "Save"];
@@ -94,6 +110,33 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
     let projectId: string | null = null;
     void projectPicker(client, projectBox, (id) => (projectId = id));
     const status = h("div");
+
+    // Sound: the voice (needs the microphone allowed once) and the tab's sound.
+    const voice = h("input", { type: "checkbox", checked: wantVoice });
+    const tabSound = h("input", { type: "checkbox", checked: wantTabSound });
+    const micLine = h("div", { class: "muted small", style: "margin-left:24px" });
+    let micAllowed = false;
+    const paintMic = (state: PermissionState | null) => {
+      micAllowed = state === "granted";
+      if (!voice.checked) return clear(micLine, "Talk people through it as you go.");
+      if (micAllowed) return clear(micLine, "✓ Microphone allowed. Talk people through it as you go.");
+      clear(
+        micLine,
+        state === "denied" ? "The microphone is blocked for the extension. " : `${BROWSER} needs your OK to use the microphone, once. `,
+        h("button", { class: "small", onclick: openMicPage }, "🎙 Allow the microphone")
+      );
+    };
+    void micState().then((s) => {
+      paintMic(s?.state ?? null);
+      // Allowed on mic.html: this updates by itself.
+      if (s) s.onchange = () => micLine.isConnected && paintMic(s.state);
+    });
+    voice.addEventListener("change", () => {
+      wantVoice = voice.checked;
+      void micState().then((s) => paintMic(s?.state ?? null));
+    });
+    tabSound.addEventListener("change", () => (wantTabSound = tabSound.checked));
+
     const button: HTMLButtonElement = h("button", { class: "primary block" }, "🔴 Start recording");
     button.addEventListener("click", async () => {
       clear(status);
@@ -103,15 +146,33 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
         return void status.append(h("div", { class: "notice warn" }, "First say what the video will show."));
       }
       if (videoStatus().startedAt !== null) return void status.append(h("div", { class: "notice warn" }, "The screen is already being recorded for your exploratory session. End it first."));
+      if (voice.checked && !micAllowed) {
+        return void status.append(
+          h(
+            "div",
+            { class: "notice warn stack" },
+            "To record your voice, allow the microphone first (it's once), or untick “Record my voice”.",
+            h("button", { class: "small primary", onclick: openMicPage }, "🎙 Allow the microphone")
+          )
+        );
+      }
       // The browser only shows its picker straight after a click, so it comes first.
-      const picked = await pickScreen();
+      const picked = await pickScreen(tabSound.checked);
       if (!picked.ok) return void status.append(h("div", { class: "notice warn" }, picked.error));
       const id = `${ID_PREFIX}${crypto.randomUUID()}`;
       const tab = await activeTab();
-      await setDraft({ id, title: title.value.trim(), projectId, pageUrl: /^https?:/.test(tab?.url ?? "") ? tab!.url!.slice(0, 500) : undefined });
+      const draft: Draft = { id, title: title.value.trim(), projectId, pageUrl: /^https?:/.test(tab?.url ?? "") ? tab!.url!.slice(0, 500) : undefined };
+      await setDraft(draft);
       startTitle = "";
       saved = null;
-      await startVideo(id, picked.stream, true);
+      const { micError } = await startVideo(id, picked.stream, true, voice.checked);
+      const now = videoStatus();
+      startNote = micError
+        ? `Recording without your voice: ${micError}.`
+        : tabSound.checked && !now.tabSound
+          ? "Recording without the tab's sound: tick “Share tab audio” in the picker next time."
+          : null;
+      await setDraft({ ...draft, voice: now.voice, tabSound: now.tabSound });
       void paint();
     });
     clear(
@@ -121,6 +182,13 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
       stepsBar(1),
       h("label", { class: "field" }, "What will the video show?", title),
       projectBox,
+      h("div", {}, h("label", { class: "choice small" }, voice, "🎙 Record my voice"), micLine),
+      h(
+        "div",
+        {},
+        h("label", { class: "choice small" }, tabSound, "🔊 Include the tab's sound"),
+        h("div", { class: "muted small", style: "margin-left:24px" }, "For apps that play sounds. In the picker, choose a tab and tick “Share tab audio”.")
+      ),
       button,
       h("div", { class: "muted small" }, `${BROWSER} asks what to record: pick the tab or window with your app. Keep this panel open while you record.`),
       status
@@ -133,6 +201,17 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
     const update = () => (time.textContent = clock((Date.now() - startedAt) / 1000));
     update();
     tick = setInterval(update, 1000);
+    // A level meter, so the presenter sees the microphone hears them.
+    const { voice, tabSound } = videoStatus();
+    const level = h("span", { style: "display:block;height:100%;width:0;background:var(--ok);border-radius:999px;transition:width 75ms" });
+    const draw = () => {
+      if (!level.isConnected) return;
+      level.style.width = `${Math.round(voiceLevel() * 100)}%`;
+      requestAnimationFrame(draw);
+    };
+    const soundLine = voice
+      ? h("div", { class: "row small", style: "gap:6px;align-items:center" }, "🎙 Your voice", h("span", { style: "flex:1;height:6px;background:var(--border);border-radius:999px;overflow:hidden" }, level))
+      : h("div", { class: "muted small" }, tabSound ? "🔊 Recording the tab's sound" : "🔇 No sound is being recorded");
     const stop: HTMLButtonElement = h("button", { class: "primary block" }, "■ Stop recording");
     stop.addEventListener("click", () => {
       stop.disabled = true;
@@ -143,9 +222,12 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
       box,
       h("div", { class: "row between" }, h("strong", {}, "🎬 Record a flow video"), h("span", { class: "small", style: "color:var(--bad)" }, "● REC ", time)),
       stepsBar(2),
-      h("div", { class: "notice info" }, "Recording. Now do the steps on the page, at a steady pace. When you're done, come back here and press Stop."),
+      h("div", { class: "notice info" }, `Recording. Now do the steps on the page, at a steady pace${voice ? ", saying what you're doing" : ""}. When you're done, come back here and press Stop.`),
+      soundLine,
+      startNote ? h("div", { class: "notice warn" }, startNote) : null,
       stop
     );
+    if (voice) requestAnimationFrame(draw);
   }
 
   // ── 3. Save ───────────────────────────────────────────────────────────────
@@ -233,7 +315,12 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
 
     clear(
       box,
-      h("div", { class: "row between" }, h("strong", {}, "🎬 Record a flow video"), h("span", { class: "muted small" }, `${clock(seconds)} · ${megabytes(rec.bytes)}`)),
+      h(
+        "div",
+        { class: "row between" },
+        h("strong", {}, "🎬 Record a flow video"),
+        h("span", { class: "muted small" }, `${clock(seconds)} · ${megabytes(rec.bytes)}${draft.voice ? " · 🎙 with your voice" : draft.tabSound ? " · 🔊 with sound" : ""}`)
+      ),
       stepsBar(3),
       h("div", { class: "muted small" }, "Watch it back. If it looks right, save it to the project."),
       player,
@@ -241,7 +328,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
       h("label", { class: "field" }, "Description", description),
       projectBox,
       tooBig
-        ? h("div", { class: "notice warn" }, `This video is ${megabytes(rec.bytes)}; a project takes up to ${MAX_FLOW_VIDEO_MB} MB (about 15 minutes). Record a shorter one, or download it.`)
+        ? h("div", { class: "notice warn" }, `This video is ${megabytes(rec.bytes)}; a project takes up to ${MAX_FLOW_VIDEO_MB} MB (about 13 minutes). Record a shorter one, or download it.`)
         : h("div", { class: "muted small" }, "Everyone on the project can watch it. Check it doesn't show anything private."),
       save,
       status,

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react"
-import { Circle, Square, Upload } from "lucide-react"
+import { Circle, Mic, MicOff, Square, Upload, Volume2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useCreateFlowVideo } from "@/hooks/useFlowVideos"
+import { addSound, type Sound } from "@/lib/recordingSound"
 import { withDuration } from "@/lib/webm"
 import { ApiError } from "@/transport/http"
 import type { FlowVideo } from "@/types/flowVideo.types"
@@ -14,9 +16,13 @@ import type { FlowVideo } from "@/types/flowVideo.types"
 // The server takes up to 100 MB (Cloudinary's limit for one video on the free plan).
 const MAX_MB = 100
 const MAX_BYTES = MAX_MB * 1_000_000
-// About 7 MB a minute: a screen of text stays readable, and 100 MB is ~15 minutes.
+// About 7 MB a minute (7.5 with the voice): a screen of text stays readable,
+// and 100 MB is about 13 minutes.
 const BITS_PER_SECOND = 900_000
+// Speech stays clear at this; it adds about 0.5 MB a minute.
+const AUDIO_BITS_PER_SECOND = 64_000
 const MIME_TYPES = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
+const MIME_TYPES_WITH_SOUND = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
 const ACCEPT = "video/webm,video/mp4,video/quicktime,.webm,.mp4,.mov"
 
 type Phase = "choose" | "recording" | "review"
@@ -51,8 +57,15 @@ export function NewFlowVideoDialog({
   const [notice, setNotice] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [progress, setProgress] = useState<number | null>(null)
+  // What to record besides the screen (asked before the recording starts).
+  const [wantVoice, setWantVoice] = useState(true)
+  const [wantTabSound, setWantTabSound] = useState(false)
+  // What the recording actually has: "voice", "tab", both, or none.
+  const [sound, setSound] = useState<{ voice: boolean; tabSound: boolean } | null>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const soundRef = useRef<Sound | null>(null)
+  const meterRef = useRef<HTMLSpanElement>(null)
   const discardRef = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const create = useCreateFlowVideo(projectId)
@@ -60,6 +73,8 @@ export function NewFlowVideoDialog({
   const stopTracks = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
+    soundRef.current?.stop()
+    soundRef.current = null
   }
 
   const reset = () => {
@@ -74,6 +89,7 @@ export function NewFlowVideoDialog({
     setNotice(null)
     setElapsed(0)
     setProgress(null)
+    setSound(null)
   }
 
   // A new preview address for each file, freed when it's replaced.
@@ -104,22 +120,46 @@ export function NewFlowVideoDialog({
     return () => clearInterval(t)
   }, [phase])
 
+  // The voice level meter, so the presenter can see the microphone hears them.
+  useEffect(() => {
+    if (phase !== "recording" || !sound?.voice) return
+    let frame = 0
+    const draw = () => {
+      const level = soundRef.current?.level() ?? 0
+      if (meterRef.current) meterRef.current.style.width = `${Math.round(level * 100)}%`
+      frame = requestAnimationFrame(draw)
+    }
+    draw()
+    return () => cancelAnimationFrame(frame)
+  }, [phase, sound])
+
   const startRecording = async () => {
     setNotice(null)
-    let stream: MediaStream
+    let screen: MediaStream
     try {
       // Straight from the click: the browser shows its picker only then.
-      stream = await navigator.mediaDevices.getDisplayMedia({
+      screen = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: { ideal: 12, max: 15 }, width: { max: 1600 }, height: { max: 900 } },
-        audio: false,
+        // The tab's own sound, if asked for: the picker then offers "Share tab audio".
+        audio: wantTabSound,
       })
     } catch (e) {
       const name = (e as { name?: string })?.name
       setNotice(name === "NotAllowedError" || name === "AbortError" ? "Nothing was chosen, so nothing is being recorded." : "Your browser couldn't start recording the screen.")
       return
     }
-    const mime = MIME_TYPES.find((m) => MediaRecorder.isTypeSupported(m)) ?? ""
-    const recorder = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: BITS_PER_SECOND })
+    // The browser asks for the microphone the first time.
+    const mixed = await addSound(screen, wantVoice)
+    if (mixed.micError) setNotice(`Recording without your voice: ${mixed.micError}. To add it, allow the microphone for this site (the icon in the address bar) and record again.`)
+    else if (wantTabSound && !mixed.tabSound) setNotice("Recording without the tab's sound: tick “Share tab audio” in the browser's picker next time.")
+    const stream = mixed.stream
+    const withSound = stream.getAudioTracks().length > 0
+    const mime = (withSound ? MIME_TYPES_WITH_SOUND : MIME_TYPES).find((m) => MediaRecorder.isTypeSupported(m)) ?? ""
+    const recorder = new MediaRecorder(stream, {
+      ...(mime ? { mimeType: mime } : {}),
+      videoBitsPerSecond: BITS_PER_SECOND,
+      ...(withSound ? { audioBitsPerSecond: AUDIO_BITS_PER_SECOND } : {}),
+    })
     const chunks: Blob[] = []
     let bytes = 0
     const startedAt = Date.now()
@@ -151,7 +191,9 @@ export function NewFlowVideoDialog({
     }
     // "Stop sharing" in the browser's own bar ends the recording too.
     stream.getVideoTracks().forEach((t) => t.addEventListener("ended", () => recorder.state === "recording" && recorder.stop()))
-    streamRef.current = stream
+    streamRef.current = screen // its tracks, the tab's sound included, stop with it
+    soundRef.current = mixed
+    setSound({ voice: mixed.voice, tabSound: mixed.tabSound })
     recorderRef.current = recorder
     recorder.start(5000)
     setPhase("recording")
@@ -240,7 +282,7 @@ export function NewFlowVideoDialog({
               </span>
               <span className="text-sm text-muted-foreground">
                 {canRecord()
-                  ? "Your browser asks what to share: pick the tab or window with your app. Then do the steps and come back here to stop."
+                  ? "Your browser asks what to share: pick the tab or window with your app. Then do the steps and come back here to stop. Up to about 13 minutes."
                   : "This browser can't record the screen. Use Chrome, Edge or Firefox on a computer, or upload a video."}
               </span>
             </button>
@@ -256,6 +298,27 @@ export function NewFlowVideoDialog({
               <span className="text-sm text-muted-foreground">A WebM, MP4 or MOV file up to {MAX_MB} MB, like a screen recording you made on your computer.</span>
             </button>
             <input ref={fileInput} type="file" accept={ACCEPT} className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
+            {canRecord() && (
+              <div className="space-y-2 rounded-lg bg-muted/50 p-3 sm:col-span-2" data-cy="flow-video-sound">
+                <p className="text-sm font-medium">Sound, when you record</p>
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox checked={wantVoice} onCheckedChange={(v) => setWantVoice(v === true)} className="mt-0.5" data-cy="flow-video-voice" />
+                  <span>
+                    <Mic className="mr-1 inline size-3.5" />
+                    Record my voice
+                    <span className="block text-muted-foreground">Talk people through it as you go. Your browser asks for the microphone the first time.</span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox checked={wantTabSound} onCheckedChange={(v) => setWantTabSound(v === true)} className="mt-0.5" data-cy="flow-video-tab-sound" />
+                  <span>
+                    <Volume2 className="mr-1 inline size-3.5" />
+                    Include the tab&rsquo;s sound
+                    <span className="block text-muted-foreground">For apps that play sounds. In the browser&rsquo;s picker, choose a tab and tick &ldquo;Share tab audio&rdquo;.</span>
+                  </span>
+                </label>
+              </div>
+            )}
           </div>
         )}
 
@@ -264,8 +327,21 @@ export function NewFlowVideoDialog({
             <div className="flex items-center gap-2 text-2xl font-semibold tabular-nums text-red-600">
               <span className="size-3 animate-pulse rounded-full bg-red-600" /> {clock(elapsed)}
             </div>
+            {sound?.voice ? (
+              <div className="flex w-full max-w-xs items-center gap-2 text-sm" data-cy="flow-video-voice-meter">
+                <Mic className="size-4 shrink-0 text-red-600" />
+                <span className="shrink-0">Your voice</span>
+                <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                  <span ref={meterRef} className="block h-full w-0 rounded-full bg-emerald-500 transition-[width] duration-75" />
+                </span>
+              </div>
+            ) : (
+              <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                {sound?.tabSound ? <><Volume2 className="size-4" /> Recording the tab&rsquo;s sound</> : <><MicOff className="size-4" /> No sound is being recorded</>}
+              </p>
+            )}
             <ol className="max-w-md list-decimal space-y-1 pl-5 text-left text-sm">
-              <li>Go to your app&rsquo;s tab and do the steps, at a steady pace.</li>
+              <li>Go to your app&rsquo;s tab and do the steps, at a steady pace{sound?.voice ? ", saying what you're doing" : ""}.</li>
               <li>Keep this ServiceDesk4u tab open. It can stay in the background.</li>
               <li>
                 When you&rsquo;re done, come back and press <strong>Stop recording</strong> (or <strong>Stop sharing</strong> in the bar your browser shows).
@@ -292,6 +368,7 @@ export function NewFlowVideoDialog({
             )}
             <p className="text-xs text-muted-foreground">
               {duration !== null && `${clock(duration)} · `}
+              {sound && `${sound.voice && sound.tabSound ? "With your voice and the tab's sound" : sound.voice ? "With your voice" : sound.tabSound ? "With the tab's sound" : "No sound"} · `}
               {megabytes(file.size)} · Everyone on the project can watch it, so check it doesn&rsquo;t show anything private.
             </p>
             <div className="space-y-1.5">

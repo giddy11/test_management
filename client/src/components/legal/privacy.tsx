@@ -169,7 +169,8 @@ export const PRIVACY_POLICY: LegalDocument = {
               manager, or heatmap tool in the product, and the web application does not
               record your sessions. It records your screen only when you press{" "}
               <Strong>New flow video</Strong> and pick what to share in your browser&rsquo;s own
-              prompt, and it uploads the video only when you press <Strong>Save to
+              prompt (with your voice if &ldquo;Record my voice&rdquo; is ticked and you allow
+              the microphone), and it uploads the video only when you press <Strong>Save to
               project</Strong>. The optional browser extension can record a replay,
               but only on sites you switch recording on for, and it stays in your browser
               unless you attach it to a bug (see{" "}
@@ -319,8 +320,12 @@ export const PRIVACY_POLICY: LegalDocument = {
               <Strong>Screen recordings.</Strong> Only when you press &ldquo;Start
               recording&rdquo; on a flow video, or tick &ldquo;Record a video of my
               screen&rdquo; for a session, and only the screen, window or tab you pick in your
-              browser&rsquo;s own sharing prompt. No sound is recorded. Recording stops when
-              you press Stop, end the session or stop sharing.
+              browser&rsquo;s own sharing prompt. Your voice is recorded with a flow video only
+              when &ldquo;Record my voice&rdquo; is ticked, and only after you have allowed the
+              microphone in your browser; the tab&rsquo;s own sound only when you also tick
+              &ldquo;Include the tab&rsquo;s sound&rdquo; and share that tab&rsquo;s audio.
+              Session recordings have no sound. Recording stops when you press Stop, end the
+              session or stop sharing, and the microphone is turned off with it.
             </li>
             <li>
               <Strong>Accessibility checks</Strong> run inside the page you are checking. They

@@ -44,7 +44,10 @@ class FlowVideoService {
     await this.planLimits.assertCanAdd(actor, actor.organizationId, "storage_gb", file.size || 0);
 
     const mimeType = String(file.mimetype || "video/webm").split(";")[0].trim().toLowerCase();
-    const result = await this.storage.uploadVideo(file.buffer, { folder: CLOUDINARY_FOLDER });
+    // Not every browser plays WebM or MOV: an MP4 copy is made for those (the web app offers it second).
+    const mp4Copy = mimeType !== "video/mp4";
+    // And a still for the video's card in the gallery.
+    const result = await this.storage.uploadVideo(file.buffer, { folder: CLOUDINARY_FOLDER, mp4Copy, poster: true });
     try {
       return await this.videoRepo.create({
         projectId: project.id,
