@@ -120,9 +120,38 @@ export interface BugItem {
   assignedTo: { id: string; name: string } | null;
   reportedBy: { id: string; name: string } | null;
   createdAt: string;
+  testCaseId?: string | null; // the bug's related test case
 }
 
-export type BugAgentMode = "investigate" | "test" | "regression" | "fix" | "verify";
+// A manual test case for a bug, as the agent drafts it (its report's testCase).
+export interface BugTestCaseDraft {
+  title: string;
+  steps: string[];
+  expectedResult: string;
+  priority: "Low" | "Medium" | "High" | "Critical";
+}
+
+export interface BugTestCaseInfo {
+  linked: { id: string; title: string | null; suiteId: string | null; status: string | null } | null;
+  canSave: boolean; // the project's leads (and administrators)
+}
+
+export interface SaveBugTestCaseBody extends BugTestCaseDraft {
+  suiteId: string;
+  automatedTest: { path: string; name: string; runner: string } | null;
+  source: "vscode";
+}
+
+export interface SavedBugTestCase {
+  id: string;
+  title: string;
+  suiteId: string;
+  projectId: string;
+  status: string;
+  linked: boolean;
+}
+
+export type BugAgentMode = "investigate" | "test" | "regression" | "fix" | "verify" | "setup";
 export type BugCheckKind = BugAgentMode;
 export type BugCheckOutcome =
   | "reproduced"
@@ -166,7 +195,7 @@ export interface BugAgentStepBody {
 export interface BugAgentStepReply {
   step: {
     thought: string;
-    action: "list_dir" | "read_file" | "grep" | "run_tests" | "write_file" | "edit_file" | "view_attachment" | "report";
+    action: "list_dir" | "read_file" | "grep" | "run_tests" | "write_file" | "edit_file" | "view_attachment" | "install_packages" | "report";
     path: string;
     pattern: string;
     startLine: number;
@@ -693,6 +722,20 @@ export class ServiceDesk4uClient {
 
   bugCheckHistory(bugId: string, limit = 30): Promise<BugCheckRow[]> {
     return this.call("GET", `/api/v1/bug-agent/bugs/${bugId}/checks?limit=${limit}`);
+  }
+
+  // The bug's related test case, and whether this user may add one.
+  bugTestCase(bugId: string): Promise<BugTestCaseInfo> {
+    return this.call("GET", `/api/v1/bug-agent/bugs/${bugId}/test-case`);
+  }
+
+  // Saves the bug's check as a (draft) test case in a suite and links it to the bug.
+  saveBugTestCase(bugId: string, body: SaveBugTestCaseBody): Promise<SavedBugTestCase> {
+    return this.call("POST", `/api/v1/bug-agent/bugs/${bugId}/test-case`, body);
+  }
+
+  listSuites(projectId: string): Promise<{ id: string; name: string }[]> {
+    return this.call("GET", `/api/v1/test-suites?projectId=${encodeURIComponent(projectId)}&limit=100`);
   }
 
   latestBugChecks(projectId: string): Promise<LatestBugCheck[]> {

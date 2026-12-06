@@ -24,20 +24,40 @@ import {
   bugReportSchema,
   buildBugAgentPrompt,
   fileEditsSchema,
+  installPackagesSchema,
   type BugAgentStep,
   type BugAgentMode,
 } from "../domain/bugAgentPrompt";
-import { isTestPath } from "../domain/testPaths";
+import { isPackageJson, isTestPath, isTestSetupPath } from "../domain/testPaths";
 import { BugCheckRepository, type BugCheckRow, type LatestBugCheckRow } from "../repositories/bugCheck.repository";
-import type { BugAgentStepRequest, RecordBugCheckBody } from "../validators/bugAgent.schema";
+import type { BugAgentStepRequest, RecordBugCheckBody, SaveBugTestCaseBody } from "../validators/bugAgent.schema";
 import type { Actor } from "../../../shared/types/actor";
 
 const { AppError } = require("../../../shared/errors/AppError");
 const { BugService } = require("../../bug/services/bug.service");
+const { BugRepository } = require("../../bug/repositories/bug.repository");
+const { TestCaseService } = require("../../testCase/services/testCase.service");
+const { TestCaseRepository } = require("../../testCase/repositories/testCase.repository");
 const { formatReferenceCode } = require("../../../shared/utils/referenceCode");
 const { ActivityService } = require("../../activity/services/activity.service");
 
-type Projects = Pick<ProjectService, "getProject" | "assertCanContribute">;
+type Projects = Pick<ProjectService, "getProject" | "assertCanContribute" | "canManageProject">;
+// Test cases are created through TestCaseService, so its checks (suite access,
+// the project lead's rule, the plan's limit) and activity log apply.
+type Cases = {
+  createTestCase: (actor: Actor, data: Record<string, unknown>) => Promise<any>;
+  suiteService: { getTestSuite: (actor: Actor, id: string) => Promise<any> };
+};
+type CaseRows = { findById: (id: string) => Promise<any> };
+type BugRows = { update: (id: string, data: Record<string, unknown>) => Promise<any> };
+
+export interface BugTestCaseInfo {
+  // The test case linked to the bug (its "Related test case"), if any. The
+  // title and suite only for those who can see every case in the project.
+  linked: { id: string; title: string | null; suiteId: string | null; status: string | null } | null;
+  // May the caller add one? Adding test cases is for the project's leads.
+  canSave: boolean;
+}
 type Ai = Pick<AiService, "generateJson">;
 type Bugs = { getAccessible: (actor: Actor, id: string) => Promise<any> };
 type Checks = Pick<BugCheckRepository, "create" | "history" | "latestForProject">;
@@ -45,7 +65,7 @@ type Activity = { log: (actor: Actor, opts: Record<string, unknown>) => void };
 
 export interface BugAgentStepResult {
   step: BugAgentStep;
-  // report / write_file / edit_file: accepted, or why not (shown to the agent next step).
+  // report / write_file / edit_file / install_packages: accepted, or why not (shown to the agent next step).
   part: { ok: true; data: unknown } | { ok: false; problems: string[] } | null;
   model: string;
   creditsCharged: number;
@@ -65,6 +85,7 @@ const KIND_LABEL: Record<string, string> = {
   regression: "Wrote a regression test for",
   fix: "Worked on a fix for",
   verify: "Verified",
+  setup: "Set up tests for",
 };
 
 export class BugAgentService {
@@ -76,7 +97,10 @@ export class BugAgentService {
     private readonly bugs: Bugs = BugService.Instance,
     private readonly checks: Checks = BugCheckRepository.Instance,
     private readonly activity: Activity = ActivityService.Instance,
-    private readonly attachments: Pick<AgentAttachmentService, "forBug" | "resolveViews"> = AgentAttachmentService.Instance
+    private readonly attachments: Pick<AgentAttachmentService, "forBug" | "resolveViews"> = AgentAttachmentService.Instance,
+    private readonly cases: Cases = TestCaseService.Instance,
+    private readonly caseRows: CaseRows = TestCaseRepository.Instance,
+    private readonly bugRows: BugRows = BugRepository.Instance
   ) {}
 
   async step(actor: Actor, body: BugAgentStepRequest): Promise<BugAgentStepResult> {
@@ -169,6 +193,65 @@ export class BugAgentService {
     await this.projects.getProject(actor, projectId);
     return this.checks.latestForProject(projectId);
   }
+
+  async testCaseInfo(actor: Actor, bugId: string): Promise<BugTestCaseInfo> {
+    const bug = await this.bugs.getAccessible(actor, bugId);
+    const canSave = await this.projects.canManageProject(actor, bug.projectId);
+    let linked: BugTestCaseInfo["linked"] = null;
+    if (bug.testCaseId) {
+      const tc = canSave ? await this.caseRows.findById(bug.testCaseId) : null;
+      linked = { id: bug.testCaseId, title: tc?.title ?? null, suiteId: tc?.suiteId ?? null, status: tc?.status ?? null };
+    }
+    return { linked, canSave };
+  }
+
+  // Saves the bug's check as a test case in one of its project's suites, and
+  // makes it the bug's related test case. For the project's leads (as adding
+  // any test case is); a draft, like every new case.
+  async saveTestCase(actor: Actor, bugId: string, body: SaveBugTestCaseBody): Promise<{ id: string; title: string; suiteId: string; projectId: string; status: string; linked: boolean }> {
+    const bug = await this.bugs.getAccessible(actor, bugId);
+    const code = formatReferenceCode("BF", bug.bugNumber, bug.createdAt);
+    if (!(await this.projects.canManageProject(actor, bug.projectId))) {
+      throw new AppError(
+        "Only this project's team lead or an administrator can add test cases. The drafted case is kept on the bug, where a lead can add it to a suite.",
+        403
+      );
+    }
+    if (bug.testCaseId) throw new AppError(`${code} already has a related test case.`, 409);
+    const suite = await this.cases.suiteService.getTestSuite(actor, body.suiteId);
+    if (suite.projectId !== bug.projectId) throw new AppError("Pick a suite in the bug's own project.", 422);
+
+    const test = body.automatedTest;
+    const description = [
+      `Checks bug ${code}: ${bug.title}`,
+      test ? `Automated test: ${test.path}${test.name ? ` ("${test.name}")` : ""}${test.runner ? `, run with ${test.runner}` : ""}.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 5000);
+    const tc = await this.cases.createTestCase(actor, {
+      suite: suite.id,
+      title: body.title,
+      description,
+      steps: body.steps,
+      expectedResult: body.expectedResult,
+      priority: body.priority,
+      tags: ["regression"],
+    });
+
+    // Link it, unless someone linked another case meanwhile.
+    const fresh = await this.bugs.getAccessible(actor, bugId);
+    const linked = !fresh.testCaseId;
+    if (linked) await this.bugRows.update(bugId, { testCaseId: tc.id });
+    this.activity.log(actor, {
+      action: "bug.test_case_added",
+      summary: `Saved bug ${code} as test case "${tc.title}" in suite "${suite.name}"${body.source === "vscode" ? " from VS Code" : ""}`,
+      entityType: "bug",
+      entityId: bugId,
+      metadata: { projectId: bug.projectId, testCaseId: tc.id, suiteId: suite.id, linked },
+    });
+    return { id: tc.id, title: tc.title, suiteId: tc.suiteId, projectId: bug.projectId, status: tc.status, linked };
+  }
 }
 
 // What the server checks before the extension acts on a step. The extension
@@ -181,9 +264,18 @@ export function checkPart(step: BugAgentStep, mode: BugAgentMode): BugAgentStepR
     const parsed = bugReportSchema.safeParse(json);
     return parsed.success ? { ok: true, data: parsed.data } : { ok: false, problems: problemsOf(parsed.error) };
   }
+  const writes = MODE_WRITES[mode];
+  if (step.action === "install_packages") {
+    if (writes !== "setup") {
+      return { ok: false, problems: [`This is ${mode} mode: packages can only be installed in Set up tests mode.`] };
+    }
+    const json = parseJson(step.payload);
+    if (json === undefined) return { ok: false, problems: ["payload is not valid JSON"] };
+    const parsed = installPackagesSchema.safeParse(json);
+    return parsed.success ? { ok: true, data: parsed.data } : { ok: false, problems: problemsOf(parsed.error) };
+  }
   if (step.action !== "write_file" && step.action !== "edit_file") return null;
 
-  const writes = MODE_WRITES[mode];
   if (writes === "none") {
     return { ok: false, problems: [`This is ${mode} mode: files can't be changed. Report what should change instead.`] };
   }
@@ -193,6 +285,19 @@ export function checkPart(step: BugAgentStep, mode: BugAgentMode): BugAgentStepR
       ok: false,
       problems: [`${step.path} isn't a test file. In ${mode} mode only test files can be changed (e.g. *.test.ts, *.spec.js, tests/…).`],
     };
+  }
+  if (writes === "setup") {
+    if (!isTestSetupPath(step.path)) {
+      return {
+        ok: false,
+        problems: [
+          `${step.path} can't be changed in setup mode: only tests, test config/setup files (vitest.config.ts, jest.config.js, jest.setup.ts, src/setupTests.ts) and package.json's scripts.`,
+        ],
+      };
+    }
+    if (step.action === "write_file" && isPackageJson(step.path)) {
+      return { ok: false, problems: ["package.json: use edit_file to add the test script; it can't be rewritten whole."] };
+    }
   }
   if (step.action === "edit_file") {
     const json = parseJson(step.payload);

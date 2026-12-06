@@ -96,3 +96,13 @@ test("covers: a folder or the whole suite includes the file", () => {
   assert.equal(covers(run({ path: "server/test" }), t), false);
   assert.equal(covers(run({ runner: "vitest:client" }), t), false);
 });
+
+test("setup: only runs after the last install or change count", () => {
+  const installs = [{ folder: "client", packages: ["vitest"], command: "npm install --save-dev vitest", applied: true, step: 3 }];
+  const changes = [{ path: "client/src/a.test.ts", kind: "create" as const, applied: true, step: 2 }];
+  // A run before the install doesn't count.
+  assert.equal(computeOutcome({ mode: "setup", runs: [failing({ step: 1 })], changes, installs, report: report() }).outcome, "no_tests");
+  assert.equal(computeOutcome({ mode: "setup", runs: [failing({ step: 4 })], changes, installs, report: report() }).outcome, "test_failed");
+  assert.equal(computeOutcome({ mode: "setup", runs: [run({ step: 4 })], changes, installs, report: report() }).outcome, "test_passed");
+  assert.equal(computeOutcome({ mode: "setup", runs: [run({ step: 4, started: false, executed: 0, error: "no vitest" })], changes, installs, report: report() }).outcome, "error");
+});

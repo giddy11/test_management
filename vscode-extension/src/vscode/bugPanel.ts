@@ -1,7 +1,8 @@
 // src/vscode/bugPanel.ts
 // The "Bug reports" view: the project's bugs from ServiceDesk4u, and for each
 // one, the bug agent working in the open folder — Investigate, Run bug test,
-// Generate regression test, Apply fix, Verify fix — plus Run all bug tests.
+// Generate regression test, Apply fix, Verify fix, Set up tests (for code with
+// no test runner yet) — plus Run all bug tests.
 //
 // Runs live here, not in the webview, so hiding the view keeps them going.
 // One run at a time (a batch counts as one): two test runs at once in the
@@ -12,11 +13,20 @@
 import * as vscode from "vscode";
 import * as path from "node:path";
 import { randomBytes } from "node:crypto";
-import { ServiceDesk4uApiError, type BugAgentMode, type BugCheckRow, type BugItem, type LatestBugCheck } from "../api/servicedesk4uClient";
-import { runBugAgent, type BugAgentEvent, type BugRunResult, type ProposedChange } from "../bugs/bugLoop";
+import {
+  ServiceDesk4uApiError,
+  type BugAgentMode,
+  type BugCheckRow,
+  type BugItem,
+  type BugTestCaseDraft,
+  type LatestBugCheck,
+  type SavedBugTestCase,
+} from "../api/servicedesk4uClient";
+import { runBugAgent, type BugAgentEvent, type BugRunResult, type InstallRequest, type ProposedChange } from "../bugs/bugLoop";
 import { detectRunners, type TestRunner } from "../bugs/runners";
-import { OUTCOME_LABEL, type AgentReport, type FileChange, type RecordedRun } from "../bugs/outcome";
+import { OUTCOME_LABEL, type AgentReport, type FileChange, type PackageInstall, type RecordedRun } from "../bugs/outcome";
 import { insideRoot } from "../bugs/safety";
+import { installArgs, packageManagerFor, runInstall, type InstallResult } from "../bugs/testTooling";
 import { head } from "../agent/git";
 import { ServiceDesk4uAuth } from "./auth";
 import { endpoints } from "./environment";
@@ -34,6 +44,7 @@ const MODE_LABEL: Record<BugAgentMode, string> = {
   regression: "Generate regression test",
   fix: "Apply fix",
   verify: "Verify fix",
+  setup: "Set up tests",
 };
 
 interface RunView {
@@ -43,6 +54,7 @@ interface RunView {
   events: { n: number; maxSteps: number; action: string; target: string; thought: string }[];
   runs: RunSummary[];
   changes: FileChange[];
+  installs: PackageInstall[];
   result?: StoredReport & { outcome: string; outcomeLabel: string; recorded: boolean; recordError?: string };
   message?: string;
 }
@@ -70,6 +82,7 @@ interface StoredReport {
   warnings: string[];
   runs: RunSummary[];
   changes: FileChange[];
+  installs?: PackageInstall[];
   filesRead: string[];
   steps: number;
   creditsCharged: number;
@@ -98,7 +111,9 @@ type FromWebview =
   | { type: "cancel" }
   | { type: "openFile"; path: string; line?: number | null }
   | { type: "openBug"; bugId: string }
-  | { type: "markFixed"; bugId: string };
+  | { type: "markFixed"; bugId: string }
+  | { type: "saveCase"; bugId: string; draft: BugTestCaseDraft | null; test: { path: string; name?: string; runner?: string } | null }
+  | { type: "openCase"; bugId: string };
 
 const summarize = (r: RecordedRun): RunSummary => ({
   runner: r.runner,
@@ -116,12 +131,31 @@ const summarize = (r: RecordedRun): RunSummary => ({
   failures: r.failures.slice(0, 10).map((f) => ({ ...f, message: f.message.slice(0, 1500) })),
 });
 
+// The test case to save for a bug: the agent's draft, cut to the test case
+// API's limits, or (when the agent wrote none) the bug's own steps and
+// expected behaviour. Priority follows the bug's severity.
+const PRIORITY_FOR_SEVERITY: Record<string, BugTestCaseDraft["priority"]> = { Critical: "Critical", Major: "High", Minor: "Medium", Trivial: "Low" };
+const PRIORITIES = new Set(["Low", "Medium", "High", "Critical"]);
+
+export function caseFrom(draft: BugTestCaseDraft | null, bug: BugItem): BugTestCaseDraft {
+  const clean = (s: unknown, max: number) => (typeof s === "string" ? s.trim().slice(0, max) : "");
+  const steps = (Array.isArray(draft?.steps) ? draft!.steps : bug.stepsToReproduce).map((s) => clean(s, 1000)).filter(Boolean).slice(0, 30);
+  return {
+    title: clean(draft?.title, 200) || clean(bug.title, 200) || bug.referenceCode,
+    steps: steps.length ? steps : [clean(bug.description, 1000) || `Do what ${bug.referenceCode} describes: ${bug.title}`.slice(0, 1000)],
+    expectedResult:
+      clean(draft?.expectedResult, 3000) || clean(bug.expectedBehavior, 3000) || `The problem in ${bug.referenceCode} doesn't happen: ${bug.title}`.slice(0, 3000),
+    priority: draft && PRIORITIES.has(draft.priority) ? draft.priority : PRIORITY_FOR_SEVERITY[bug.severity] ?? "Medium",
+  };
+}
+
 function storedReport(r: BugRunResult): StoredReport {
   return {
     agent: r.report,
     warnings: r.warnings,
     runs: r.runs.map(summarize),
     changes: r.changes,
+    ...(r.installs.length ? { installs: r.installs } : {}),
     filesRead: r.filesRead.slice(0, 200),
     steps: r.steps,
     creditsCharged: r.creditsCharged,
@@ -165,6 +199,8 @@ export class BugPanel implements vscode.WebviewViewProvider {
   private busy = false;
   // Bugs being marked Fixed right now (the button waits for the server).
   private marking = new Set<string>();
+  // Test cases saved from here this session, by bug.
+  private savedCases = new Map<string, SavedBugTestCase & { suiteName: string }>();
   private meId: string | null = null;
   private abort?: AbortController;
   private postTimer?: NodeJS.Timeout;
@@ -293,6 +329,12 @@ export class BugPanel implements vscode.WebviewViewProvider {
       }
       case "markFixed":
         await this.markFixed(m.bugId);
+        return;
+      case "saveCase":
+        await this.saveCase(m.bugId, m.draft, m.test);
+        return;
+      case "openCase":
+        await this.openCase(m.bugId);
         return;
     }
   }
@@ -527,6 +569,7 @@ export class BugPanel implements vscode.WebviewViewProvider {
       history: this.history,
       busy: this.busy,
       marking: [...this.marking],
+      savedCases: Object.fromEntries(this.savedCases),
       outcomeLabels: OUTCOME_LABEL,
     });
   }
@@ -547,7 +590,8 @@ export class BugPanel implements vscode.WebviewViewProvider {
           `The agent reads parts of ${folder} (folder listings, up to 300 lines of a file at a time, search results) and sends them to your ServiceDesk4u server and its AI provider. ` +
           "It can also open the files attached in ServiceDesk4u (screenshots, PDFs, documents, logs, zip archives); those go to the AI provider too. " +
           "Secrets (.env files, keys, certificates) are never read.\n\n" +
-          "It can run the test runners found in this folder (Jest, Vitest, pytest, go test, dotnet test, cargo test) on this machine, with your environment. It never runs other commands.\n\n" +
+          "It can run the test runners found in this folder (Jest, Vitest, Node's test runner, pytest, go test, dotnet test, cargo test) on this machine, with your environment. " +
+          "Set up tests can also install test tooling (Vitest, Jest, Testing Library…) as dev dependencies, only after you approve the exact command. It never runs other commands.\n\n" +
           "It changes no file without showing you the change first. Investigate and Verify never change files.",
       },
       "Continue",
@@ -615,10 +659,23 @@ export class BugPanel implements vscode.WebviewViewProvider {
       );
       if (go !== "Start") return;
     }
+    if (mode === "setup") {
+      const go = await vscode.window.showWarningMessage(
+        `Set up tests for ${bug.referenceCode}?`,
+        {
+          modal: true,
+          detail:
+            "The agent picks a test runner for the part of the code this bug is in (Vitest, Jest…), proposes installing it as dev dependencies, adds its config and a test script, and writes the bug's first test. " +
+            "You approve the install command and every file before anything happens. Only test files, test config files and package.json's scripts can be changed, and nothing is committed.",
+        },
+        "Start"
+      );
+      if (go !== "Start") return;
+    }
 
     this.busy = true;
     this.abort = new AbortController();
-    const view: RunView = { bugId, mode, status: "running", events: [], runs: [], changes: [] };
+    const view: RunView = { bugId, mode, status: "running", events: [], runs: [], changes: [], installs: [] };
     this.runs.set(bugId, view);
     this.selectedBugId = bugId;
     this.post();
@@ -626,9 +683,12 @@ export class BugPanel implements vscode.WebviewViewProvider {
 
     try {
       await vscode.window.withProgress({ location: { viewId: BugPanel.viewId }, title: MODE_LABEL[mode] }, async () => {
+        // Look again each run: a runner may have been added since.
+        this.runnersFolder = "";
         const runners = await this.ensureRunners(folder);
-        const prev = mode === "verify" || mode === "fix" || mode === "test" ? await this.previous(bugId) : { text: "", tests: [] };
+        const prev = mode === "verify" || mode === "fix" || mode === "test" || mode === "setup" ? await this.previous(bugId) : { text: "", tests: [] };
         const s = this.settings();
+        const signal = this.abort!.signal;
         const result = await runBugAgent({
           client,
           root: folder,
@@ -641,9 +701,13 @@ export class BugPanel implements vscode.WebviewViewProvider {
           knownTests: prev.tests,
           instructions,
           signal: this.abort!.signal,
-          approve: (c) => this.approveChange(folder, c, this.abort!.signal),
+          approve: (c) => this.approveChange(folder, c, signal),
+          install: mode === "setup" ? (r) => this.approveInstall(folder, r, signal) : undefined,
           onEvent: (e) => this.onEvent(view, e),
         });
+        // Setup may have added a runner: keep what the agent found last.
+        this.runners = result.runners;
+        this.runnersFolder = folder;
         await this.finish(bug, view, result, folder);
       });
     } catch (e) {
@@ -678,6 +742,13 @@ export class BugPanel implements vscode.WebviewViewProvider {
       case "change":
         view.changes.push(e.change);
         this.log.appendLine(`  ${e.change.applied ? "applied" : "rejected"}: ${e.change.kind} ${e.change.path}`);
+        break;
+      case "install":
+        view.installs.push(e.install);
+        this.log.appendLine(`  ${e.install.applied ? "installed" : e.install.command ? "install failed" : "not installed"}: ${e.install.packages.join(" ")} in ${e.install.folder}`);
+        break;
+      case "runners":
+        this.log.appendLine(`  test runners now: ${e.runners.join(", ") || "none"}`);
         break;
       case "retry":
         this.log.appendLine(`  the AI didn't answer (${e.message}); retry ${e.attempt} of ${e.of} in ${e.waitSeconds}s`);
@@ -792,7 +863,7 @@ export class BugPanel implements vscode.WebviewViewProvider {
             if (signal.aborted) break;
             this.batch!.current = `${bug.referenceCode}: ${bug.title}`;
             progress.report({ message: `${this.batch!.done + 1}/${bugs.length} ${bug.referenceCode}`, increment: 100 / bugs.length });
-            const view: RunView = { bugId: bug.id, mode: "test", status: "running", events: [], runs: [], changes: [] };
+            const view: RunView = { bugId: bug.id, mode: "test", status: "running", events: [], runs: [], changes: [], installs: [] };
             this.runs.set(bug.id, view);
             this.post();
             try {
@@ -870,6 +941,133 @@ export class BugPanel implements vscode.WebviewViewProvider {
     this.proposed.forget(right);
     if (change.kind === "create") this.proposed.forget(left);
     return choice === apply;
+  }
+
+  // Saves the bug's check as a test case in one of its project's suites,
+  // linked to the bug: the agent's draft, or the bug's own steps when the
+  // agent wrote none. Adding test cases is for the project's leads; anyone
+  // else is told the draft stays on the bug for a lead to add.
+  private async saveCase(bugId: string, draft: BugTestCaseDraft | null, test: { path: string; name?: string; runner?: string } | null): Promise<void> {
+    const bug = this.bugs.find((b) => b.id === bugId);
+    const client = await this.auth.client();
+    if (!client) return void (await this.auth.signIn());
+    if (!bug) return;
+    const bugUrl = `${endpoints().appUrl}/projects/${bug.projectId}/bugs/${bug.id}`;
+    const openBug = "Open the bug";
+    try {
+      const info = await client.bugTestCase(bugId);
+      if (info.linked) {
+        bug.testCaseId = info.linked.id;
+        this.post();
+        const open = "Open in ServiceDesk4u";
+        const c = await vscode.window.showInformationMessage(`${bug.referenceCode} already has a related test case${info.linked.title ? `: ${info.linked.title}` : ""}.`, open);
+        if (c === open) await this.openCase(bugId);
+        return;
+      }
+      if (!info.canSave) {
+        const c = await vscode.window.showInformationMessage(
+          "Only this project's team lead or an administrator can add test cases.",
+          { modal: true, detail: `The drafted case is kept with this result on ${bug.referenceCode} in ServiceDesk4u, where a lead can add it to a suite.` },
+          openBug
+        );
+        if (c === openBug) await vscode.env.openExternal(vscode.Uri.parse(bugUrl));
+        return;
+      }
+      const suites = await client.listSuites(bug.projectId);
+      if (!suites.length) {
+        const c = await vscode.window.showWarningMessage("This project has no test suites yet. Create one in ServiceDesk4u, then save the case.", openBug);
+        if (c === openBug) await vscode.env.openExternal(vscode.Uri.parse(bugUrl));
+        return;
+      }
+      const lastKey = `servicedesk4u.lastSuite.${bug.projectId}`;
+      const last = this.context.globalState.get<string>(lastKey);
+      const ordered = [...suites].sort((a, b) => (a.id === last ? -1 : b.id === last ? 1 : 0));
+      const picked = await vscode.window.showQuickPick(
+        ordered.map((s) => ({ label: s.name, description: s.id === last ? "last used" : undefined, suite: s })),
+        { placeHolder: `Which suite should ${bug.referenceCode}'s test case go in?` }
+      );
+      if (!picked) return;
+
+      const tc = caseFrom(draft, bug);
+      const save = "Save test case";
+      const go = await vscode.window.showInformationMessage(
+        `Save "${tc.title}" as a test case in ${picked.suite.name}?`,
+        {
+          modal: true,
+          detail:
+            `${tc.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n\nExpected: ${tc.expectedResult}\nPriority: ${tc.priority}\n\n` +
+            `It's saved as a draft and becomes ${bug.referenceCode}'s related test case. You can edit it in ServiceDesk4u.`,
+        },
+        save
+      );
+      if (go !== save) return;
+      const saved = await client.saveBugTestCase(bugId, {
+        ...tc,
+        suiteId: picked.suite.id,
+        automatedTest: test?.path ? { path: test.path.slice(0, 500), name: (test.name ?? "").slice(0, 300), runner: (test.runner ?? "").slice(0, 100) } : null,
+        source: "vscode",
+      });
+      await this.context.globalState.update(lastKey, picked.suite.id);
+      if (saved.linked) bug.testCaseId = saved.id;
+      this.savedCases.set(bugId, { ...saved, suiteName: picked.suite.name });
+      this.log.appendLine(`Saved ${bug.referenceCode} as test case "${saved.title}" in ${picked.suite.name}`);
+      this.post();
+      const open = "Open in ServiceDesk4u";
+      const c = await vscode.window.showInformationMessage(`Saved "${saved.title}" as a draft test case in ${picked.suite.name}.`, open);
+      if (c === open) await this.openCase(bugId);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (e instanceof ServiceDesk4uApiError && e.statusCode === 401) return void (await this.auth.signOut());
+      // An older server without the endpoint.
+      if (e instanceof ServiceDesk4uApiError && e.statusCode === 404 && !/bug|suite|test case/i.test(message)) {
+        vscode.window.showWarningMessage("Your ServiceDesk4u server doesn't support saving test cases from here yet.");
+        return;
+      }
+      vscode.window.showErrorMessage(`Couldn't save the test case: ${message}`);
+    }
+  }
+
+  // The bug's test case in ServiceDesk4u (or the bug, when the case's suite isn't known here).
+  private async openCase(bugId: string): Promise<void> {
+    const bug = this.bugs.find((b) => b.id === bugId);
+    if (!bug) return;
+    const app = endpoints().appUrl;
+    let suiteId = this.savedCases.get(bugId)?.suiteId ?? null;
+    let caseId = this.savedCases.get(bugId)?.id ?? bug.testCaseId ?? null;
+    if (!suiteId && caseId) {
+      const info = await (await this.auth.client())?.bugTestCase(bugId).catch(() => null);
+      suiteId = info?.linked?.suiteId ?? null;
+      caseId = info?.linked?.id ?? caseId;
+    }
+    const url = suiteId && caseId ? `${app}/projects/${bug.projectId}/suites/${suiteId}/cases/${caseId}` : `${app}/projects/${bug.projectId}/bugs/${bug.id}`;
+    await vscode.env.openExternal(vscode.Uri.parse(url));
+  }
+
+  // "Set up tests" wants to install test tooling: show the exact command and
+  // folder, and run it only on "Install". The output goes to the log.
+  private async approveInstall(folder: string, req: InstallRequest, signal: AbortSignal): Promise<{ approved: boolean; result?: InstallResult }> {
+    const pm = await packageManagerFor(req.abs, folder);
+    const { cmd, args } = installArgs(pm, req.packages);
+    const where = req.folder === "." ? path.basename(folder) : req.folder;
+    const install = "Install";
+    const choice = await vscode.window.showWarningMessage(
+      `Install test tooling in ${where}?`,
+      {
+        modal: true,
+        detail:
+          `${req.why}\n\nPackages (as dev dependencies): ${req.packages.join(", ")}\n\nCommand, run in ${where}:\n${cmd} ${args.join(" ")}\n\n` +
+          "This changes package.json and the lockfile, and downloads the packages from your registry. Install scripts are turned off where the package manager allows it.",
+      },
+      install
+    );
+    if (choice !== install || signal.aborted) return { approved: false };
+    this.log.appendLine(`  installing in ${where}: ${cmd} ${args.join(" ")}`);
+    const result = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Installing ${req.packages.join(", ")}…` },
+      () => runInstall(req.abs, pm, req.packages, { signal, onOutput: (t) => this.log.append(t) })
+    );
+    this.log.appendLine(result.ok ? "  install finished" : `  install failed: ${result.error ?? ""}`);
+    return { approved: true, result };
   }
 
   private async openFile(rel: string, line: number | null): Promise<void> {

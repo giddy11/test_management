@@ -9,12 +9,16 @@
 // ran (a "Reproduced" needs a failing test; a "Verified" needs the bug's own
 // test to pass). Recording one never changes the bug's status.
 import { useState } from "react"
-import { ChevronDown, ChevronRight, Code2 } from "lucide-react"
+import { Link } from "react-router-dom"
+import { ChevronDown, ChevronRight, ClipboardList, Code2, ExternalLink } from "lucide-react"
+import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { timeAgo } from "@/lib/timeAgo"
-import { useBugChecks } from "@/hooks/useBugChecks"
+import { useBugChecks, useSaveBugTestCase } from "@/hooks/useBugChecks"
+import { useSuites } from "@/hooks/useSuites"
 import type { BugCheck, BugCheckKind, BugCheckOutcome, LatestBugCheck } from "@/types/bugCheck.types"
 
 const KIND_LABEL: Record<BugCheckKind, string> = {
@@ -23,6 +27,7 @@ const KIND_LABEL: Record<BugCheckKind, string> = {
   regression: "Regression test",
   fix: "Fix",
   verify: "Verification",
+  setup: "Test setup",
 }
 
 type Tone = "good" | "bad" | "warn" | "info" | "neutral"
@@ -68,7 +73,7 @@ function OutcomeBadge({ outcome, className, prefix }: { outcome: BugCheckOutcome
 function headline(checks: LatestBugCheck[]): LatestBugCheck | undefined {
   const newest = (kinds: BugCheckKind[]) =>
     checks.filter((c) => kinds.includes(c.kind)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
-  return newest(["fix", "verify"]) ?? newest(["test", "regression"]) ?? newest(["investigate"])
+  return newest(["fix", "verify"]) ?? newest(["test", "regression", "setup"]) ?? newest(["investigate"])
 }
 
 export function BugCodeBadge({ checks }: { checks?: LatestBugCheck[] }) {
@@ -212,11 +217,104 @@ function CheckRow({ check }: { check: BugCheck }) {
   )
 }
 
-export function BugCodeChecksPanel({ bugId }: { bugId: string }) {
+// The newest check's drafted test case, for a bug that has no related test case
+// yet. Project leads pick a suite and add it (as a draft, linked to the bug);
+// everyone else sees it waiting for a lead.
+function ProposedTestCase({ bugId, projectId, check, canManage }: { bugId: string; projectId: string; check: BugCheck; canManage: boolean }) {
+  const draft = check.report.agent!.testCase!
+  const test = check.report.agent?.regressionTests?.[0] ?? null
+  const { data: suites = [] } = useSuites(canManage ? projectId : "")
+  const [suiteId, setSuiteId] = useState("")
+  const save = useSaveBugTestCase(bugId)
+  const saved = save.data
+
+  return (
+    <div className="space-y-2 rounded-md border border-dashed p-3" data-cy="bug-proposed-test-case">
+      <div className="flex flex-wrap items-center gap-2">
+        <ClipboardList className="size-4 text-muted-foreground" />
+        <span className="text-sm font-medium">Proposed test case</span>
+        <Badge variant="outline" className="text-xs font-normal">{draft.priority}</Badge>
+        <span className="text-xs text-muted-foreground">
+          from the {KIND_LABEL[check.kind].toLowerCase()} {timeAgo(check.createdAt)}
+          {check.user ? ` by ${check.user.name}` : ""}
+        </span>
+      </div>
+      <p className="text-sm font-medium">{draft.title}</p>
+      <ol className="list-decimal space-y-0.5 pl-5 text-sm">
+        {draft.steps.map((s, i) => (
+          <li key={i}>{s}</li>
+        ))}
+      </ol>
+      <p className="text-sm">
+        <span className="font-medium">Expected: </span>
+        {draft.expectedResult}
+      </p>
+      {test && (
+        <p className="text-xs text-muted-foreground">
+          Automated test: <code className="break-all rounded bg-muted px-1">{test.path}</code>
+        </p>
+      )}
+      {saved ? (
+        <Link
+          to={`/projects/${projectId}/suites/${saved.suiteId}/cases/${saved.id}`}
+          className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+        >
+          <ExternalLink className="size-3.5" /> Saved as a draft test case
+        </Link>
+      ) : canManage ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={suiteId} onValueChange={setSuiteId}>
+            <SelectTrigger className="h-8 w-56" data-cy="proposed-case-suite">
+              <SelectValue placeholder={suites.length ? "Pick a suite" : "No suites yet"} />
+            </SelectTrigger>
+            <SelectContent>
+              {suites.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            disabled={!suiteId || save.isPending}
+            data-cy="proposed-case-save"
+            onClick={() =>
+              save.mutate(
+                { ...draft, suiteId, automatedTest: test ? { path: test.path, name: test.name ?? "", runner: test.runner ?? "" } : null },
+                {
+                  onSuccess: () => toast.success("Test case saved as a draft and linked to the bug"),
+                  onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't save the test case"),
+                }
+              )
+            }
+          >
+            {save.isPending ? "Adding…" : "Add to suite"}
+          </Button>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">A project lead can add it to a test suite.</p>
+      )}
+    </div>
+  )
+}
+
+export function BugCodeChecksPanel({
+  bugId,
+  projectId,
+  testCaseId,
+  canManage = false,
+}: {
+  bugId: string
+  projectId?: string
+  testCaseId?: string | null
+  canManage?: boolean
+}) {
   const { data: checks = [], isLoading, isError } = useBugChecks(bugId)
   const [all, setAll] = useState(false)
   // An older server without the bug runner answers with an error: show nothing.
   if (isLoading || isError) return null
+  const proposal = projectId && !testCaseId ? checks.find((c) => c.report?.agent?.testCase?.steps?.length) : undefined
 
   const latest = new Map<BugCheckKind, BugCheck>()
   for (const c of checks) if (!latest.has(c.kind)) latest.set(c.kind, c)
@@ -236,10 +334,12 @@ export function BugCodeChecksPanel({ bugId }: { bugId: string }) {
           </div>
         )}
       </div>
+      {proposal && projectId && <ProposedTestCase bugId={bugId} projectId={projectId} check={proposal} canManage={canManage} />}
       {checks.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No developer has looked at this bug in the code yet. From the ServiceDesk4u VS Code extension they can investigate it,
-          run its tests, write a regression test, fix it and verify the fix, and the results show here.
+          run its tests (setting up a test runner if the code has none), write a regression test, fix it and verify the fix, and the
+          results show here.
         </p>
       ) : (
         <>

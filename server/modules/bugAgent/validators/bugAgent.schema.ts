@@ -3,7 +3,7 @@
 // the API's 1 MB JSON limit, so the extension drops old outputs from the
 // history (keeping the agent's notes).
 import { z } from "zod";
-import { BUG_AGENT_ACTIONS, BUG_AGENT_MODES } from "../domain/bugAgentPrompt";
+import { BUG_AGENT_ACTIONS, BUG_AGENT_MODES, bugTestCaseDraftSchema } from "../domain/bugAgentPrompt";
 import { BUG_CHECK_KINDS, BUG_CHECK_OUTCOMES, OUTCOMES_BY_KIND } from "../entities/bugCheck.entity";
 
 export const MAX_BUG_AGENT_STEPS = 60;
@@ -82,3 +82,28 @@ export const bugChecksHistorySchema = z.object({
 export const latestBugChecksSchema = z.object({
   query: z.object({ projectId: uuid }),
 });
+
+// The bug's test case: whether it has one, and whether the caller may add one.
+export const bugTestCaseSchema = z.object({
+  params: z.object({ bugId: uuid }),
+});
+
+// Saves a test case for the bug in one of its project's suites and links it to
+// the bug. The case is the agent's draft (or the developer's edit of it).
+export const saveBugTestCaseSchema = z.object({
+  params: z.object({ bugId: uuid }),
+  body: bugTestCaseDraftSchema.extend({
+    suiteId: uuid,
+    // The automated test that checks the same thing, mentioned in the case.
+    automatedTest: z
+      .object({
+        path: z.string().trim().min(1).max(500),
+        name: z.string().trim().max(300).default(""),
+        runner: z.string().trim().max(100).default(""),
+      })
+      .nullable()
+      .default(null),
+    source: z.enum(["vscode", "web"]).default("vscode"),
+  }),
+});
+export type SaveBugTestCaseBody = z.infer<typeof saveBugTestCaseSchema>["body"];

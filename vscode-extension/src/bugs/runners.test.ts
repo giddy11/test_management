@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, realpath } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { buildCommand, describeRun, detectRunners, parseCargo, parseDotnet, parseGoJson, parseJestJson, parseJunit, runTests } from "./runners";
+import { buildCommand, describeRun, detectRunners, parseCargo, parseDotnet, parseGoJson, parseJestJson, parseJunit, parseNodeJunit, parseNodeTestScript, runTests } from "./runners";
 
 // A Jest stand-in: writes a Jest-style JSON report and exits like Jest would.
 // -t "fail" fails one test, -t "slow" hangs, anything else passes.
@@ -152,4 +152,63 @@ test("parsers read each runner's results", () => {
   const jestNoReport = parseJestJson("", "FAIL tests/a.spec.ts\n  Error: boom", "/r", "/r");
   assert.equal(jestNoReport.executed, 0);
   assert.equal(jestNoReport.failures.length, 1);
+});
+
+test("Node's test runner is found from a plain `node --test` script, with its flags and patterns", async () => {
+  assert.deepEqual(parseNodeTestScript('node --experimental-strip-types --disable-warning=ExperimentalWarning --test "src/**/*.test.ts"'), {
+    flags: ["--experimental-strip-types", "--disable-warning=ExperimentalWarning"],
+    targets: ["src/**/*.test.ts"],
+  });
+  assert.deepEqual(parseNodeTestScript("node --import tsx --test"), { flags: ["--import", "tsx"], targets: [] });
+  for (const s of ['node -e "x" --test', "node script.js --test", "node --test ../other/*.js", "node --test && rm -rf x", "node --inspect --test", "vitest run"]) {
+    assert.equal(parseNodeTestScript(s), null, s);
+  }
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "sd4u-node-")));
+  await mkdir(path.join(root, "client"), { recursive: true });
+  await writeFile(path.join(root, "client", "package.json"), JSON.stringify({ scripts: { dev: "vite", "test:unit": 'node --experimental-strip-types --test "src/**/*.test.ts"' } }));
+  const [node] = await detectRunners(root);
+  assert.equal(node.id, "node:client");
+  assert.equal(node.node?.script, "test:unit");
+});
+
+test("buildCommand for Node's test runner: JUnit report, name filter, a folder as the script's pattern", () => {
+  const runner = { id: "node:client", kind: "node" as const, label: "", cwd: "/repo/client", cwdRel: "client", node: { script: "test:unit", flags: ["--experimental-strip-types"], targets: ["src/**/*.test.ts"] } };
+  const all = buildCommand(runner, null, "", "/tmp/r.xml");
+  assert.equal(all.cmd, "node");
+  assert.deepEqual(all.args.slice(0, 2), ["--experimental-strip-types", "--test"]);
+  assert.ok(all.args.includes("--test-reporter=junit") && all.args.includes("--test-reporter-destination=/tmp/r.xml"));
+  assert.equal(all.args[all.args.length - 1], "src/**/*.test.ts");
+  const folder = buildCommand(runner, { rel: "src/lib", isFile: false }, "parses dates", "/tmp/r.xml");
+  assert.ok(folder.args.includes("--test-name-pattern=parses dates"));
+  assert.equal(folder.args[folder.args.length - 1], "src/lib/**/*.test.ts");
+  assert.equal(buildCommand(runner, { rel: "src/lib/a.test.ts", isFile: true }, "", "/tmp/r.xml").args.slice(-1)[0], "src/lib/a.test.ts");
+});
+
+test("parseNodeJunit reads Node's totals and failures", () => {
+  const report = [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    "<testsuites>",
+    '\t<testcase name="top passes" time="0.001" classname="test"/>',
+    '\t<testsuite name="login" time="0.003" tests="2" failures="1" skipped="1">',
+    '\t\t<testcase name="returns 401" time="0.003" classname="test" failure="Expected 401">',
+    '\t\t\t<failure type="testCodeFailure" message="Expected 401">',
+    "AssertionError: Expected 401\n    at TestContext.&lt;anonymous> (file:///repo/client/src/login.test.ts:5:41)",
+    "\t\t\t</failure>",
+    "\t\t</testcase>",
+    '\t\t<testcase name="later" time="0" classname="test"><skipped type="skipped" message="true"/></testcase>',
+    "\t</testsuite>",
+    "\t<!-- tests 3 -->",
+    "\t<!-- pass 1 -->",
+    "\t<!-- fail 1 -->",
+    "\t<!-- cancelled 0 -->",
+    "\t<!-- skipped 1 -->",
+    "\t<!-- todo 0 -->",
+    "</testsuites>",
+  ].join("\n");
+  const c = parseNodeJunit(report, "", "/repo", "/repo/client");
+  assert.deepEqual([c.executed, c.passed, c.failed, c.skipped], [2, 1, 1, 1]);
+  assert.equal(c.failures[0].name, "returns 401");
+  // No report (an old Node): the spec reporter's totals.
+  const spec = parseNodeJunit("", "ℹ tests 2\nℹ pass 2\nℹ fail 0\n", "/repo", "/repo");
+  assert.deepEqual([spec.executed, spec.passed, spec.failed], [2, 2, 0]);
 });

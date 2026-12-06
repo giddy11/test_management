@@ -352,15 +352,26 @@ export function aiRunPanel(client: Client, tc: AiRunCase, onAccept: (v: AiVerdic
           const image = useShots ? await screenshot(t.windowId) : null;
 
           thought.textContent = "Thinking…";
-          const reply = await client.browserTestStep({
-            projectId: tc.projectId,
-            testCaseId: tc.testCaseId,
-            ...(notes ? { notes } : {}),
-            page,
-            ...(image ? { images: [image] } : {}),
-            history,
-            maxSteps: MAX_STEPS,
-          });
+          // A slow model can take a minute or more: show it's still working.
+          const asked = Date.now();
+          const ticker = setInterval(() => {
+            const seconds = Math.round((Date.now() - asked) / 1000);
+            if (seconds >= 15) thought.textContent = `Thinking… ${seconds}s (some AI models take a minute or two)`;
+          }, 1000);
+          let reply: Awaited<ReturnType<typeof client.browserTestStep>>;
+          try {
+            reply = await client.browserTestStep({
+              projectId: tc.projectId,
+              testCaseId: tc.testCaseId,
+              ...(notes ? { notes } : {}),
+              page,
+              ...(image ? { images: [image] } : {}),
+              history,
+              maxSteps: MAX_STEPS,
+            });
+          } finally {
+            clearInterval(ticker);
+          }
           if (stopped) return { kind: "stopped" };
           credits += reply.creditsCharged;
           imagesIgnored ||= reply.imagesIgnored;

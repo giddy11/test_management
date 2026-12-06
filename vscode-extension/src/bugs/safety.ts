@@ -5,8 +5,9 @@
 //     inside the repository and a test-name filter. Never a command from the
 //     bug report or the model, and never through a shell.
 //   - a file change is inside the repository, never a secret, a dependency
-//     folder or .git, and in most modes only a test file. Every change is
-//     shown to the developer, who approves or rejects it.
+//     folder or .git, and in most modes only a test file ("Set up tests" may
+//     also add test config files and test scripts). Every change is shown to
+//     the developer, who approves or rejects it.
 //   - edits are exact: each "find" must appear once in the file, so a change
 //     never lands somewhere the model didn't read.
 import { promises as fs } from "node:fs";
@@ -29,14 +30,68 @@ export function isTestPath(p: string): boolean {
   return TEST_DIR.test(n) || TEST_FILE.some((re) => re.test(n));
 }
 
+// Test runner config and setup files, which "Set up tests" may also write
+// (same rule as the server's isTestSetupPath). Never the app's own config
+// (vite.config.*, tsconfig*.json, babel config).
+const TEST_SETUP_FILE = [
+  /^(vitest|jest)\.(config|setup)\.[cm]?[jt]s$/i,
+  /^setupTests\.[cm]?[jt]sx?$/i,
+  /^tests?[-.]setup\.[cm]?[jt]sx?$/i,
+  /^conftest\.py$/i,
+  /^pytest\.ini$/i,
+];
+
+export function isPackageJson(p: string): boolean {
+  return path.posix.basename(p.replace(/\\/g, "/")).toLowerCase() === "package.json";
+}
+
+export function isTestSetupPath(p: string): boolean {
+  const name = path.posix.basename(p.replace(/\\/g, "/"));
+  return isTestPath(p) || isPackageJson(p) || TEST_SETUP_FILE.some((re) => re.test(name));
+}
+
 // What each mode may change (mirrors MODE_WRITES on the server).
-export const MODE_WRITES: Record<BugAgentMode, "none" | "tests" | "any"> = {
+export const MODE_WRITES: Record<BugAgentMode, "none" | "tests" | "setup" | "any"> = {
   investigate: "none",
   test: "tests",
   regression: "tests",
   fix: "any",
   verify: "none",
+  setup: "setup",
 };
+
+// A script "Set up tests" may add or change in package.json: a plain test
+// runner command, nothing chained or substituted.
+const TEST_SCRIPT = /^(?:vitest|jest)(?:\s[^&|;<>$`\r\n]*)?$|^node\s[^&|;<>$`\r\n]*--test\b[^&|;<>$`\r\n]*$/;
+
+// Setup mode's package.json edits may only add or change test scripts:
+// every other key stays exactly as it was (the packages themselves go in
+// through install_packages), and no script is removed. null when fine.
+export function packageJsonEditProblem(before: string, after: string): string | null {
+  let a: Record<string, unknown>;
+  let b: Record<string, unknown>;
+  try {
+    a = JSON.parse(before);
+    b = JSON.parse(after);
+  } catch {
+    return "package.json wouldn't be valid JSON after this edit.";
+  }
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) || Array.isArray(b)) return "package.json must stay a JSON object.";
+  const { scripts: sa = {}, ...restA } = a as { scripts?: Record<string, unknown> };
+  const { scripts: sb = {}, ...restB } = b as { scripts?: Record<string, unknown> };
+  if (JSON.stringify(restA) !== JSON.stringify(restB)) return 'Only package.json\'s "scripts" can be edited here; the packages are added with install_packages.';
+  if (typeof sb !== "object" || sb === null || Array.isArray(sb)) return '"scripts" must stay an object.';
+  for (const key of Object.keys(sa)) {
+    if (!(key in sb)) return `The "${key}" script can't be removed.`;
+  }
+  for (const [key, value] of Object.entries(sb)) {
+    if ((sa as Record<string, unknown>)[key] === value) continue;
+    if (typeof value !== "string" || !TEST_SCRIPT.test(value.trim())) {
+      return `The "${key}" script must be a plain test command (e.g. "vitest run", "jest" or "node --test …"), with no &&, |, ; or $.`;
+    }
+  }
+  return null;
+}
 
 // Folders a change may never touch.
 const NO_WRITE_DIRS = new Set(["node_modules", ".git", "dist", "build", "out", "coverage", ".next", "vendor", "bin", "obj", ".venv", "venv", "target", ".ssh", ".aws", ".vscode"]);
@@ -65,6 +120,11 @@ export async function assertWritable(root: string, rel: string, mode: BugAgentMo
   if (isSecretFile(path.basename(target.abs))) throw new SafetyError(`${target.rel} may hold secrets and can't be changed.`);
   if (writes === "tests" && !isTestPath(target.rel)) {
     throw new SafetyError(`${target.rel} isn't a test file. In ${mode} mode only test files can be changed.`);
+  }
+  if (writes === "setup" && !isTestSetupPath(target.rel)) {
+    throw new SafetyError(
+      `${target.rel} can't be changed in setup mode: only tests, test config/setup files (vitest.config.ts, jest.config.js, src/setupTests.ts) and package.json's scripts.`
+    );
   }
   // A symlink pointing out of the repository would escape the check above.
   const real = await fs.realpath(path.dirname(target.abs)).catch(() => null);

@@ -2,7 +2,15 @@
 // Google Gemini adapter (Gemini Developer API, @google/genai). Structured
 // output via responseJsonSchema; chat via generateContentStream, whose usage
 // metadata is a running total (the last chunk is the bill).
-import { ApiError, GoogleGenAI, type Content, type GenerateContentResponse, type Part } from "@google/genai";
+import {
+  ApiError,
+  GoogleGenAI,
+  ThinkingLevel,
+  type Content,
+  type GenerateContentResponse,
+  type Part,
+  type ThinkingConfig,
+} from "@google/genai";
 import {
   AiProviderError,
   isAccountProblem,
@@ -62,6 +70,39 @@ function tokensOf(response: GenerateContentResponse | undefined) {
   };
 }
 
+// Gemini 3 and later think at a high level unless told otherwise, which on a
+// big request (a screenshot and a page outline) can take minutes. For a
+// "low" request: Gemini 3+ gets the LOW thinking level, 2.5 a small token
+// budget (2.5 Pro can't go below 128, Flash-Lite below 512, so 1024 suits all
+// of them). Older models and aliases like gemini-flash-latest keep their
+// defaults, since a setting they don't take fails the request.
+export function thinkingFor(model: string, reasoning: AiGenerateRequest["reasoning"]): ThinkingConfig | undefined {
+  if (reasoning !== "low") return undefined;
+  const m = /^gemini-(\d+)(?:\.(\d+))?(?![\d.])/.exec(model);
+  if (!m) return undefined;
+  const major = Number(m[1]);
+  const minor = Number(m[2] ?? 0);
+  if (major >= 3) return { thinkingLevel: ThinkingLevel.LOW };
+  if (major === 2 && minor >= 5) return { thinkingBudget: 1024 };
+  return undefined;
+}
+
+async function generateOnce(apiKey: string, r: AiGenerateRequest, thinkingConfig?: ThinkingConfig): Promise<AiGenerateResult> {
+  const response = await clientFor(apiKey, r.timeoutMs).models.generateContent({
+    model: r.model,
+    contents: [{ role: "user", parts: userParts(r.prompt, r.images) }],
+    config: {
+      systemInstruction: r.system,
+      responseMimeType: "application/json",
+      responseJsonSchema: r.jsonSchema,
+      maxOutputTokens: r.maxOutputTokens,
+      ...(thinkingConfig ? { thinkingConfig } : {}),
+    },
+  });
+  checkResponse(response);
+  return { text: response.text ?? "", ...tokensOf(response) };
+}
+
 const NOT_CHAT = /(tts|image|audio|embedding|live|native-audio|robotics|computer-use)/;
 
 export function isChatModel(id: string, supportedActions: string[] | undefined): boolean {
@@ -72,20 +113,19 @@ export const geminiProvider: AiProvider = {
   id: "gemini",
 
   async generate(apiKey: string, r: AiGenerateRequest): Promise<AiGenerateResult> {
+    const thinking = thinkingFor(r.model, r.reasoning);
     try {
-      const response = await clientFor(apiKey, r.timeoutMs).models.generateContent({
-        model: r.model,
-        contents: [{ role: "user", parts: userParts(r.prompt, r.images) }],
-        config: {
-          systemInstruction: r.system,
-          responseMimeType: "application/json",
-          responseJsonSchema: r.jsonSchema,
-          maxOutputTokens: r.maxOutputTokens,
-        },
-      });
-      checkResponse(response);
-      return { text: response.text ?? "", ...tokensOf(response) };
+      return await generateOnce(apiKey, r, thinking);
     } catch (err) {
+      // A model that doesn't take that thinking setting: ask once more with the
+      // model's own default rather than fail the request.
+      if (thinking && err instanceof ApiError && err.status === 400 && /thinking/i.test(err.message)) {
+        try {
+          return await generateOnce(apiKey, r);
+        } catch (again) {
+          throw normalise(again);
+        }
+      }
       throw normalise(err);
     }
   },

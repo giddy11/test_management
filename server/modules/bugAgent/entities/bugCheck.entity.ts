@@ -8,7 +8,7 @@
 // and recording one never changes the bug's status.
 import { EntitySchema } from "typeorm";
 
-export const BUG_CHECK_KINDS = ["investigate", "test", "regression", "fix", "verify"] as const;
+export const BUG_CHECK_KINDS = ["investigate", "test", "regression", "fix", "verify", "setup"] as const;
 export type BugCheckKind = (typeof BUG_CHECK_KINDS)[number];
 
 export const BUG_CHECK_OUTCOMES = [
@@ -40,6 +40,8 @@ export const OUTCOMES_BY_KIND: Record<BugCheckKind, readonly BugCheckOutcome[]> 
   regression: ["test_passed", "test_failed", "no_tests", "error"],
   fix: ["fix_applied", "fix_verified", "fix_failed", "fix_rejected", "no_change", "error"],
   verify: ["verified", "not_verified", "no_tests", "error"],
+  // Set up tests: like regression, judged by the new test's run.
+  setup: ["test_passed", "test_failed", "no_tests", "error"],
 };
 
 export interface BugCheck {

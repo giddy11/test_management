@@ -212,7 +212,7 @@ export default function BugDetailPage() {
 
       <BugGuidesPanel projectId={bug.projectId} bugId={bug.id} bugStatus={bug.status} />
 
-      <BugCodeChecksPanel bugId={bug.id} />
+      <BugCodeChecksPanel bugId={bug.id} projectId={projectId} testCaseId={bug.testCaseId} canManage={canManage} />
 
       <RelatedTickets type="bug" ticketId={bug.id} projectId={bug.projectId} title={bug.title} />
 

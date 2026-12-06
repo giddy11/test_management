@@ -7,7 +7,7 @@
 //     and they include a test that checks this bug,
 //   - "verified" (verify mode) the same, without any change.
 // Anything weaker is recorded as weaker, with a warning saying why.
-import type { BugAgentMode, BugCheckOutcome } from "../api/servicedesk4uClient";
+import type { BugAgentMode, BugCheckOutcome, BugTestCaseDraft } from "../api/servicedesk4uClient";
 import type { TestRunResult } from "./runners";
 
 export interface AgentReport {
@@ -23,6 +23,8 @@ export interface AgentReport {
   regressionTests: { runner: string; path: string; name: string }[];
   needsManual: boolean;
   manualReason: string;
+  // The same check as a manual test case, for the project's test suites.
+  testCase?: BugTestCaseDraft | null;
 }
 
 export interface FileChange {
@@ -36,10 +38,20 @@ export interface RecordedRun extends TestRunResult {
   step: number;
 }
 
+// Test tooling installed by "Set up tests" (install_packages).
+export interface PackageInstall {
+  folder: string; // repository-relative, "." for the root
+  packages: string[];
+  command: string;
+  applied: boolean; // approved by the developer and installed without error
+  step: number;
+}
+
 export interface OutcomeInput {
   mode: BugAgentMode;
   runs: RecordedRun[];
   changes: FileChange[];
+  installs?: PackageInstall[];
   report: AgentReport | null;
   // Regression tests from an earlier report on this bug (verify mode).
   knownTests?: { runner: string; path: string; name: string }[];
@@ -98,15 +110,17 @@ export function computeOutcome(input: OutcomeInput): Outcome {
     }
 
     case "test":
-    case "regression": {
-      // After a test was added or changed, only the runs that came after count.
-      const lastChange = Math.max(0, ...input.changes.filter((c) => c.applied).map((c) => c.step));
+    case "regression":
+    case "setup": {
+      // After a test was added or changed (or, setting up, packages were
+      // installed), only the runs that came after count.
+      const lastChange = Math.max(0, ...input.changes.filter((c) => c.applied).map((c) => c.step), ...(input.installs ?? []).filter((i) => i.applied).map((i) => i.step));
       const after = latestPerTarget(executed.filter((r) => r.step > lastChange));
       if (!after.length) {
-        if (lastChange) warnings.push("A test was added or changed but not run afterwards.");
+        if (lastChange) warnings.push(input.mode === "setup" ? "The test setup was changed but no test ran afterwards." : "A test was added or changed but not run afterwards.");
         return { outcome: failedToRun ? "error" : "no_tests", warnings };
       }
-      if (input.mode === "regression" && !input.changes.some((c) => c.applied)) {
+      if (input.mode !== "test" && !input.changes.some((c) => c.applied)) {
         warnings.push("No new regression test was written in this run; the result is from existing tests.");
       }
       return { outcome: after.some((r) => r.failed > 0) ? "test_failed" : "test_passed", warnings };

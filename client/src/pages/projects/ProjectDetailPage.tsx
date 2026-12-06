@@ -120,6 +120,7 @@ export default function ProjectDetailPage() {
               size="sm"
               variant="ghost"
               className="size-6 p-0"
+              aria-label="Copy project ID"
               onClick={() => {
                 navigator.clipboard.writeText(projectId)
                 toast.success("Project ID copied")

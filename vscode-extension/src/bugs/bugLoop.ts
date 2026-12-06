@@ -7,8 +7,14 @@
 //   run_tests                    one of the detected runners (runners.ts)
 //   write_file / edit_file       checked by safety.ts, then shown to the
 //                                developer, and written only if approved
+//   install_packages             "Set up tests" only: test tooling from the
+//                                list in testTooling.ts, installed only if the
+//                                developer approves the command
 //   report                       the findings; the outcome is then worked out
 //                                from what actually ran (outcome.ts)
+//
+// In setup mode the runners are looked for again after each install or
+// change, so a runner the agent just set up can be used straight away.
 //
 // No VS Code imports, so it can be tested with fakes for the API, the test
 // runner and the developer's approval.
@@ -18,9 +24,10 @@ import * as path from "node:path";
 import { RepoTools, ToolError } from "../agent/tools";
 import { ServiceDesk4uApiError } from "../api/servicedesk4uClient";
 import type { BugAgentHistoryEntry, BugAgentMode, BugAgentStepReply, BugItem, ServiceDesk4uClient } from "../api/servicedesk4uClient";
-import { applyEdits, assertWritable, SafetyError, type FileEdit } from "./safety";
-import { describeRun, runTests, type TestRunner, type TestRunResult } from "./runners";
-import { computeOutcome, type AgentReport, type FileChange, type Outcome, type RecordedRun } from "./outcome";
+import { applyEdits, assertWritable, isPackageJson, MODE_WRITES, packageJsonEditProblem, SafetyError, type FileEdit } from "./safety";
+import { describeRun, detectRunners, runTests, type TestRunner, type TestRunResult } from "./runners";
+import { computeOutcome, type AgentReport, type FileChange, type Outcome, type PackageInstall, type RecordedRun } from "./outcome";
+import { MAX_TEST_PACKAGES, testPackageProblem, type InstallResult } from "./testTooling";
 
 const KEEP_FULL_OUTPUTS = 6;
 const MAX_OUTPUT_CHARS = 12_000;
@@ -37,11 +44,20 @@ export interface ProposedChange {
   why: string; // the agent's thought for this step
 }
 
+export interface InstallRequest {
+  folder: string; // repository-relative, "." for the root
+  abs: string; // the folder with the package.json
+  packages: string[];
+  why: string; // the agent's thought for this step
+}
+
 export type BugAgentEvent =
   | { type: "start"; repository: string; runners: string[] }
   | { type: "step"; n: number; maxSteps: number; action: string; target: string; thought: string }
   | { type: "tests"; run: RecordedRun }
   | { type: "change"; change: FileChange }
+  | { type: "install"; install: PackageInstall }
+  | { type: "runners"; runners: string[] }
   | { type: "retry"; attempt: number; of: number; waitSeconds: number; message: string }
   | { type: "done"; outcome: Outcome["outcome"] };
 
@@ -61,6 +77,11 @@ export interface BugAgentOptions {
   onEvent?: (e: BugAgentEvent) => void;
   // Shows the change to the developer; true only if they approve it.
   approve: (change: ProposedChange) => Promise<boolean>;
+  // "Set up tests": asks the developer, and installs only if they approve.
+  // Leave it out and installs are refused.
+  install?: (request: InstallRequest) => Promise<{ approved: boolean; result?: InstallResult }>;
+  // Looks for the test runners again (setup mode). Defaults to detectRunners.
+  redetect?: () => Promise<TestRunner[]>;
   // Overridable for tests.
   run?: (runner: TestRunner, path: string, pattern: string, signal?: AbortSignal) => Promise<TestRunResult>;
   isDirty?: (root: string, rel: string) => Promise<boolean | null>;
@@ -72,6 +93,9 @@ export interface BugRunResult extends Outcome {
   report: AgentReport | null;
   runs: RecordedRun[];
   changes: FileChange[];
+  installs: PackageInstall[];
+  // The runners at the end (setup mode may have added one).
+  runners: TestRunner[];
   steps: number;
   creditsCharged: number;
   filesRead: string[];
@@ -118,6 +142,15 @@ function targetOf(step: BugAgentStepReply["step"]): string {
       return `${step.runner}${step.path ? ` ${step.path}` : ""}${step.pattern ? ` -t "${step.pattern}"` : ""}`;
     case "view_attachment":
       return `attachment ${step.path}`;
+    case "install_packages": {
+      let packages = "";
+      try {
+        packages = ((JSON.parse(step.payload) as { packages?: unknown }).packages as string[]).join(" ");
+      } catch {
+        /* shown without the list */
+      }
+      return `${packages} in ${step.path || "."}`.trim();
+    }
     default:
       return step.path || "";
   }
@@ -131,12 +164,15 @@ export async function runBugAgent(opts: BugAgentOptions): Promise<BugRunResult> 
   const tree = await tools.overview();
   const run = opts.run ?? ((r: TestRunner, p: string, pat: string, signal?: AbortSignal) => runTests(root, r, p, pat, { signal, timeoutMs: opts.testTimeoutMs }));
   const isDirty = opts.isDirty ?? gitDirty;
-  const runnersById = new Map(opts.runners.map((r) => [r.id, r]));
-  opts.onEvent?.({ type: "start", repository: path.basename(root), runners: opts.runners.map((r) => r.id) });
+  const redetect = opts.redetect ?? (() => detectRunners(root));
+  let runners = opts.runners;
+  const runnersById = new Map(runners.map((r) => [r.id, r]));
+  opts.onEvent?.({ type: "start", repository: path.basename(root), runners: runners.map((r) => r.id) });
 
   const history: BugAgentHistoryEntry[] = [];
   const runs: RecordedRun[] = [];
   const changes: FileChange[] = [];
+  const installs: PackageInstall[] = [];
   let report: AgentReport | null = null;
   let creditsCharged = 0;
   let stoppedBecause: string | undefined;
@@ -157,7 +193,7 @@ export async function runBugAgent(opts: BugAgentOptions): Promise<BugRunResult> 
       bugId: opts.bug.id,
       mode: opts.mode,
       repository: { name: path.basename(root), tree },
-      testRunners: opts.runners.map((r) => ({ id: r.id, label: r.label })),
+      testRunners: runners.map((r) => ({ id: r.id, label: r.label })),
       history: compact(history, k),
       previousReport: (opts.previousReport ?? "").slice(0, 20_000),
       instructions,
@@ -224,6 +260,9 @@ export async function runBugAgent(opts: BugAgentOptions): Promise<BugRunResult> 
           // opens the file and shows it to the agent on the next request.
           observation = "";
           break;
+        case "install_packages":
+          observation = await proposeInstall(step, n, reply.part);
+          break;
         case "report":
           if (reply.part?.ok) {
             report = reply.part.data as AgentReport;
@@ -251,7 +290,7 @@ export async function runBugAgent(opts: BugAgentOptions): Promise<BugRunResult> 
   }
 
   if (!report && !stoppedBecause) stoppedBecause = `Ran out of steps (${maxSteps}) before the report.`;
-  const outcome = computeOutcome({ mode: opts.mode, runs, changes, report, knownTests: opts.knownTests });
+  const outcome = computeOutcome({ mode: opts.mode, runs, changes, installs, report, knownTests: opts.knownTests });
   if (stoppedBecause) outcome.warnings.unshift(`Stopped early: ${stoppedBecause}`);
   opts.onEvent?.({ type: "done", outcome: outcome.outcome });
   return {
@@ -260,6 +299,8 @@ export async function runBugAgent(opts: BugAgentOptions): Promise<BugRunResult> 
     report,
     runs,
     changes,
+    installs,
+    runners,
     steps,
     creditsCharged,
     filesRead: [...tools.filesSent].sort(),
@@ -280,9 +321,11 @@ export async function runBugAgent(opts: BugAgentOptions): Promise<BugRunResult> 
     );
     let after: string;
     let kind: "create" | "edit";
+    const setup = MODE_WRITES[opts.mode] === "setup";
     if (step.action === "write_file") {
       if (current !== null) return `Refused: ${target.rel} already exists. Use edit_file to change it.`;
       if (!step.payload) return "Refused: the new file's content is empty.";
+      if (setup && isPackageJson(target.rel)) return "Refused: a new package.json can't be created here. Set up the runner in the package the code already belongs to.";
       after = step.payload;
       kind = "create";
     } else {
@@ -298,6 +341,10 @@ export async function runBugAgent(opts: BugAgentOptions): Promise<BugRunResult> 
       if (!applied.ok) return `Refused:\n${applied.problems.join("\n")}`;
       after = applied.text;
       kind = "edit";
+      if (setup && isPackageJson(target.rel)) {
+        const problem = packageJsonEditProblem(current, after);
+        if (problem) return `Refused: ${problem}`;
+      }
     }
 
     const dirty = current === null ? false : await isDirty(root, target.rel);
@@ -323,8 +370,63 @@ export async function runBugAgent(opts: BugAgentOptions): Promise<BugRunResult> 
     }
     changes.push(change);
     opts.onEvent?.({ type: "change", change });
-    return approved
-      ? `The developer approved the change: ${target.rel} was ${kind === "create" ? "created" : "updated"}.`
-      : `The developer rejected this change to ${target.rel}. Don't send it again: adapt your approach, or report.`;
+    if (!approved) return `The developer rejected this change to ${target.rel}. Don't send it again: adapt your approach, or report.`;
+    const done = `The developer approved the change: ${target.rel} was ${kind === "create" ? "created" : "updated"}.`;
+    // A new config file or test script can make a runner appear.
+    return setup ? `${done}\n${await refreshRunners()}` : done;
+  }
+
+  // An install_packages step ("Set up tests"): refused, or shown to the
+  // developer and run only if they approve. Returns what the agent is told.
+  async function proposeInstall(step: BugAgentStepReply["step"], n: number, part: BugAgentStepReply["part"]): Promise<string> {
+    if (opts.readOnly) return "Refused: this run can't install anything.";
+    if (part && !part.ok) return `Refused:\n${part.problems.join("\n")}`;
+    if (MODE_WRITES[opts.mode] !== "setup") return "Refused: packages can only be installed in Set up tests mode.";
+    if (!opts.install) return "Refused: installing packages isn't available here. Say in the report what should be installed.";
+    let packages: string[];
+    try {
+      const list = (JSON.parse(step.payload) as { packages?: unknown }).packages;
+      if (!Array.isArray(list) || !list.length) throw new Error();
+      packages = list.map((p) => String(p).trim());
+    } catch {
+      return 'Refused: payload must be {"packages":["vitest@^3","jsdom"]}.';
+    }
+    if (packages.length > MAX_TEST_PACKAGES) return `Refused: at most ${MAX_TEST_PACKAGES} packages at once.`;
+    const problems = packages.map(testPackageProblem).filter((p): p is string => Boolean(p));
+    if (problems.length) return `Refused:\n${problems.join("\n")}`;
+
+    // The folder's package.json gets the packages, so it must be one the agent may change.
+    const folder = step.path.trim().replace(/\\/g, "/").replace(/\/+$/, "") || ".";
+    const pkg = await assertWritable(root, folder === "." ? "package.json" : `${folder}/package.json`, opts.mode);
+    const exists = await fs.access(pkg.abs).then(() => true, () => false);
+    if (!exists) return `Refused: there's no package.json in ${folder}. Install into the folder of the package the code belongs to.`;
+    const rel = path.posix.dirname(pkg.rel);
+
+    const answer = opts.signal?.aborted ? { approved: false } : await opts.install({ folder: rel, abs: path.dirname(pkg.abs), packages, why: step.thought });
+    if (opts.signal?.aborted) throw cancelled();
+    const result = answer.approved ? answer.result : undefined;
+    const record: PackageInstall = { folder: rel, packages, command: result?.command ?? "", applied: Boolean(result?.ok), step: n };
+    installs.push(record);
+    opts.onEvent?.({ type: "install", install: record });
+    if (!answer.approved) return `The developer declined installing ${packages.join(", ")} in ${rel}. Don't ask again: say in the report what would be needed.`;
+    if (!result?.ok) {
+      return [`The install didn't work: ${result?.error ?? "unknown error"}`, result?.command ? `Command: ${result.command}` : "", result?.outputTail ? `Output (end):\n${result.outputTail.slice(-3000)}` : ""]
+        .filter(Boolean)
+        .join("\n");
+    }
+    return `Installed in ${rel} as dev dependencies: ${packages.join(", ")} (${result.command}).\n${await refreshRunners()}`;
+  }
+
+  // Looks for the runners again (setup mode), and says what there is now.
+  async function refreshRunners(): Promise<string> {
+    const found = await redetect().catch(() => null);
+    if (!found) return "Couldn't look for the test runners again.";
+    const before = new Set(runnersById.keys());
+    runners = found;
+    runnersById.clear();
+    for (const r of found) runnersById.set(r.id, r);
+    opts.onEvent?.({ type: "runners", runners: found.map((r) => r.id) });
+    const added = found.filter((r) => !before.has(r.id)).map((r) => r.id);
+    return `Test runners now: ${found.map((r) => `${r.id} (${r.label})`).join("; ") || "none"}.${added.length ? ` New: ${added.join(", ")}.` : ""}`;
   }
 }

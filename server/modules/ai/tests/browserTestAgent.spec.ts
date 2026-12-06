@@ -186,7 +186,7 @@ describe("BrowserTestAgentService.step", () => {
     const { service, ai } = setup();
     const result = await service.step(user, { ...request, images: [{ mimeType: "image/jpeg", data: "AAAA" }] });
     const req = (ai.generateJson.mock.calls[0] as unknown[])[1] as { feature: string; schemaName: string; prompt: string; images: unknown[] };
-    expect(req).toMatchObject({ feature: "browser_test_agent", schemaName: "browser_test_step" });
+    expect(req).toMatchObject({ feature: "browser_test_agent", schemaName: "browser_test_step", reasoning: "low", timeoutMs: 75_000 });
     expect(req.prompt).toContain("Title: Add a contact");
     expect(req.prompt).toContain("The screenshot shows the visible part of the page.");
     expect(req.images).toHaveLength(1);

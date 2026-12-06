@@ -1,7 +1,7 @@
 // types/bugCheck.types.ts — results the VS Code extension's bug runner records
 // on a bug (server/modules/bugAgent).
 
-export type BugCheckKind = "investigate" | "test" | "regression" | "fix" | "verify"
+export type BugCheckKind = "investigate" | "test" | "regression" | "fix" | "verify" | "setup"
 
 export type BugCheckOutcome =
   | "reproduced"
@@ -52,6 +52,8 @@ export interface BugCheckReport {
     regressionTests?: { runner: string; path: string; name: string }[]
     needsManual?: boolean
     manualReason?: string
+    // The same check written as a manual test case, for the project's suites.
+    testCase?: BugTestCaseDraft | null
   } | null
   warnings?: string[]
   runs?: BugCheckRun[]
@@ -85,4 +87,21 @@ export interface LatestBugCheck {
   summary: string
   createdAt: string
   userName: string | null
+}
+
+export interface BugTestCaseDraft {
+  title: string
+  steps: string[]
+  expectedResult: string
+  priority: "Low" | "Medium" | "High" | "Critical"
+}
+
+// A test case saved from a bug's check (POST /bug-agent/bugs/:bugId/test-case).
+export interface SavedBugTestCase {
+  id: string
+  title: string
+  suiteId: string
+  projectId: string
+  status: string
+  linked: boolean
 }

@@ -31,6 +31,24 @@ export class BugAgentController {
     }
   }
 
+  static async testCase(req: any, res: any, next: any) {
+    try {
+      const data = await BugAgentService.Instance.testCaseInfo(req.user, req.validated.params.bugId);
+      res.status(200).json(ApiResponse.ok("The bug's test case", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async saveTestCase(req: any, res: any, next: any) {
+    try {
+      const data = await BugAgentService.Instance.saveTestCase(req.user, req.validated.params.bugId, req.validated.body);
+      res.status(201).json(ApiResponse.created("Test case saved", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async latest(req: any, res: any, next: any) {
     try {
       const data = await BugAgentService.Instance.latestForProject(req.user, req.validated.query.projectId);

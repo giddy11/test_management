@@ -108,6 +108,8 @@ The limits are kept by the extension, not left to the AI:
 
 It uses the AI feature **Run test cases with AI** in the web app's AI settings, which charges AI tokens for each action. Pick a model that can see images; one that can't works from the page text alone (the result says so).
 
+Each action is one quick choice, so the server asks the model to keep its thinking low (Gemini 3 and later thinks hard by default, which can take minutes on a page with a screenshot). The server gives the model 75 seconds, and the SDK tries once more if that runs out. The side panel waits up to 3 minutes and shows how long it has been waiting. If a model is still too slow, pick a faster one for this feature under **Settings → AI → Model for each feature**.
+
 **New requests:**
 
 - To start from text on a page, select it, right-click → **ServiceDesk4u** → **New feature request from "…"** or **New IT request from "…"**.

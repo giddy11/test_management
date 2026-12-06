@@ -64,6 +64,10 @@ input:focus { outline: 1px solid var(--vscode-focusBorder); }
 .failure { margin: 4px 0 0 8px; padding-left: 8px; border-left: 2px solid var(--vscode-errorForeground); }
 .failure .msg { white-space: pre-wrap; font-family: var(--vscode-editor-font-family); font-size: 0.85em; max-height: 140px; overflow: auto; margin-top: 2px; }
 .warning-list { margin: 0; padding-left: 18px; color: var(--vscode-editorWarning-foreground, #cca700); }
+.setup-offer { border-left: 3px solid var(--vscode-textLink-foreground); padding: 6px 8px; background: var(--vscode-textBlockQuote-background, transparent); }
+.setup-offer p { margin: 0; }
+.case-offer { border-left: 3px solid var(--vscode-charts-green, #89d185); padding: 6px 8px; background: var(--vscode-textBlockQuote-background, transparent); }
+.case-offer p { margin: 0; }
 ul.plain { margin: 0; padding-left: 18px; }
 ul.plain li { margin: 2px 0; }
 .history details { border-top: 1px solid var(--vscode-panel-border); padding: 6px 0; }

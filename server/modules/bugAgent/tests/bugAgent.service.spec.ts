@@ -33,10 +33,10 @@ const bug = {
 const step = (o: Partial<BugAgentStep>): BugAgentStep =>
   ({ thought: "", action: "list_dir", path: "", pattern: "", startLine: 1, runner: "", payload: "", note: "", ...o }) as BugAgentStep;
 
-function makeService(over: { bugs?: any; projects?: any; ai?: any; checks?: any; activity?: any; attachments?: any } = {}) {
+function makeService(over: { bugs?: any; projects?: any; ai?: any; checks?: any; activity?: any; attachments?: any; cases?: any; caseRows?: any; bugRows?: any } = {}) {
   const deps = {
     ai: { generateJson: jest.fn(async () => ({ data: step({ action: "list_dir" }), model: "m", creditsCharged: 2 })) },
-    projects: { getProject: jest.fn(async () => ({ id: "p1", name: "Shop" })), assertCanContribute: jest.fn(async () => undefined) },
+    projects: { getProject: jest.fn(async () => ({ id: "p1", name: "Shop" })), assertCanContribute: jest.fn(async () => undefined), canManageProject: jest.fn(async () => true) },
     bugs: { getAccessible: jest.fn(async () => bug) },
     checks: {
       create: jest.fn(async (row: any) => ({ id: "c1", ...row })),
@@ -48,9 +48,15 @@ function makeService(over: { bugs?: any; projects?: any; ai?: any; checks?: any;
       resolveViews: jest.fn(async (_files: any, history: any[]) => ({ history, media: [] as any[], label: () => "" })),
     },
     activity: { log: jest.fn() },
+    cases: {
+      createTestCase: jest.fn(async (_actor: any, data: any) => ({ id: "tc1", title: data.title, suiteId: data.suite, status: "Draft" })),
+      suiteService: { getTestSuite: jest.fn(async (_actor: any, id: string) => ({ id, name: "Regression", projectId: "p1" })) },
+    },
+    caseRows: { findById: jest.fn(async () => ({ id: "tc0", title: "Existing case", suiteId: "s0", status: "Active" })) },
+    bugRows: { update: jest.fn(async () => undefined) },
     ...over,
   };
-  const service = new BugAgentService(deps.ai, deps.projects, deps.bugs, deps.checks, deps.activity, deps.attachments as any);
+  const service = new BugAgentService(deps.ai, deps.projects, deps.bugs, deps.checks, deps.activity, deps.attachments as any, deps.cases, deps.caseRows, deps.bugRows);
   return { service, ...deps };
 }
 
@@ -134,6 +140,36 @@ describe("checkPart", () => {
     expect(checkPart(step({ action: "run_tests", runner: "jest:server" }), "investigate")).toBeNull();
     expect(checkPart(step({ action: "read_file", path: "src/a.ts" }), "investigate")).toBeNull();
   });
+
+  it("setup mode may change tests, test config files and package.json (by edit only), nothing else", () => {
+    for (const path of ["client/vitest.config.ts", "client/src/setupTests.ts", "jest.config.js", "client/src/Login.test.tsx"]) {
+      expect(checkPart(step({ action: "write_file", path, payload: "x" }), "setup")).toEqual({ ok: true, data: null });
+    }
+    expect(checkPart(step({ action: "edit_file", path: "client/package.json", payload: edit }), "setup")).toMatchObject({ ok: true });
+    expect(checkPart(step({ action: "write_file", path: "client/package.json", payload: "{}" }), "setup")).toMatchObject({
+      ok: false,
+      problems: [expect.stringMatching(/use edit_file/)],
+    });
+    for (const path of ["client/vite.config.ts", "client/tsconfig.json", "client/src/Login.tsx", "babel.config.js"]) {
+      expect(checkPart(step({ action: "write_file", path, payload: "x" }), "setup")).toMatchObject({ ok: false });
+    }
+  });
+
+  it("installs test tooling only, and only in setup mode", () => {
+    const install = (packages: string[]) => step({ action: "install_packages", path: "client", payload: JSON.stringify({ packages }) });
+    expect(checkPart(install(["vitest@^3", "jsdom", "@testing-library/react", "@vitest/coverage-v8@3.2.0"]), "setup")).toEqual({
+      ok: true,
+      data: { packages: ["vitest@^3", "jsdom", "@testing-library/react", "@vitest/coverage-v8@3.2.0"] },
+    });
+    for (const mode of ["investigate", "test", "regression", "fix", "verify"] as const) {
+      expect(checkPart(install(["vitest"]), mode)).toMatchObject({ ok: false, problems: [expect.stringMatching(/Set up tests/)] });
+    }
+    for (const bad of ["left-pad", "vitest@git+https://x/y.git", "jest@file:../evil", "--save", "@testing-library/", "vitest@^3 && rm -rf /"]) {
+      expect(checkPart(install([bad]), "setup")).toMatchObject({ ok: false });
+    }
+    expect(checkPart(install([]), "setup")).toMatchObject({ ok: false });
+    expect(checkPart(step({ action: "install_packages", payload: "vitest" }), "setup")).toMatchObject({ ok: false });
+  });
 });
 
 describe("BugAgentService.record / history / latestForProject", () => {
@@ -203,6 +239,23 @@ describe("buildBugAgentPrompt", () => {
     expect(prompt).not.toMatch(/<developer_instructions>/);
     expect(prompt).toMatch(/can't run tests in this workspace/);
   });
+
+  it("tells setup mode to set a runner up instead of giving up", () => {
+    const prompt = buildBugAgentPrompt({
+      mode: "setup",
+      bug: { ...bug, referenceCode: "BF-7" },
+      projectName: "Shop",
+      repository: { name: "shop", tree: "" },
+      testRunners: [],
+      history: [],
+      previousReport: "",
+      instructions: "",
+      maxSteps: 30,
+    });
+    expect(prompt).toMatch(/Mode: SET UP TESTS/);
+    expect(prompt).toMatch(/None found yet\. Set one up/);
+    expect(prompt).not.toMatch(/can't run tests in this workspace/);
+  });
 });
 
 describe("BugAgentService attachments", () => {
@@ -237,5 +290,58 @@ describe("BugAgentService attachments", () => {
     const req = (ai.generateJson.mock.calls[0] as any)[1];
     expect(req.prompt).not.toMatch(/<attachments>/);
     expect(req.images).toEqual([]);
+  });
+});
+
+describe("BugAgentService.saveTestCase / testCaseInfo", () => {
+  const SUITE_ID = "22222222-2222-4222-8222-222222222222";
+  const body = {
+    suiteId: SUITE_ID,
+    title: "Sign-in rejects an account without a password",
+    steps: ["Open sign-in", "Submit"],
+    expectedResult: "An error message, no server error",
+    priority: "High" as const,
+    automatedTest: { path: "server/tests/login.spec.ts", name: "returns 401", runner: "jest:server" },
+    source: "vscode" as const,
+  };
+
+  it("creates the case through TestCaseService, links it to the bug and logs it", async () => {
+    const { service, cases, bugRows, activity } = makeService();
+    const saved = await service.saveTestCase(actor, BUG_ID, body);
+    expect(cases.createTestCase).toHaveBeenCalledWith(actor, expect.objectContaining({ suite: SUITE_ID, title: body.title, steps: body.steps, priority: "High", tags: ["regression"] }));
+    expect((cases.createTestCase as jest.Mock).mock.calls[0][1].description).toContain("server/tests/login.spec.ts");
+    expect(bugRows.update).toHaveBeenCalledWith(BUG_ID, { testCaseId: "tc1" });
+    expect(saved).toMatchObject({ id: "tc1", projectId: "p1", status: "Draft", linked: true });
+    expect(activity.log).toHaveBeenCalledWith(actor, expect.objectContaining({ action: "bug.test_case_added" }));
+  });
+
+  it("is for project leads only, and never for a bug that already has a case or a suite in another project", async () => {
+    const notLead = makeService({ projects: { getProject: jest.fn(), assertCanContribute: jest.fn(), canManageProject: jest.fn(async () => false) } });
+    await expect(notLead.service.saveTestCase(actor, BUG_ID, body)).rejects.toMatchObject({ statusCode: 403 });
+    expect(notLead.cases.createTestCase).not.toHaveBeenCalled();
+
+    const linked = makeService({ bugs: { getAccessible: jest.fn(async () => ({ ...bug, testCaseId: "tc0" })) } });
+    await expect(linked.service.saveTestCase(actor, BUG_ID, body)).rejects.toMatchObject({ statusCode: 409 });
+
+    const other = makeService();
+    other.cases.suiteService.getTestSuite = jest.fn(async () => ({ id: SUITE_ID, name: "Elsewhere", projectId: "p2" }));
+    await expect(other.service.saveTestCase(actor, BUG_ID, body)).rejects.toMatchObject({ statusCode: 422 });
+    expect(other.cases.createTestCase).not.toHaveBeenCalled();
+  });
+
+  it("doesn't take over a link made while the case was being saved", async () => {
+    const getAccessible = jest.fn().mockResolvedValueOnce(bug).mockResolvedValueOnce({ ...bug, testCaseId: "tc-other" });
+    const { service, bugRows } = makeService({ bugs: { getAccessible } });
+    expect(await service.saveTestCase(actor, BUG_ID, body)).toMatchObject({ linked: false });
+    expect(bugRows.update).not.toHaveBeenCalled();
+  });
+
+  it("says whether the bug has a case, with its title only for those who can see every case", async () => {
+    const withCase = { bugs: { getAccessible: jest.fn(async () => ({ ...bug, testCaseId: "tc0" })) } };
+    expect(await makeService(withCase).service.testCaseInfo(actor, BUG_ID)).toEqual({ canSave: true, linked: { id: "tc0", title: "Existing case", suiteId: "s0", status: "Active" } });
+    const member = makeService({ ...withCase, projects: { getProject: jest.fn(), assertCanContribute: jest.fn(), canManageProject: jest.fn(async () => false) } });
+    expect(await member.service.testCaseInfo(actor, BUG_ID)).toEqual({ canSave: false, linked: { id: "tc0", title: null, suiteId: null, status: null } });
+    expect(member.caseRows.findById).not.toHaveBeenCalled();
+    expect(await makeService().service.testCaseInfo(actor, BUG_ID)).toEqual({ canSave: true, linked: null });
   });
 });

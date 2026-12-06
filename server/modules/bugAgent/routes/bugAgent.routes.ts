@@ -7,8 +7,10 @@ import { BugAgentController } from "../controllers/bugAgent.controller";
 import {
   bugAgentStepRequestSchema,
   bugChecksHistorySchema,
+  bugTestCaseSchema,
   latestBugChecksSchema,
   recordBugCheckSchema,
+  saveBugTestCaseSchema,
 } from "../validators/bugAgent.schema";
 
 const router = require("express").Router();
@@ -39,5 +41,8 @@ router.post(
 router.get("/checks", authMiddleware, access, validate(latestBugChecksSchema), BugAgentController.latest);
 router.get("/bugs/:bugId/checks", authMiddleware, access, validate(bugChecksHistorySchema), BugAgentController.history);
 router.post("/bugs/:bugId/checks", authMiddleware, access, validate(recordBugCheckSchema), BugAgentController.record);
+// The bug's check as a test case in one of the project's suites (project leads).
+router.get("/bugs/:bugId/test-case", authMiddleware, access, validate(bugTestCaseSchema), BugAgentController.testCase);
+router.post("/bugs/:bugId/test-case", authMiddleware, access, validate(saveBugTestCaseSchema), BugAgentController.saveTestCase);
 
 module.exports = router;

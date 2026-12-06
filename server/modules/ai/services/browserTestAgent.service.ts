@@ -32,7 +32,11 @@ function hostOf(url: string): string {
   }
 }
 
-const STEP_TIMEOUT_MS = 90_000;
+// Per attempt. The SDKs retry a timed-out or failed attempt once, so a step
+// can take about twice this. The extension waits longer than that
+// (BROWSER_STEP_TIMEOUT_MS in chrome-extension/src/shared/api.ts): keep them
+// apart, or the tester sees "took too long" while the server is still working.
+const STEP_TIMEOUT_MS = 75_000;
 // Room for a reasoning model's thinking as well as the small JSON reply.
 const STEP_MAX_TOKENS = 4000;
 
@@ -85,6 +89,9 @@ export class BrowserTestAgentService {
       jsonSchema: browserStepJsonSchema as unknown as Record<string, unknown>,
       maxOutputTokens: STEP_MAX_TOKENS,
       timeoutMs: STEP_TIMEOUT_MS,
+      // Each step is one quick choice of what to do next, and the tester is
+      // watching: a model that thinks hard by default (Gemini 3) is told not to.
+      reasoning: "low",
       rejectionHints: [
         {
           includes: "needs the [number]",

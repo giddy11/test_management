@@ -115,6 +115,16 @@ describe("gemini", () => {
     expect(gemini.isChatModel("gemini-embedding-001", ["embedContent"])).toBe(false);
     expect(gemini.isChatModel("imagen-4", ["predict"])).toBe(false);
   });
+
+  it("turns thinking down only when asked, in the form each model takes", () => {
+    expect(gemini.thinkingFor("gemini-3.5-flash", "low")).toEqual({ thinkingLevel: "LOW" });
+    expect(gemini.thinkingFor("gemini-3-pro-preview", "low")).toEqual({ thinkingLevel: "LOW" });
+    expect(gemini.thinkingFor("gemini-2.5-pro", "low")).toEqual({ thinkingBudget: 1024 });
+    expect(gemini.thinkingFor("gemini-2.5-flash-lite", "low")).toEqual({ thinkingBudget: 1024 });
+    expect(gemini.thinkingFor("gemini-2.0-flash", "low")).toBeUndefined();
+    expect(gemini.thinkingFor("gemini-flash-latest", "low")).toBeUndefined();
+    expect(gemini.thinkingFor("gemini-3.5-flash", undefined)).toBeUndefined();
+  });
 });
 
 describe("ollama", () => {

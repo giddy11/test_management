@@ -40,6 +40,10 @@ export interface AiGenerateRequest {
   // strictest vendor (OpenAI strict mode) needs that, so all of them get it.
   jsonSchema: Record<string, unknown>;
   maxOutputTokens: number;
+  // "low": the call is one quick decision that must come back fast, so an
+  // adapter that can turn the model's thinking down does (Gemini). Others
+  // ignore it — Anthropic gets no thinking settings at all (anthropicProvider).
+  reasoning?: "low";
 }
 
 export interface AiGenerateResult {

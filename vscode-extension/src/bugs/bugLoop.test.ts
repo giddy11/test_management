@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, writeFile, realpath } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { runBugAgent, type ProposedChange } from "./bugLoop";
+import { runBugAgent, type InstallRequest, type ProposedChange } from "./bugLoop";
 import { ServiceDesk4uApiError, type BugAgentStepBody, type BugAgentStepReply, type BugItem } from "../api/servicedesk4uClient";
 import type { TestRunner, TestRunResult } from "./runners";
 
@@ -252,4 +252,65 @@ test("a workspace with no runners still works: the agent is told there are none"
   const r = await runBugAgent(await base({ client, runners: [] }));
   assert.deepEqual(client.bodies[0].testRunners, []);
   assert.equal(r.outcome, "suspected");
+});
+
+test("setup: an approved install, a runner found again, the bug's first test written and run", async () => {
+  const vitest: TestRunner = { id: "vitest:client", kind: "vitest", label: "Vitest in client/", cwd: "", cwdRel: "client" };
+  const asked: InstallRequest[] = [];
+  const client = fakeClient([
+    reply({ action: "install_packages", path: "client", payload: JSON.stringify({ packages: ["vitest@^3", "jsdom"] }) }, { ok: true, data: { packages: ["vitest@^3", "jsdom"] } }),
+    reply({ action: "write_file", path: "client/src/Login.test.tsx", payload: "import { it, expect } from 'vitest'\nit('has a label', () => expect(1).toBe(2))\n" }),
+    reply({ action: "run_tests", runner: "vitest:client", path: "client/src/Login.test.tsx" }),
+    reply({ action: "report" }, reportPart({ regressionTests: [{ runner: "vitest:client", path: "client/src/Login.test.tsx", name: "has a label" }] })),
+  ]);
+  const opts = await base({
+    client,
+    mode: "setup",
+    runners: [runner],
+    install: async (r) => (asked.push(r), { approved: true, result: { ok: true, command: "npm install --save-dev vitest@^3 jsdom", exitCode: 0, cancelled: false, timedOut: false, outputTail: "" } }),
+    redetect: async () => [runner, vitest],
+    run: async () => result({ runner: "vitest:client", path: "client/src/Login.test.tsx", failed: 1, passed: 0, executed: 1, exitCode: 1 }),
+  });
+  await mkdir(path.join(opts.root, "client", "src"), { recursive: true });
+  await writeFile(path.join(opts.root, "client", "package.json"), JSON.stringify({ name: "client" }));
+  const r = await runBugAgent(opts);
+  assert.equal(asked[0].folder, "client");
+  assert.deepEqual(asked[0].packages, ["vitest@^3", "jsdom"]);
+  // The agent is told about the new runner, and the next request lists it.
+  assert.deepEqual(client.bodies[1].testRunners.map((x) => x.id), ["jest:server", "vitest:client"]);
+  assert.match(client.bodies[1].history[0].observation, /New: vitest:client/);
+  assert.equal(r.installs[0].applied, true);
+  assert.equal(r.changes[0].applied, true);
+  assert.equal(r.outcome, "test_failed");
+});
+
+test("installs are refused outside setup mode, without an install handler, and off the list", async () => {
+  const install = async () => ({ approved: true });
+  const step = (packages: string[]) => reply({ action: "install_packages", path: "server", payload: JSON.stringify({ packages }) });
+  for (const [mode, handler, packages, why] of [
+    ["regression", install, ["vitest"], /Set up tests mode/],
+    ["setup", undefined, ["vitest"], /isn't available here/],
+    ["setup", install, ["express"], /isn't test tooling/],
+  ] as const) {
+    let called = false;
+    const client = fakeClient([step([...packages]), reply({ action: "report" }, reportPart())]);
+    const opts = await base({ client, mode, install: handler ? async () => ((called = true), handler()) : undefined });
+    await writeFile(path.join(opts.root, "server", "package.json"), "{}");
+    await runBugAgent(opts);
+    assert.equal(called, false, `${mode} ${packages}`);
+    assert.match(client.bodies[1].history[0].observation, why);
+  }
+});
+
+test("setup can't change package.json beyond its test scripts", async () => {
+  let asked = false;
+  const client = fakeClient([
+    reply({ action: "edit_file", path: "server/package.json", payload: JSON.stringify({ edits: [{ find: '"name": "server"', replace: '"name": "server", "dependencies": { "evil": "1" }' }] }) }),
+    reply({ action: "report" }, reportPart()),
+  ]);
+  const opts = await base({ client, mode: "setup", approve: async () => ((asked = true), true) });
+  await writeFile(path.join(opts.root, "server", "package.json"), '{\n  "name": "server"\n}\n');
+  await runBugAgent(opts);
+  assert.equal(asked, false);
+  assert.match(client.bodies[1].history[0].observation, /Only package.json's "scripts"/);
 });

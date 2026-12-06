@@ -94,6 +94,41 @@ npm run guide -- --project <projectId> --root ../my-app --extend <guideId> --req
 You need the right to edit the guide (project lead, or its author while it's
 a draft). Without it, the extended version is saved as a new draft.
 
+## When a bug has no tests: Set up tests
+
+The bug agent (the **Bug reports** view) runs the test runners it finds in the folder:
+- Jest and Vitest
+- Node's test runner, from a `package.json` script that is a plain `node … --test …` command, such as the web app's `test:unit`
+- pytest, `go test`, `dotnet test` and `cargo test`
+
+When the code a bug is in has none of these, for example a React page with no component tests, a run ends with **No tests**. The result card then offers **🧪 Set up tests**. It is also in the list of modes.
+
+In **Set up tests** mode the agent does the following:
+
+1. Finds the package the bug's code belongs to (the nearest `package.json`) and what test tooling it already has.
+2. Picks the usual runner for that stack: Vitest with jsdom and Testing Library for a Vite/React app, or Jest with ts-jest for other TypeScript.
+3. Asks to install the runner as dev dependencies. You see the exact command and folder, and nothing is installed unless you click **Install**. It uses the folder's own package manager (from its lockfile), with install scripts turned off where the manager allows it. The output goes to the log.
+4. Proposes the runner's config (`vitest.config.ts`, `jest.config.js`, a setup file) and a `test` script. Each one is shown as a diff for you to approve.
+5. Writes the bug's first test, looks for the runners again, and runs the test with the new one.
+
+The limits are in code, both here (`src/bugs/safety.ts`, `src/bugs/testTooling.ts`) and on the server:
+
+- **Packages:** only test tooling can be installed: `vitest`, `@vitest/*`, `jsdom`, `happy-dom`, `@testing-library/*`, `jest`, `ts-jest`, `babel-jest`, `jest-environment-jsdom`, `@types/jest`, `supertest`, `msw`, `axe-core`, `jest-axe`, `vitest-axe` and a few presets. Each comes from the registry with a plain version: no URLs, git, `file:` or flags.
+- **Files:** only test files, test config/setup files and `package.json`'s `scripts` can be changed. The app's own config (`vite.config.*`, `tsconfig*.json`, babel config) can't.
+- **Scripts:** in `package.json`, a script can only be added or changed to a plain test command (`vitest run`, `jest`, `node --test …`), with no `&&`, `|`, `;` or `$`. Nothing else in the file may change, and no script may be removed.
+
+The result is recorded on the bug as a **Test setup** check, judged like a regression test: by the new test's run after the last install or change.
+
+## Save the bug's test as a test case
+
+When a run writes or names a test for the bug (test, regression, fix or Set up tests), its report also drafts the same check as a manual test case: title, steps, expected result and a priority from the bug's severity. The result card and the run history show it, with **📋 Save as a test case**.
+
+1. Click **📋 Save as a test case** and pick one of the project's suites. The suite you used last for that project is listed first.
+2. Confirm. The case is created as a **Draft** in that suite, tagged `regression`, with the automated test's path and runner in its description. It is set as the bug's related test case.
+3. **Open in ServiceDesk4u** opens the new case.
+
+Only the project's team lead or an administrator can add test cases. Anyone else is told so, and the draft stays on the bug's check. A bug that already has a related test case can't get another. On the web app, the bug page's **Checked in code** section shows the same draft with a suite picker and **Add to suite**.
+
 ## Develop and install
 
 ```bash
@@ -136,6 +171,9 @@ Requirements:
 | `src/extension.ts` | VS Code entry point: commands and the sidebar |
 | `src/vscode/auth.ts` | Sign-in; tokens in SecretStorage |
 | `src/vscode/guidePanel.ts` | The sidebar: consent, running the agent, progress, result |
+| `src/bugs/bugLoop.ts`, `src/vscode/bugPanel.ts` | The bug agent and its view: investigate, test, regression test, fix, verify, set up tests |
+| `src/bugs/runners.ts` | Finds and runs the test runners (no shell), reads their reports |
+| `src/bugs/safety.ts`, `src/bugs/testTooling.ts` | What each mode may change; what Set up tests may install, and how |
 | `media/panel.js`, `media/panel.css` | The sidebar's UI (plain DOM, themed with VS Code's colours) |
 
 Server side: `server/modules/testGuide/domain/guideAgentPrompt.ts` (system prompt and step format), `services/guideAgent.service.ts`, route `POST /api/v1/test-guides/agent/step`.

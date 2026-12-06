@@ -69,6 +69,12 @@ export class ApiError extends Error {
 }
 
 const VERSION = chrome.runtime.getManifest().version;
+const TOO_LONG = "ServiceDesk4u took too long to answer.";
+// How long "Run with AI" waits for one action. The server gives the AI model
+// 75 s per attempt and its SDK retries once (STEP_TIMEOUT_MS in
+// server/modules/ai/services/browserTestAgent.service.ts), so this must be
+// longer than two attempts, or the run gives up while the server still works.
+const BROWSER_STEP_TIMEOUT_MS = 180_000;
 const tokenKey = (apiUrl: string) => `tokens:${apiUrl}`;
 const emailKey = (apiUrl: string) => `email:${apiUrl}`;
 
@@ -208,8 +214,18 @@ export class Client {
   }
 
   // "Run with AI": the agent's next action on the page (or its verdict).
-  browserTestStep(body: BrowserTestStepBody): Promise<BrowserTestStepReply> {
-    return this.call("POST", "/api/v1/ai/browser-test-step", body, 100_000);
+  async browserTestStep(body: BrowserTestStepBody): Promise<BrowserTestStepReply> {
+    try {
+      return await this.call<BrowserTestStepReply>("POST", "/api/v1/ai/browser-test-step", body, BROWSER_STEP_TIMEOUT_MS);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 0 && e.message === TOO_LONG) {
+        throw new ApiError(
+          "The AI model took over 3 minutes to pick the next action. Run the case again. If it keeps happening, pick a faster model for “Run test cases with AI” in ServiceDesk4u under Settings → AI → Model for each feature.",
+          0
+        );
+      }
+      throw e;
+    }
   }
 
   // ── Bugs and feature requests: retesting a fix ───────────────────────────
@@ -344,7 +360,7 @@ export class Client {
       });
     } catch (e) {
       const timedOut = e instanceof DOMException && e.name === "TimeoutError";
-      throw new ApiError(timedOut ? "ServiceDesk4u took too long to answer." : `Could not reach ServiceDesk4u. ${e instanceof Error ? e.message : ""}`.trim(), 0);
+      throw new ApiError(timedOut ? TOO_LONG : `Could not reach ServiceDesk4u. ${e instanceof Error ? e.message : ""}`.trim(), 0);
     }
 
     if (res.status === 401 && !retried && (await this.refresh(tokens.accessToken))) {

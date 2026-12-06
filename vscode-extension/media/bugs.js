@@ -41,9 +41,10 @@
     { mode: "regression", label: "Regression test", hint: "Write a test that reproduces it." },
     { mode: "fix", label: "Apply fix", hint: "Propose a fix; you approve each change." },
     { mode: "verify", label: "Verify fix", hint: "Re-run its tests. Changes nothing." },
+    { mode: "setup", label: "Set up tests", hint: "No test runner for this code? Add one and the bug's first test." },
   ];
-  const MODE_NAME = { investigate: "Investigate", test: "Bug test", regression: "Regression test", fix: "Fix", verify: "Verify" };
-  const ACTION = { list_dir: "Looking at", read_file: "Reading", grep: "Searching", run_tests: "Running tests", write_file: "Proposing a new file", edit_file: "Proposing a change", view_attachment: "Opening", report: "Writing the report" };
+  const MODE_NAME = { investigate: "Investigate", test: "Bug test", regression: "Regression test", fix: "Fix", verify: "Verify", setup: "Test setup" };
+  const ACTION = { list_dir: "Looking at", read_file: "Reading", grep: "Searching", run_tests: "Running tests", write_file: "Proposing a new file", edit_file: "Proposing a change", view_attachment: "Opening", install_packages: "Proposing to install", report: "Writing the report" };
 
   // How each outcome looks.
   const TONE = {
@@ -286,13 +287,83 @@
     );
   }
 
-  function changesView(changes) {
-    if (!changes || !changes.length) return null;
+  function changesView(changes, installs) {
+    const hasChanges = changes && changes.length;
+    const hasInstalls = installs && installs.length;
+    if (!hasChanges && !hasInstalls) return null;
     return h(
       "div",
       null,
       h("strong", null, "Changes"),
-      h("ul", { className: "plain" }, ...changes.map((c) => h("li", null, c.applied ? pill(c.kind === "create" ? "Created" : "Changed", "info") : pill("Rejected", "neutral"), " ", fileLink(c.path))))
+      h(
+        "ul",
+        { className: "plain" },
+        ...(installs || []).map((i) =>
+          h("li", null, i.applied ? pill("Installed", "info") : pill(i.command ? "Install failed" : "Not installed", "neutral"), " ", h("span", { className: "mono" }, i.packages.join(" ")), ` in ${i.folder === "." ? "the root" : i.folder}`)
+        ),
+        ...(changes || []).map((c) => h("li", null, c.applied ? pill(c.kind === "create" ? "Created" : "Changed", "info") : pill("Rejected", "neutral"), " ", fileLink(c.path)))
+      )
+    );
+  }
+
+  // A report with a test that checks the bug: offer to save the check as a
+  // test case in one of the project's suites (the extension asks which, and
+  // only a project lead can). Once the bug has its test case, say so instead.
+  function caseOffer(bugId, report) {
+    const a = report && report.agent;
+    if (!a || !(a.testCase || (a.regressionTests && a.regressionTests.length))) return null;
+    const bug = (state.bugs || []).find((b) => b.id === bugId);
+    const saved = (state.savedCases || {})[bugId];
+    if (saved || (bug && bug.testCaseId)) {
+      return h(
+        "p",
+        { className: "small" },
+        "📋 ",
+        saved ? `Saved as a draft test case in ${saved.suiteName}. ` : "This bug has a related test case. ",
+        link("Open in ServiceDesk4u", () => send({ type: "openCase", bugId }))
+      );
+    }
+    const draft = a.testCase;
+    return h(
+      "div",
+      { className: "case-offer stack" },
+      h("p", { className: "small" }, h("strong", null, "Add it to the test suites? "), "Saves this check as a test case testers can run, linked to the bug."),
+      draft
+        ? h(
+            "details",
+            null,
+            h("summary", { className: "small" }, draft.title),
+            h("ol", { className: "plain small" }, ...draft.steps.map((s, i) => h("li", null, `${i + 1}. ${s}`))),
+            h("p", { className: "small" }, h("strong", null, "Expected: "), draft.expectedResult)
+          )
+        : null,
+      h(
+        "div",
+        null,
+        h(
+          "button",
+          { className: "secondary", disabled: state.busy, onclick: () => send({ type: "saveCase", bugId, draft: draft || null, test: (a.regressionTests && a.regressionTests[0]) || null }) },
+          "📋 Save as a test case"
+        )
+      )
+    );
+  }
+
+  // A run where no test could check the bug (no runner for that code, or it
+  // wouldn't start): offer to set one up.
+  function setupOffer(run) {
+    if (run.mode === "setup" || !run.result) return null;
+    const ranSomething = (run.result.runs || []).some((r) => r.started && r.executed > 0);
+    if (ranSomething && run.result.outcome !== "no_tests" && run.result.outcome !== "error") return null;
+    return h(
+      "div",
+      { className: "setup-offer stack" },
+      h("p", { className: "small" }, h("strong", null, "No test could check this bug. "), "The agent can set up a test runner for this part of the code (Vitest, Jest…) and write the bug's first test. You approve every install and every file."),
+      h(
+        "div",
+        null,
+        h("button", { disabled: state.busy, onclick: () => send({ type: "run", bugId: run.bugId, mode: "setup", instructions: ui.instructions[run.bugId] || "" }) }, "🧪 Set up tests")
+      )
     );
   }
 
@@ -324,7 +395,7 @@
         ? h("div", null, h("strong", null, "Tests that check this bug"), h("ul", { className: "plain" }, ...a.regressionTests.map((t) => h("li", null, fileLink(t.path), t.name ? ` — ${t.name}` : ""))))
         : null,
       runsView(r.runs),
-      changesView(r.changes),
+      changesView(r.changes, r.installs),
       r.filesRead && r.filesRead.length ? h("details", null, h("summary", { className: "small muted" }, `${r.filesRead.length} files read`), h("ul", { className: "plain small mono" }, ...r.filesRead.map((f) => h("li", null, f)))) : null
     );
   }
@@ -340,11 +411,15 @@
         last ? h("p", { className: "small" }, h("strong", null, `${ACTION[last.action] || last.action} `), h("span", { className: "mono" }, last.target), h("br"), h("span", { className: "muted" }, last.thought)) : h("p", { className: "small muted" }, "Starting…"),
         h("button", { className: "secondary", onclick: () => send({ type: "cancel" }) }, "Stop")
       );
-      card.append(runsView(run.runs) || "", changesView(run.changes) || "");
+      card.append(runsView(run.runs) || "", changesView(run.changes, run.installs) || "");
     }
     if (run.message) card.append(h("p", { className: run.status === "error" ? "error" : "muted" }, run.message));
     if (run.status === "done" && run.result) {
       card.append(reportView(run.result));
+      const offer = setupOffer(run);
+      if (offer) card.append(offer);
+      const save = caseOffer(run.bugId, run.result);
+      if (save) card.append(save);
       card.append(
         h(
           "p",
@@ -384,7 +459,7 @@
             h("div", { className: "row between" }, h("span", null, h("strong", null, MODE_NAME[r.kind] || r.kind), h("span", { className: "muted small" }, ` · ${ago(r.createdAt)}${r.user ? ` · ${r.user.name}` : ""}`)), outcomePill(r.outcome)),
             r.summary ? h("div", { className: "small muted" }, r.summary.length > 160 ? `${r.summary.slice(0, 160)}…` : r.summary) : null
           ),
-          h("div", { className: "stack pad-top" }, reportView(r.report), h("p", { className: "small muted" }, [r.repository, r.branch, r.commitHash ? r.commitHash.slice(0, 8) : null, r.toolVersion].filter(Boolean).join(" · ")))
+          h("div", { className: "stack pad-top" }, reportView(r.report), caseOffer(bugId, r.report), h("p", { className: "small muted" }, [r.repository, r.branch, r.commitHash ? r.commitHash.slice(0, 8) : null, r.toolVersion].filter(Boolean).join(" · ")))
         )
       )
     );

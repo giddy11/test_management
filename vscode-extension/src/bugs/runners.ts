@@ -7,8 +7,8 @@
 // as they are), with a time limit, and can be cancelled.
 //
 // Results are read from the runner's own report where it has one (Jest and
-// Vitest JSON, pytest JUnit XML, go test -json), and from its summary lines
-// otherwise (.NET, Cargo).
+// Vitest JSON, pytest and Node's test runner JUnit XML, go test -json), and
+// from its summary lines otherwise (.NET, Cargo).
 import { spawn, execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
@@ -16,7 +16,7 @@ import * as path from "node:path";
 import { randomBytes } from "node:crypto";
 import { checkTestFilter, insideRoot, SafetyError } from "./safety";
 
-export type RunnerKind = "jest" | "vitest" | "pytest" | "go" | "dotnet" | "cargo";
+export type RunnerKind = "jest" | "vitest" | "node" | "pytest" | "go" | "dotnet" | "cargo";
 
 export interface TestRunner {
   id: string; // "jest:server"
@@ -25,6 +25,14 @@ export interface TestRunner {
   cwd: string; // absolute
   cwdRel: string; // "server", or "." for the root
   bin?: string; // the runner's JS entry (Jest, Vitest), when installed
+  // Node's test runner: the node flags and file patterns from the script.
+  node?: NodeTestScript;
+}
+
+export interface NodeTestScript {
+  script: string; // the package.json script it came from, e.g. "test:unit"
+  flags: string[]; // e.g. ["--experimental-strip-types"]
+  targets: string[]; // e.g. ["src/**/*.test.ts"]; [] = Node's defaults
 }
 
 export interface TestFailure {
@@ -87,6 +95,56 @@ async function findInstalled(dir: string, root: string, rel: string): Promise<st
   }
 }
 
+// Node's own test runner, from a package.json script that is exactly one
+// `node … --test …` command with no shell syntax, e.g.
+//   node --experimental-strip-types --test "src/**/*.test.ts"
+// Its node flags are kept only if they're on a short list (type stripping,
+// loaders, warnings, test options); anything else and it isn't used.
+const NODE_VALUE_FLAGS = new Set(["--import", "--require", "-r", "--loader", "--experimental-loader", "--conditions", "-C", "--disable-warning"]);
+const NODE_FLAG =
+  /^(?:--experimental-[\w-]+|--no-experimental-[\w-]+|--no-warnings|--disable-warning=[\w-]+|--enable-source-maps|--conditions=[\w-]+|--(?:import|require|loader|experimental-loader)=[@\w./:-]+|--test-(?:concurrency|timeout|isolation|force-exit|only|skip-pattern)(?:=[\w.-]+)?)$/;
+const NODE_VALUE = /^[@\w./:-]+$/;
+const NODE_TARGET = /^[\w./*{},@-]+$/;
+
+export function parseNodeTestScript(script: string): { flags: string[]; targets: string[] } | null {
+  if (/[&|;<>$`\r\n]/.test(script)) return null;
+  const words = [...script.trim().matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+  if (words[0] !== "node") return null;
+  const flags: string[] = [];
+  const targets: string[] = [];
+  let test = false;
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i];
+    if (w === "--test") {
+      test = true;
+    } else if (w === "--test-reporter" || w === "--test-reporter-destination") {
+      i++; // ours replace them
+    } else if (/^--test-reporter(?:-destination)?=/.test(w) || /^--watch/.test(w)) {
+      // dropped: ours replace them, and a run never watches
+    } else if (NODE_VALUE_FLAGS.has(w)) {
+      const v = words[++i];
+      if (!v || !NODE_VALUE.test(v)) return null;
+      flags.push(w, v);
+    } else if (w.startsWith("-")) {
+      if (!NODE_FLAG.test(w)) return null;
+      flags.push(w);
+    } else {
+      // A script file before --test isn't the test runner; a pattern must stay in the folder.
+      if (!test || !NODE_TARGET.test(w) || w.startsWith("/") || w.split("/").includes("..")) return null;
+      targets.push(w);
+    }
+  }
+  return test ? { flags, targets } : null;
+}
+
+// A folder to run with Node's test runner, as file patterns: the script's own
+// file pattern (e.g. *.test.ts) under that folder.
+function nodeFolderPatterns(dirRel: string, targets: string[]): string[] {
+  const tails = [...new Set(targets.map((t) => t.slice(t.lastIndexOf("/") + 1)).filter((t) => t.includes("*")))];
+  const dir = dirRel === "." || dirRel === "" ? "" : `${dirRel.replace(/\/$/, "")}/`;
+  return (tails.length ? tails : ["*.test.{js,mjs,cjs,ts,mts,cts}"]).map((t) => `${dir}**/${t}`);
+}
+
 export async function detectRunners(root: string): Promise<TestRunner[]> {
   const runners: TestRunner[] = [];
   for (const dir of await candidateDirs(root)) {
@@ -111,6 +169,16 @@ export async function detectRunners(root: string): Promise<TestRunner[]> {
       if (deps.vitest || /\bvitest\b/.test(testScript)) {
         const bin = await findInstalled(dir, root, "vitest/vitest.mjs");
         runners.push({ id: id("vitest"), kind: "vitest", cwd: dir, cwdRel: rel, bin, label: `Vitest in ${where}${bin ? "" : " (not installed: run npm install)"}` });
+      }
+      // "test" first, then the other test* scripts (test:unit, test:node …).
+      const scriptNames = Object.keys(pkg.scripts ?? {})
+        .filter((k) => /^test\b/.test(k))
+        .sort((x, y) => (x === "test" ? -1 : y === "test" ? 1 : x.localeCompare(y)));
+      for (const name of scriptNames) {
+        const spec = parseNodeTestScript(String(pkg.scripts?.[name] ?? ""));
+        if (!spec) continue;
+        runners.push({ id: id("node"), kind: "node", cwd: dir, cwdRel: rel, node: { script: name, ...spec }, label: `Node's test runner (the "${name}" script) in ${where}` });
+        break;
       }
     }
 
@@ -163,6 +231,15 @@ export function buildCommand(runner: TestRunner, target: { rel: string; isFile: 
       if (target) args.push(target.rel);
       if (pattern) args.push("-t", pattern);
       args.push("--reporter=json", `--outputFile=${reportFile}`);
+      return { cmd: "node", args, reportFile };
+    }
+    case "node": {
+      const spec = runner.node ?? { script: "", flags: [], targets: [] };
+      // Two reports: a readable one for the output, JUnit XML for the results.
+      const args = [...spec.flags, "--test", "--test-reporter=spec", "--test-reporter-destination=stdout", "--test-reporter=junit", `--test-reporter-destination=${reportFile}`];
+      if (pattern) args.push(`--test-name-pattern=${pattern}`);
+      if (target) args.push(...(target.isFile ? [target.rel] : nodeFolderPatterns(target.rel, spec.targets)));
+      else args.push(...spec.targets);
       return { cmd: "node", args, reportFile };
     }
     case "pytest": {
@@ -254,7 +331,7 @@ export async function runTests(root: string, runner: TestRunner, rawPath: string
     }
     base.path = repoRel;
     base.pattern = pattern;
-    const reportFile = path.join(os.tmpdir(), `servicedesk4u-${randomBytes(6).toString("hex")}.${runner.kind === "pytest" ? "xml" : "json"}`);
+    const reportFile = path.join(os.tmpdir(), `servicedesk4u-${randomBytes(6).toString("hex")}.${runner.kind === "pytest" || runner.kind === "node" ? "xml" : "json"}`);
     command = buildCommand(runner, target, pattern, reportFile);
   } catch (e) {
     return { ...base, error: e instanceof Error ? e.message : String(e), durationMs: Date.now() - started };
@@ -367,6 +444,8 @@ export function parseResults(kind: RunnerKind, report: string, output: string, r
     case "jest":
     case "vitest":
       return parseJestJson(report, output, root, cwd);
+    case "node":
+      return parseNodeJunit(report, output, root, cwd);
     case "pytest":
       return parseJunit(report, output, root, cwd);
     case "go":
@@ -461,6 +540,35 @@ export function parseJunit(report: string, output: string, root: string, cwd: st
     failures.push({ name: [attr(m[1], "classname"), attr(m[1], "name")].filter(Boolean).join("::"), message, file, line: line ? line + 1 : null });
   }
   return { executed: total - skipped, passed: total - skipped - failed, failed, skipped, failures: failures.slice(0, MAX_FAILURES) };
+}
+
+// Node's test runner. Its JUnit report and its spec output both end with the
+// totals ("<!-- pass 3 -->", "ℹ pass 3"); the failures come from the report.
+export function parseNodeJunit(report: string, output: string, root: string, cwd: string): Counts {
+  const text = stripAnsi(output);
+  const total = (name: string): number | null => {
+    const m = new RegExp(`<!--\\s*${name} (\\d+)\\s*-->`).exec(report) ?? new RegExp(`^\\s*(?:ℹ|#) ${name} (\\d+)`, "m").exec(text);
+    return m ? Number(m[1]) : null;
+  };
+  const failures: TestFailure[] = [];
+  for (const m of report.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
+    const f = /<failure\b([^>]*?)(?:\/>|>([\s\S]*?)<\/failure>)/.exec(m[2] ?? "");
+    if (!f) continue;
+    const message = cap(xmlDecode(`${attr(f[1], "message")}\n${f[2] ?? ""}`).trim(), 4000);
+    const file = toRepoPath(attr(m[1], "file") || null, root, cwd);
+    const suite = attr(m[1], "classname");
+    failures.push({ name: [suite === "test" ? "" : suite, attr(m[1], "name")].filter(Boolean).join(" › ") || "test", message, ...frameIn(message, file, root, cwd) });
+  }
+  const passed = total("pass") ?? 0;
+  const failed = (total("fail") ?? failures.length) + (total("cancelled") ?? 0);
+  const skipped = (total("skipped") ?? 0) + (total("todo") ?? 0);
+  return {
+    executed: passed + failed,
+    passed,
+    failed,
+    skipped,
+    failures: failures.length ? failures.slice(0, MAX_FAILURES) : failed ? summaryFailures(output) : [],
+  };
 }
 
 export function parseGoJson(output: string): Counts {

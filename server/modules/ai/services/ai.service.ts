@@ -56,6 +56,8 @@ export interface GenerateJsonRequest<T> {
   jsonSchema: Record<string, unknown>;
   maxOutputTokens?: number;
   timeoutMs?: number;
+  // "low" for one quick decision that must come back fast (AiGenerateRequest).
+  reasoning?: "low";
   // Feature-specific wording for a reply that failed validation, matched
   // against the validation problem (e.g. a missing steps list).
   rejectionHints?: { includes: string; message: string }[];
@@ -135,6 +137,7 @@ export class AiService {
           jsonSchema: req.jsonSchema,
           maxOutputTokens: req.maxOutputTokens ?? DEFAULT_JSON_TOKENS,
           timeoutMs: req.timeoutMs,
+          ...(req.reasoning ? { reasoning: req.reasoning } : {}),
         });
 
       // A model that can't see: retry the SAME request without the images,

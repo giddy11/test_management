@@ -16,14 +16,19 @@
 //   edit_file                     exact find/replace edits to an existing file
 //   view_attachment               open a file attached to the bug (screenshot,
 //                                 PDF, document, log, zip); the server opens it
+//   install_packages              setup mode only: add test tooling (Vitest,
+//                                 Jest, Testing Library…) as dev dependencies,
+//                                 from an allowlist (testTooling.ts)
 //   report                        the findings; ends the run
 //
-// write_file / edit_file are only proposals: the developer sees the diff and
-// approves or rejects each one in VS Code. Which of them a mode allows is
-// enforced by the extension and the server, not only by the prompt.
+// write_file / edit_file / install_packages are only proposals: the developer
+// sees the diff (or the package list) and approves or rejects each one in VS
+// Code. Which of them a mode allows is enforced by the extension and the
+// server, not only by the prompt.
 import { z } from "zod";
 import { inert, joinSections, section } from "../../ai/domain/prompt";
 import { ATTACHMENTS_GUIDE, VIEW_ATTACHMENT_LINE_HELP, VIEW_ATTACHMENT_PATH_HELP, describeView } from "../../ai/domain/agentAttachments";
+import { MAX_TEST_PACKAGES, testPackageProblem } from "./testTooling";
 
 export const BUG_AGENT_ACTIONS = [
   "list_dir",
@@ -33,6 +38,7 @@ export const BUG_AGENT_ACTIONS = [
   "write_file",
   "edit_file",
   "view_attachment",
+  "install_packages",
   "report",
 ] as const;
 export type BugAgentAction = (typeof BUG_AGENT_ACTIONS)[number];
@@ -42,16 +48,20 @@ export type BugAgentAction = (typeof BUG_AGENT_ACTIONS)[number];
 // regression: write a test that fails while the bug is there, and run it.
 // fix: change the code to fix it (and add a regression test), then run tests.
 // verify: run the bug's tests again and say whether the fix holds.
-export const BUG_AGENT_MODES = ["investigate", "test", "regression", "fix", "verify"] as const;
+// setup: the code has no test runner the extension can use: set one up (test
+//        tooling, its config, a test script) and write the bug's first test.
+export const BUG_AGENT_MODES = ["investigate", "test", "regression", "fix", "verify", "setup"] as const;
 export type BugAgentMode = (typeof BUG_AGENT_MODES)[number];
 
-// What each mode may change. Test files only, unless fixing.
-export const MODE_WRITES: Record<BugAgentMode, "none" | "tests" | "any"> = {
+// What each mode may change. Test files only, unless fixing; setup also may
+// add test config files and test scripts (testPaths.ts isTestSetupPath).
+export const MODE_WRITES: Record<BugAgentMode, "none" | "tests" | "setup" | "any"> = {
   investigate: "none",
   test: "tests",
   regression: "tests",
   fix: "any",
   verify: "none",
+  setup: "setup",
 };
 
 export const bugAgentStepSchema = z.object({
@@ -82,6 +92,7 @@ export const bugAgentStepJsonSchema: Record<string, unknown> = {
       description:
         "list_dir, read_file, grep, write_file, edit_file: a path relative to the repository root ('' for the root). " +
         "run_tests: the test file or folder to run, relative to the repository root, or '' for the runner's whole suite. " +
+        "install_packages: the folder whose package.json gets the packages ('' for the root). " +
         `${VIEW_ATTACHMENT_PATH_HELP} Otherwise ''.`,
     },
     pattern: {
@@ -94,6 +105,7 @@ export const bugAgentStepJsonSchema: Record<string, unknown> = {
       type: "string",
       description:
         "write_file: the file's full content. edit_file: a JSON string {\"edits\":[{\"find\":\"exact existing text\",\"replace\":\"new text\"}]}. " +
+        "install_packages: a JSON string {\"packages\":[\"vitest@^3\",\"jsdom\"]}. " +
         "report: the report JSON as a string. Otherwise ''.",
     },
     note: {
@@ -104,6 +116,19 @@ export const bugAgentStepJsonSchema: Record<string, unknown> = {
     },
   },
 };
+
+// Test case priorities (config/constants TestCasePriority).
+export const TEST_CASE_PRIORITIES = ["Low", "Medium", "High", "Critical"] as const;
+
+// A manual test case for the bug: what a tester does in the product and what
+// they should see. The step and length limits fit the test case API's.
+export const bugTestCaseDraftSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  steps: z.array(z.string().trim().min(1).max(1000)).min(1).max(30),
+  expectedResult: z.string().trim().min(1).max(3000),
+  priority: z.enum(TEST_CASE_PRIORITIES).default("Medium"),
+});
+export type BugTestCaseDraft = z.infer<typeof bugTestCaseDraftSchema>;
 
 // The report the agent ends with. Outcome is NOT the agent's to decide: the
 // extension works it out from the tests that actually ran (see
@@ -140,6 +165,9 @@ export const bugReportSchema = z.object({
     .default([]),
   needsManual: z.boolean().default(false),
   manualReason: z.string().max(1000).default(""),
+  // The same check written as a manual test case a tester can follow, for the
+  // project's test suites. A project lead saves it (BugAgentService.saveTestCase).
+  testCase: bugTestCaseDraftSchema.nullable().default(null),
 });
 export type BugReport = z.infer<typeof bugReportSchema>;
 
@@ -148,6 +176,25 @@ export const fileEditsSchema = z.object({
     .array(z.object({ find: z.string().min(1).max(100_000), replace: z.string().max(100_000) }))
     .min(1)
     .max(20),
+});
+
+// install_packages' payload: test tooling only (testTooling.ts), as dev
+// dependencies of the package.json in the step's path.
+export const installPackagesSchema = z.object({
+  packages: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .superRefine((spec, ctx) => {
+          const problem = testPackageProblem(spec);
+          if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+        })
+    )
+    .min(1)
+    .max(MAX_TEST_PACKAGES),
 });
 
 export const BUG_AGENT_SYSTEM_PROMPT = `You are a senior software engineer working on a reported bug inside a developer's codebase. You can't touch the files yourself: each reply is ONE action as JSON, which the developer's VS Code extension carries out and answers with the output on the next request.
@@ -167,7 +214,7 @@ How to work:
 6. Finish with report.
 
 Running tests:
-- Only runners listed in <test_runners> exist. You can't run any other command, install packages, start servers or touch the network beyond what the tests themselves do.
+- Only runners listed in <test_runners> exist. You can't run any other command, start servers or touch the network beyond what the tests themselves do. Packages can only be installed in setup mode, with install_packages, and only test tooling.
 - Prefer one file at a time. Running a whole suite is slow; do it only to look for regressions after a fix.
 - A run that fails to start (missing dependency, no database, compile error elsewhere) is not a reproduction. Say so in the report.
 
@@ -191,9 +238,11 @@ The report (payload of the report action, as a JSON string):
   "sideEffects": ["What else the change could affect"],
   "regressionTests": [{"runner": "jest:server", "path": "server/tests/login.spec.ts", "name": "returns 401 for a user without a password"}],
   "needsManual": false,
-  "manualReason": ""
+  "manualReason": "",
+  "testCase": {"title": "Sign-in rejects an account without a password", "steps": ["Open the sign-in page", "Enter the email of an account that signs in with Google only", "Enter any password and click Sign in"], "expectedResult": "An 'Invalid email or password' message is shown and nothing else happens; no server error.", "priority": "High"}
 }
 Files in "files" and "regressionTests" must be paths you actually saw. Leave regressionTests empty if no test checks this bug.
+testCase: when this run wrote or found a test that checks the bug, also write that check as a manual test case for the team's test suites. A tester follows it in the product (its screens, buttons, data and messages), so it never mentions code, files or test runners. Use the bug's own steps and expected behaviour, made exact. Priority: Critical for a Critical bug, High for Major, Medium for Minor, Low for Trivial. null when no test checks the bug, or when the bug can't be checked by a person using the product.
 
 ${ATTACHMENTS_GUIDE}
 
@@ -205,6 +254,15 @@ const MODE_INSTRUCTIONS: Record<BugAgentMode, string> = {
   regression: `Mode: GENERATE REGRESSION TEST. Write a test that reproduces this bug: it must FAIL while the bug is present. Put it where the project's tests for this module live, using the same framework and helpers. Run it. If it passes, the bug may already be fixed or the test misses it: say which you think it is. Only test files may be changed. List the test in regressionTests.`,
   fix: `Mode: APPLY FIX. The developer asked for a fix. First make sure you understand the cause (read the code, run or write a regression test). Then propose the smallest safe change with edit_file (and write_file for a new regression test if needed). After the developer approves, run the regression test and the tests around the change. Report whether the fix is verified by those tests.`,
   verify: `Mode: VERIFY FIX. Run the tests that check this bug (see regressionTests in <previous_report>, or find them), then the tests around the code it touches. Do not change any file. The bug is verified only if the tests that check it ran and passed. If there is no such test, say so: it can't be verified this way.`,
+  setup: `Mode: SET UP TESTS. The part of the code this bug is in has no test runner the extension can use (see <test_runners> and <previous_report>). Set one up, then write and run the bug's first test.
+1. Find the code the bug is in (<previous_report>'s files are a good start) and the package it belongs to: the nearest package.json above it. Read that package.json, its lockfile name and its config files (vite.config.*, tsconfig*.json, babel config) to see the framework and what test tooling is already there.
+2. If a runner listed in <test_runners> already covers that package, don't set up another: write the test for it and run it.
+3. Otherwise pick the usual runner for the stack: Vitest for Vite projects (with jsdom and @testing-library/react for React components), Jest with ts-jest for other Node/TypeScript code, Jest for plain JavaScript. Install what is missing in ONE install_packages step, with path set to that package's folder. Only test tooling can be installed (vitest, @vitest/*, jsdom, happy-dom, @testing-library/*, jest, ts-jest, babel-jest, jest-environment-jsdom, @types/jest, supertest, msw, axe-core, jest-axe, vitest-axe, identity-obj-proxy, @vitejs/plugin-react, @babel/preset-*), as dev dependencies.
+4. Write the runner's config next to that package.json: vitest.config.ts (reuse the app's Vite config with mergeConfig if there is one, and set test.environment) or jest.config.js. A setup file may be added (vitest.setup.ts, jest.setup.ts, src/setupTests.ts). Don't change the app's own config (vite.config.*, tsconfig*.json, babel config).
+5. Add a "test" script to package.json with edit_file (or "test:unit" if "test" is taken), e.g. "vitest run" or "jest". Only the "scripts" section of package.json may be edited; the extension adds the packages to devDependencies itself.
+6. Write one regression test for the bug where the project would keep it (next to the code as *.test.ts(x), or in its tests folder), importing what it uses from the runner explicitly (import { describe, it, expect } from "vitest"), so no global types or tsconfig changes are needed.
+7. Once the new runner shows up in <test_runners> (the extension looks again after each install and package.json change), run the test with it. If it fails to start, read the error and fix the config.
+Only test files, test config/setup files and package.json's scripts can be changed. List the test in regressionTests, and say in coverage what was set up.`,
 };
 
 export interface BugAgentHistoryEntry {
@@ -260,6 +318,8 @@ function describeAction(h: BugAgentHistoryEntry): string {
       return `${h.action} ${h.path}`;
     case "view_attachment":
       return describeView(h.path, h.startLine);
+    case "install_packages":
+      return `install_packages in ${h.path || "."}`;
     default:
       return h.action;
   }
@@ -298,7 +358,9 @@ export function buildBugAgentPrompt(input: BugAgentPromptInput): string {
       : `This is step ${used + 1} of at most ${input.maxSteps}.`;
   const runners = input.testRunners.length
     ? input.testRunners.map((r) => `${inert(r.id)} — ${inert(r.label)}`).join("\n")
-    : "None found. You can't run tests in this workspace: investigate by reading, and set needsManual if a run is needed.";
+    : input.mode === "setup"
+      ? "None found yet. Set one up as the mode says; it is listed here once the extension finds it."
+      : "None found. You can't run tests in this workspace: investigate by reading, and set needsManual if a run is needed. (The developer can use Set up tests to add a runner.)";
 
   return joinSections(
     MODE_INSTRUCTIONS[input.mode],
