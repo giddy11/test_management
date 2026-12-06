@@ -20,6 +20,7 @@ export interface FlowVideoDraft {
   wantVoice: boolean;
   wantTabSound: boolean;
   state: "waiting" | "recording" | "done";
+  createdAt?: number;
   appTabId?: number; // the tab the tester started from, to go back to
   windowId?: number;
   recorderTabId?: number;

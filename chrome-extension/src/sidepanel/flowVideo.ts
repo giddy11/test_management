@@ -91,6 +91,11 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
     if (draft && draft.state !== "done" && (await recorderOpen(draft))) {
       return draft.state === "recording" && draft.startedAt ? paintRecording(draft, draft.startedAt) : paintWaiting(draft);
     }
+    // Start was just pressed: the recording tab is being opened and its id
+    // isn't in the draft yet. Not abandoned (unless that never finished).
+    if (draft && draft.state === "waiting" && draft.recorderTabId === undefined && Date.now() - (draft.createdAt ?? 0) < 15_000) {
+      return paintWaiting(draft);
+    }
     if (draft) {
       // Done, or its tab was closed: whatever was recorded is kept.
       const meta = await videoMeta(draft.id).catch(() => null);
@@ -134,6 +139,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
         wantVoice: voice.checked,
         wantTabSound: tabSound.checked,
         state: "waiting",
+        createdAt: Date.now(),
         appTabId: tab?.id,
         windowId: tab?.windowId,
       };
