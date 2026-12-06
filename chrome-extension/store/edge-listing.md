@@ -74,6 +74,7 @@ SUPPORT AND IT, TOO
 PRIVACY
 • The extension only sees a site after you click it or switch recording on for that site. Edge asks you one site at a time, and you can switch it off whenever you like.
 • What it records stays in your browser until you choose to send it. Typed text isn't recorded (except the data in a flow you choose to record, never passwords), form inputs are masked in replays, and you can hide all page text from replays.
+• Screen and voice recordings happen only when you start one, of what you pick in the browser's own prompt, and are uploaded only when you press Save to project.
 • Nothing is sold or used for advertising.
 Full details: https://www.servicedesk4u.com/privacy
 ```

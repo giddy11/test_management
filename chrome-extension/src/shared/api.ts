@@ -210,7 +210,11 @@ export class Client {
   async shareFlowVideo(fields: ShareFlowVideoFields, video: Blob, fileName: string): Promise<{ id: string }> {
     const form = new FormData();
     for (const [key, value] of Object.entries(fields)) if (value !== undefined && value !== "") form.append(key, String(value));
-    form.append("video", video, fileName);
+    // Only the type, without the codecs. A recording with sound is labelled
+    // "video/webm;codecs=vp9,opus", and the comma makes the server's upload
+    // reader take the file for plain text, so it would be refused. (A Blob of a
+    // Blob points at the same bytes; nothing is copied.)
+    form.append("video", new Blob([video], { type: video.type.split(";")[0]?.trim() || "video/webm" }), fileName);
     try {
       return await this.call<{ id: string }>("POST", "/api/v1/flow-videos", form, 15 * 60_000);
     } catch (e) {
