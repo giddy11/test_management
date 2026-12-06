@@ -9,6 +9,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test:unit": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"src/**/*.test.ts\"",
+    "test": "vitest run",
     "preview": "vite preview",
     "cy:open": "cypress open --e2e",
     "cy:run": "cypress run",
@@ -46,17 +47,22 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.2",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^24.13.2",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^6.0.2",
+    "axe-core": "^4.14.1",
     "cypress": "^15.18.1",
+    "jsdom": "^28.1.0",
     "oxlint": "^1.69.0",
     "start-server-and-test": "^3.0.11",
     "tailwindcss": "^4.3.2",
     "typescript": "~6.0.2",
     "vite": "^8.1.0",
-    "vite-plugin-pwa": "^2.0.0"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^3.2.7",
+    "vitest-axe": "^0.1.0"
   }
 }

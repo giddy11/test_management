@@ -119,6 +119,8 @@ The limits are in code, both here (`src/bugs/safety.ts`, `src/bugs/testTooling.t
 
 The result is recorded on the bug as a **Test setup** check, judged like a regression test: by the new test's run after the last install or change.
 
+Set up tests needs a server that has it, with migration `1783860000000-AddBugCheckSetupKind` run on its database. An older server answers that it doesn't support “Set up tests” yet; the other modes still work there.
+
 ## Save the bug's test as a test case
 
 When a run writes or names a test for the bug (test, regression, fix or Set up tests), its report also drafts the same check as a manual test case: title, steps, expected result and a priority from the bug's severity. The result card and the run history show it, with **📋 Save as a test case**.
@@ -138,7 +140,7 @@ npm run build        # bundles to dist/extension.js
 ```
 
 - **Debug:** open `vscode-extension/` in VS Code and press **F5**. A second VS Code window opens with the extension loaded.
-- **Install locally / share a beta:** run `npm run package` to build `servicedesk4u-vscode-0.1.7.vsix`. Install it with **Extensions → … → Install from VSIX**.
+- **Install locally / share a beta:** run `npm run package` to build `servicedesk4u-vscode-0.1.8.vsix`. Install it with **Extensions → … → Install from VSIX**.
 - **Publish:** create a Marketplace publisher and set `publisher` in `package.json` to match. Add a 128×128 PNG `icon`, a `repository` and a `LICENSE`. Then run `npx vsce publish`, and `npx ovsx publish` for Open VSX (Cursor, Windsurf, VSCodium).
 
 ## Run it from a terminal (CLI)

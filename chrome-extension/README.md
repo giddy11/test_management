@@ -23,7 +23,7 @@ New in v4:
 - **It picks the project for you, and warns about the wrong one.** On every page that files something, the project is picked by itself: first a project that lists the site (team leads add a project's websites on its page in the web app), then the one you last used on that site, then the project the site's recent bugs were filed in. If you pick a project that lists other websites, a warning says so, and **Create bug**, **File bugs** and **Save test case** ask before going ahead. See [Which project](#which-project).
 - **Run a test case with AI.** In the Runs tab, **🤖 Run with AI** has an AI agent carry out the case on the page in front of you, clicking, typing and choosing like a tester, and say whether it passed. You watch it work, it asks before anything that can't be undone, and you decide whether to save its verdict. See [Running a case with AI](#running-a-case-with-ai).
 
-**Status:** v0.4.0. v0.3.0 was submitted to the Chrome Web Store; 0.3.1 added Microsoft Edge (see [Microsoft Edge](#microsoft-edge)); 0.4.0 adds **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first.
+**Status:** v0.4.1. v0.3.0 was submitted to the Chrome Web Store; 0.3.1 added Microsoft Edge (see [Microsoft Edge](#microsoft-edge)); 0.4.0 adds **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first; 0.4.1 waits up to 3 minutes for each Run with AI action and shows the wait.
 
 ## Using it
 

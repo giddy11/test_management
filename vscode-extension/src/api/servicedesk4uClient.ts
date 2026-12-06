@@ -712,12 +712,20 @@ export class ServiceDesk4uClient {
     );
   }
 
-  bugAgentStep(body: BugAgentStepBody, signal?: AbortSignal): Promise<BugAgentStepReply> {
-    return this.call<BugAgentStepReply>("POST", "/api/v1/bug-agent/step", body, { signal, timeoutMs: 240_000 });
+  async bugAgentStep(body: BugAgentStepBody, signal?: AbortSignal): Promise<BugAgentStepReply> {
+    try {
+      return await this.call<BugAgentStepReply>("POST", "/api/v1/bug-agent/step", body, { signal, timeoutMs: 240_000 });
+    } catch (e) {
+      throw olderServer(e, "body.mode", `doesn't support ${modeName(body.mode)} yet`);
+    }
   }
 
-  recordBugCheck(bugId: string, body: RecordBugCheckBody): Promise<BugCheckRow> {
-    return this.call("POST", `/api/v1/bug-agent/bugs/${bugId}/checks`, body);
+  async recordBugCheck(bugId: string, body: RecordBugCheckBody): Promise<BugCheckRow> {
+    try {
+      return await this.call<BugCheckRow>("POST", `/api/v1/bug-agent/bugs/${bugId}/checks`, body);
+    } catch (e) {
+      throw olderServer(e, "body.kind", `can't record ${modeName(body.kind)} checks yet`);
+    }
   }
 
   bugCheckHistory(bugId: string, limit = 30): Promise<BugCheckRow[]> {
@@ -774,7 +782,12 @@ export class ServiceDesk4uClient {
     const envelope = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
     if (!res.ok || !envelope?.success) {
       const reason = typeof envelope?.data?.reason === "string" ? envelope.data.reason : undefined;
-      throw new ServiceDesk4uApiError(envelope?.message ?? `Request failed (${res.status})`, res.status, envelope?.errors ?? [], reason);
+      const errors = envelope?.errors ?? [];
+      const message = envelope?.message ?? `Request failed (${res.status})`;
+      // "Validation failed" alone doesn't say what to fix: name the first field.
+      const first = res.status === 422 ? errors[0] : undefined;
+      const detail = first ? ` (${first.field.replace(/^(body|query|params)\./, "")}: ${first.message})` : "";
+      throw new ServiceDesk4uApiError(`${message}${detail}`, res.status, errors, reason);
     }
     return envelope.data as T;
   }
@@ -795,3 +808,27 @@ export class ServiceDesk4uClient {
 }
 
 const trim = (url: string) => url.replace(/\/+$/, "");
+
+const MODE_NAMES: Record<BugAgentMode, string> = {
+  investigate: "Investigate",
+  test: "Run bug test",
+  regression: "Generate regression test",
+  fix: "Apply fix",
+  verify: "Verify fix",
+  setup: "Set up tests",
+};
+const modeName = (mode: BugAgentMode) => `“${MODE_NAMES[mode] ?? mode}”`;
+
+// A server older than this extension rejects a mode or check kind it doesn't
+// know with a bare "Validation failed" on that field: say what that means.
+export function olderServer(e: unknown, field: string, what: string): unknown {
+  if (e instanceof ServiceDesk4uApiError && e.statusCode === 422 && e.errors.some((x) => x.field === field)) {
+    return new ServiceDesk4uApiError(
+      `This ServiceDesk4u server ${what}: it runs an older version than this extension. Update the server (and run its database migrations), or switch to an environment that has it.`,
+      422,
+      e.errors,
+      "older_server"
+    );
+  }
+  return e;
+}
