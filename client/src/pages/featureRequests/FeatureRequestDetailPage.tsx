@@ -26,6 +26,7 @@ import {
 import { useCanManageProject, useProject } from "@/hooks/useProjects"
 import { useAccessSettings } from "@/hooks/useAccess"
 import { useAuth } from "@/contexts/AuthContext"
+import { withSelfAssignable } from "@/lib/projectAssignees"
 import { FEATURE_REQUEST_STATUS_META, isFeatureRequestEditable, type FeatureRequestStatus } from "@/lib/enums"
 import { ApiError } from "@/transport/http"
 import { LinkedText } from "@/components/shared/LinkedText"
@@ -36,7 +37,7 @@ const FINAL_STATUSES = ["done", "rejected"]
 export default function FeatureRequestDetailPage() {
   const { projectId = "", id, code } = useParams()
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, can } = useAuth()
   const canManage = useCanManageProject(projectId)
   // The status dialog's assignee picker is scoped to these — same rule the API enforces.
   const { data: project } = useProject(projectId)
@@ -205,7 +206,7 @@ export default function FeatureRequestDetailPage() {
         open={statusOpen}
         onOpenChange={setStatusOpen}
         request={request}
-        members={project?.members ?? []}
+        members={withSelfAssignable(project?.members ?? [], user, can("project.manageall"))}
         statusOnly={!canManage}
       />
 

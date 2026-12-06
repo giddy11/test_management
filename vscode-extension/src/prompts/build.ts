@@ -64,7 +64,7 @@ function focusOf(def: CategoryDef, v: Values, selection: CodeSnippet | null, act
   return null;
 }
 
-function renderFields(def: CategoryDef, v: Values): string[] {
+export function renderFields(def: CategoryDef, v: Values): string[] {
   const out: string[] = [];
   for (const f of def.fields) {
     const raw = trimmed(v[f.id]);

@@ -85,6 +85,7 @@ function CommentRow({ comment, canModerate, onReply, onReact }: RowProps) {
                   variant="ghost"
                   size="sm"
                   className="size-6 p-0"
+                  aria-label="Edit comment"
                   onClick={() => {
                     setEditBody(comment.body)
                     setEditing(true)
@@ -93,7 +94,7 @@ function CommentRow({ comment, canModerate, onReply, onReact }: RowProps) {
                   <Pencil className="size-3.5" />
                 </Button>
               )}
-              <Button variant="ghost" size="sm" className="size-6 p-0" onClick={() => setDeleting(true)}>
+              <Button variant="ghost" size="sm" className="size-6 p-0" aria-label="Delete comment" onClick={() => setDeleting(true)}>
                 <Trash2 className="size-3.5 text-destructive" />
               </Button>
             </div>

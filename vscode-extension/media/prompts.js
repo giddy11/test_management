@@ -8,7 +8,7 @@
   let state = null;
 
   // Draft text the extension hasn't seen yet, and what only this view tracks.
-  const ui = { pending: {}, timer: null, editing: false, text: "", copied: false, copiedTimer: null, ctxOpen: true, linkSearch: "" };
+  const ui = { pending: {}, timer: null, editing: false, text: "", copied: false, copiedTimer: null, ctxOpen: true, linkSearch: "", linkSel: [] };
   let formKey = ""; // which form is drawn: category and revision
 
   const send = (msg) => vscode.postMessage(msg);
@@ -59,19 +59,40 @@
   // ── link a bug, feature or ticket ──────────────────────────────────────────
 
   const MAX_LINKS_SHOWN = 100;
+  const MAX_LINKS_PICKED = 10; // keep in step with MAX_COMBINED in src/prompts/sources.ts
+
+  // Ticked rows are kept while you search and scroll; they are forgotten when the
+  // picker closes or you change kind or project.
+  function toggleLink(id) {
+    const at = ui.linkSel.indexOf(id);
+    if (at >= 0) ui.linkSel.splice(at, 1);
+    else if (ui.linkSel.length < MAX_LINKS_PICKED) ui.linkSel.push(id);
+    renderLinkList();
+  }
 
   function linkItems() {
     const l = state.link;
     const q = ui.linkSearch.trim().toLowerCase();
+    // A reload may have dropped items that were ticked.
+    if (!l.loading && l.items.length) ui.linkSel = ui.linkSel.filter((id) => l.items.some((i) => i.id === id));
+    const busy = l.picking.length > 0;
+    const full = ui.linkSel.length >= MAX_LINKS_PICKED;
     const all = l.items.filter((i) => !q || [i.code, i.title, i.status, i.meta, i.findings || ""].some((t) => t.toLowerCase().includes(q)));
-    const rows = all.slice(0, MAX_LINKS_SHOWN).map((i) =>
-      h(
-        "button",
-        { className: "link-item", disabled: Boolean(l.picking), title: `${i.code}: ${i.title}`, onclick: () => (flush(), send({ type: "linkPick", kind: l.kind, id: i.id })) },
-        h("span", { className: "link-title" }, h("strong", null, i.code), " ", i.title),
-        h("span", { className: "row wrap link-meta" }, h("span", { className: "muted small" }, [i.status, i.meta].filter(Boolean).join(" · ")), i.findings ? pill(i.findings, "good", "An agent already looked at this: its findings go into the prompt") : null, l.picking === i.id ? pill("Getting the details…", "info") : null)
-      )
-    );
+    const rows = all.slice(0, MAX_LINKS_SHOWN).map((i) => {
+      const on = ui.linkSel.includes(i.id);
+      return h(
+        "div",
+        { className: `link-row${on ? " on" : ""}` },
+        h("input", { type: "checkbox", className: "link-check", checked: on, disabled: busy || (full && !on), "aria-label": `Select ${i.code}`, title: full && !on ? `Up to ${MAX_LINKS_PICKED} at a time` : "Tick several to build one prompt for all of them", onchange: () => toggleLink(i.id) }),
+        h(
+          "button",
+          // With nothing ticked a click picks this one; once something is ticked it ticks or unticks, like a mail list.
+          { className: "link-item", disabled: busy, title: `${i.code}: ${i.title}`, onclick: () => (ui.linkSel.length ? toggleLink(i.id) : (flush(), send({ type: "linkPick", kind: l.kind, id: i.id }))) },
+          h("span", { className: "link-title" }, h("strong", null, i.code), " ", i.title),
+          h("span", { className: "row wrap link-meta" }, h("span", { className: "muted small" }, [i.status, i.meta].filter(Boolean).join(" · ")), i.findings ? pill(i.findings, "good", "An agent already looked at this: its findings go into the prompt") : null, l.picking.includes(i.id) ? pill("Getting the details…", "info") : null)
+        )
+      );
+    });
     if (l.loading && !l.items.length) return [h("progress")];
     if (!l.items.length) return [h("p", { className: "muted small" }, l.error ? "" : `No ${l.kinds.find((k) => k.id === l.kind).label.toLowerCase()} in this project.`)];
     if (!rows.length) return [h("p", { className: "muted small" }, "Nothing matches.")];
@@ -79,9 +100,28 @@
     return rows;
   }
 
+  // Under the list: what is ticked, and the button that uses it.
+  function linkFoot() {
+    const l = state.link;
+    const n = ui.linkSel.length;
+    if (!n) return l.items.length > 1 ? [h("p", { className: "muted small" }, "Tick several to build one prompt for all of them.")] : [];
+    const busy = l.picking.length > 0;
+    const kind = l.kinds.find((k) => k.id === l.kind);
+    return [
+      h(
+        "div",
+        { className: "row between link-foot" },
+        h("span", { className: "small" }, `${n} selected`, n >= MAX_LINKS_PICKED ? h("span", { className: "muted" }, " (the most)") : null),
+        h("span", { className: "row" }, link("Clear", () => ((ui.linkSel = []), renderLinkList())), h("button", { disabled: busy, onclick: () => (flush(), send({ type: "linkPickMany", kind: l.kind, ids: ui.linkSel.slice() })) }, busy ? "Getting the details…" : n === 1 ? "Generate prompt" : `Generate one prompt for ${n} ${kind ? kind.label.toLowerCase() : "items"}`))
+      ),
+    ];
+  }
+
   function renderLinkList() {
     const holder = document.getElementById("link-list");
     if (holder && state.link) holder.replaceChildren(...linkItems());
+    const foot = document.getElementById("link-foot");
+    if (foot && state.link) foot.replaceChildren(...linkFoot());
   }
 
   function linker() {
@@ -89,6 +129,7 @@
     if (!l) return null;
     if (!l.open) {
       ui.linkSearch = ""; // a new visit starts with the whole list
+      ui.linkSel = [];
       return h("button", { className: "secondary link-open", title: "Start from a bug, feature request or ticket in ServiceDesk4u, with what the agents found about it", onclick: act({ type: "linkOpen" }) }, state.source ? "🔗 Link a different bug, feature or ticket…" : "🔗 Link a bug, feature or ticket…");
     }
     const head = h(
@@ -111,15 +152,16 @@
       { className: "card stack linkbox" },
       head,
       l.projects.length > 1
-        ? h("select", { "aria-label": "Project", onchange: (e) => ((ui.linkSearch = ""), send({ type: "linkProject", projectId: e.target.value })) }, ...l.projects.map((p) => h("option", { value: p.id, selected: p.id === l.projectId }, p.name)))
+        ? h("select", { "aria-label": "Project", onchange: (e) => ((ui.linkSearch = ""), (ui.linkSel = []), send({ type: "linkProject", projectId: e.target.value })) }, ...l.projects.map((p) => h("option", { value: p.id, selected: p.id === l.projectId }, p.name)))
         : null,
       h(
         "div",
         { className: "seg", role: "group", "aria-label": "What to link" },
-        ...l.kinds.map((k) => h("button", { className: k.id === l.kind ? "on" : "", "aria-pressed": k.id === l.kind ? "true" : "false", onclick: () => ((ui.linkSearch = ""), send({ type: "linkKind", kind: k.id })) }, k.label))
+        ...l.kinds.map((k) => h("button", { className: k.id === l.kind ? "on" : "", "aria-pressed": k.id === l.kind ? "true" : "false", onclick: () => ((ui.linkSearch = ""), (ui.linkSel = []), send({ type: "linkKind", kind: k.id })) }, k.label))
       ),
       h("input", { id: "link-search", type: "search", placeholder: "Search by code, title or status…", value: ui.linkSearch, oninput: (e) => ((ui.linkSearch = e.target.value), renderLinkList()) }),
       h("div", { className: "link-list", id: "link-list" }, ...linkItems()),
+      h("div", { className: "stack link-foot-box", id: "link-foot" }, ...linkFoot()),
       l.error ? h("p", { className: "error small", role: "alert" }, l.error) : null,
       h("p", { className: "muted small" }, "The prompt gets the details and what the agents found in your code. It is built here; nothing is sent to an AI provider.")
     );

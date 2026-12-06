@@ -11,6 +11,15 @@ import type { AgentId, CategoryId, DetailLevel, FieldDef, RuleId, StackCommand }
 
 export type Values = Record<string, string>;
 
+// A prompt started from several bugs or features at once (see combineSources in
+// sources.ts) carries how many in a hidden value, so the templates word the
+// objective and steps for all of them.
+export const COUNT_KEY = "count";
+export const manyOf = (v: Values): number => {
+  const n = Number(v[COUNT_KEY]);
+  return Number.isInteger(n) && n > 1 ? n : 0;
+};
+
 export interface Item {
   text: string;
   short?: string; // the wording for the "concise" level

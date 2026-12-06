@@ -25,6 +25,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useFeedbackHistory, useManageFeedback } from "@/hooks/useFeedback"
+import { useAuth } from "@/contexts/AuthContext"
+import { withSelfAssignable } from "@/lib/projectAssignees"
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline"
 import { TicketCommentThread } from "@/components/feedback/TicketCommentThread"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
@@ -42,7 +44,7 @@ import { LinkedText } from "@/components/shared/LinkedText"
 
 export function FeedbackManageDialog({
   feedback,
-  members,
+  members: projectMembers,
   canReassign,
   onOpenChange,
 }: {
@@ -52,6 +54,8 @@ export function FeedbackManageDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const manage = useManageFeedback()
+  const { user, can } = useAuth()
+  const members = withSelfAssignable(projectMembers, user, can("project.manageall"))
   const { data: history = [] } = useFeedbackHistory(feedback?.id ?? "", Boolean(feedback))
   const [status, setStatus] = useState<FeedbackStatus | "">("")
   const [assigneeIds, setAssigneeIds] = useState<Set<string>>(new Set())

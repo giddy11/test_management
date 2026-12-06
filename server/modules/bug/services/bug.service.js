@@ -14,6 +14,7 @@ const {
   ProjectMemberRepository,
 } = require("../../project/repositories/projectMember.repository");
 const { AppError } = require("../../../shared/errors/AppError");
+const { can } = require("../../../shared/access/can");
 const { parseReferenceCode } = require("../../../shared/utils/referenceCode");
 const { UserRole, BugStatus } = require("../../../config/constants");
 
@@ -254,8 +255,15 @@ class BugService {
 
   // An assignee must be someone on this project — picking a stranger would
   // create work nobody on the team can actually see assigned to them.
+  //
+  // The rule is about the ASSIGNEE, not the person assigning: a holder of
+  // project.manageall acts as team lead on every project in their organisation
+  // (ProjectService.getProjectRole) without a membership row, so they are on this
+  // one too. Only the actor's permissions are at hand here, so that covers taking
+  // a bug on themselves; anyone else has to be a member. (The actor has already
+  // been checked against this project's organisation by getAccessible.)
   async _assertAssigneeBelongsToProject(projectId, userId, actor) {
-    if (actor.permissions.includes('project.manageall')) return;
+    if (can(actor, "project.manageall") && userId === actor.id) return;
     const role = await this.memberRepo.getRole(projectId, userId);
     if (!role) {
       throw new AppError("The assignee must be a member of this project.", 422);
@@ -291,7 +299,10 @@ class BugService {
     if (data.testCaseId) {
       await this._assertLinksBelongToProject(bug.projectId, { testCaseId: data.testCaseId });
     }
-    if (data.assignedToId) {
+    // Resending the assignee the bug already has (the Manage dialog echoes every
+    // field back) is no new assignment — it must not re-judge someone who has
+    // since left the project, or nobody else could triage the bug.
+    if (data.assignedToId && data.assignedToId !== bug.assignedToId) {
       await this._assertAssigneeBelongsToProject(bug.projectId, data.assignedToId, actor);
     }
 

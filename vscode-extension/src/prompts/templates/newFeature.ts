@@ -1,5 +1,5 @@
 // templates/newFeature.ts — "New Feature": build something new so that it fits the codebase.
-import { rulesFor, step, extra, type CategoryDef } from "../template";
+import { rulesFor, step, extra, manyOf, type CategoryDef } from "../template";
 
 const R = rulesFor("change");
 
@@ -17,9 +17,11 @@ export const newFeature: CategoryDef = {
     { id: "module", label: "Relevant module", kind: "text", placeholder: "server/modules/notifications (optional)" },
     { id: "criteria", label: "Acceptance criteria", kind: "area", rows: 3, list: "bullets", placeholder: "One per line (optional)" },
   ],
-  title: (v) => `Implement feature: ${v.name || "(unnamed)"}`,
+  title: (v) => (manyOf(v) ? `Implement ${manyOf(v)} features: ${v.name}` : `Implement feature: ${v.name || "(unnamed)"}`),
   objective: (v, c) =>
-    `Implement the feature “${v.name || "described below"}” so that it works end to end and fits the existing codebase${c.focus ? `, starting in ${c.focus}` : ""}.`,
+    manyOf(v)
+      ? `Implement the ${manyOf(v)} features listed below so that each works end to end and fits the existing codebase${c.focus ? `, starting in ${c.focus}` : ""}. Where they overlap, build the shared part once. Work through them one at a time.`
+      : `Implement the feature “${v.name || "described below"}” so that it works end to end and fits the existing codebase${c.focus ? `, starting in ${c.focus}` : ""}.`,
   instructions: (v, c) => [
     R("understand", c, {
       text: `Before writing code, understand how the codebase is built ${c.focus ? `around ${c.focus}` : "where this feature belongs"}. Find the most similar existing feature and read it from the data layer to the UI, so you build this one the same way.`,
@@ -45,7 +47,7 @@ export const newFeature: CategoryDef = {
     step("Don't add a new dependency unless the existing ones can't do the job; if you add one, say why."),
   ],
   deliverables: (v, c) => [
-    step("A summary of what was built and how it meets each acceptance criterion."),
+    step(manyOf(v) ? "For each feature: a summary of what was built and how it meets its acceptance criteria." : "A summary of what was built and how it meets each acceptance criterion."),
     R("filesChanged", c),
     step("The tests added and their results."),
     R("assumptions", c),

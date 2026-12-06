@@ -9,6 +9,8 @@
 import { buildPrompt, hasCodeContext, missingInputs } from "./build";
 import { estimateTokens } from "./format";
 import { LINK_KINDS, type LinkItem, type LinkKind } from "./links";
+import { combineSources, MAX_COMBINED } from "./sources";
+import { COUNT_KEY } from "./template";
 import { CATEGORIES, CATEGORY_INFO } from "./templates";
 import {
   DEFAULT_CHOICES,
@@ -103,6 +105,7 @@ export type FromView =
   | { type: "linkProject"; projectId: string }
   | { type: "linkReload" }
   | { type: "linkPick"; kind: LinkKind; id: string }
+  | { type: "linkPickMany"; kind: LinkKind; ids: string[] }
   | { type: "linkSignIn" }
   | { type: "refreshFacts" }
   | { type: "saveTemplate" }
@@ -117,7 +120,7 @@ export interface LinkView {
   kind: LinkKind;
   kinds: typeof LINK_KINDS;
   loading: boolean;
-  picking: string | null; // the id being fetched
+  picking: string[]; // the ids being fetched
   error: string;
   items: LinkItem[];
 }
@@ -170,7 +173,7 @@ export class PromptSession {
   private choices: ContextChoices;
   private related: string[] = [];
   private source: { label: string; extras: Extra[]; notes: string[] } | null = null;
-  private link = { open: false, status: null as LinksStatus | null, kind: "bug" as LinkKind, items: [] as LinkItem[], loading: false, picking: null as string | null, error: "" };
+  private link = { open: false, status: null as LinksStatus | null, kind: "bug" as LinkKind, items: [] as LinkItem[], loading: false, picking: [] as string[], error: "" };
   private linkSeq = 0;
   private facts: WorkspaceFacts = EMPTY_FACTS;
   private prompt: string | null = null;
@@ -330,25 +333,31 @@ export class PromptSession {
     await this.loadLinkItems(false);
   }
 
-  // Starts the prompt from the picked bug, feature or ticket and what the agents
-  // found about it. Asks first when that would replace something the person made.
-  private async pickLink(kind: LinkKind, id: string): Promise<void> {
+  // Starts the prompt from the picked bug, feature or ticket (or several, as one
+  // prompt) and what the agents found about each. Asks first when that would
+  // replace something the person made.
+  private async pickLinks(kind: LinkKind, ids: string[]): Promise<void> {
     const links = this.host.links;
     const st = this.link.status;
-    if (!links || !st || this.link.picking) return;
-    const code = this.link.items.find((i) => i.id === id)?.code ?? "this item";
-    if (this.prompt && this.edited && !(await this.host.confirm(`Replace the prompt you edited with one built from ${code}?`, "Replace"))) return;
-    this.link.picking = id;
+    const unique = [...new Set(ids)];
+    if (!links || !st || this.link.picking.length || !unique.length) return;
+    if (unique.length > MAX_COMBINED) {
+      this.link.error = `Pick at most ${MAX_COMBINED} at a time: a longer prompt is too much for an AI agent to work through well.`;
+      return this.send();
+    }
+    const codes = unique.map((id) => this.link.items.find((i) => i.id === id)?.code ?? "this item");
+    if (this.prompt && this.edited && !(await this.host.confirm(`Replace the prompt you edited with one built from ${codes.join(", ")}?`, "Replace"))) return;
+    this.link.picking = unique;
     this.link.error = "";
     this.send();
-    let src: PromptSource | null = null;
-    try {
-      src = await links.source(kind, st.projectId, id);
-    } catch (e) {
-      this.link.error = e instanceof Error ? e.message : String(e);
+    const results = await Promise.allSettled(unique.map((id) => links.source(kind, st.projectId, id)));
+    this.link.picking = [];
+    const failed = results.flatMap((r, i) => (r.status === "rejected" ? [`${unique.length > 1 ? `${codes[i]}: ` : ""}${r.reason instanceof Error ? r.reason.message : String(r.reason)}`] : []));
+    if (failed.length) {
+      this.link.error = failed.join(" ");
+      return this.send();
     }
-    this.link.picking = null;
-    if (!src) return this.send();
+    const src = combineSources(results.map((r) => (r as PromiseFulfilledResult<PromptSource>).value));
     // Fields typed by hand in the form this will fill: don't lose them without asking.
     const typed = !this.source && Object.values(this.values[src.category] ?? {}).some((v) => v.trim());
     if (typed && !(await this.host.confirm(`Replace what you've typed in ${CATEGORIES[src.category].label} with the details from ${src.label}?`, "Replace"))) return this.send();
@@ -493,13 +502,17 @@ export class PromptSession {
         await this.loadLinkItems(false);
         return;
       case "linkPick":
-        await this.pickLink(m.kind, m.id);
+        await this.pickLinks(m.kind, [m.id]);
+        return;
+      case "linkPickMany":
+        await this.pickLinks(m.kind, m.ids);
         return;
       case "refreshFacts":
         await this.refreshFacts();
         return;
       case "saveTemplate": {
-        const values = Object.fromEntries(Object.entries(this.values[this.category] ?? {}).filter(([, v]) => v.trim()));
+        // "How many bugs or features" is not something to reuse.
+        const values = Object.fromEntries(Object.entries(this.values[this.category] ?? {}).filter(([k, v]) => k !== COUNT_KEY && v.trim()));
         if (!Object.keys(values).length) {
           this.host.notify("Fill in some fields first, then save them as a template.");
           return;

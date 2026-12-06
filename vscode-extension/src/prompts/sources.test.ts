@@ -242,3 +242,97 @@ test("the newest feature analysis and ticket diagnosis are used, and matches car
   assert.equal(d.matched[0].why, "Same crash");
   assert.equal(ticketDiagnosis([{ report: {} }]), null);
 });
+
+// ── Several at once ──────────────────────────────────────────────────────────
+
+import { combineSources, MAX_COMBINED } from "./sources";
+
+const bug2: BugItem = { ...bug, id: "44444444-4444-4444-8444-444444444444", referenceCode: "BF-015", title: "Logout leaves the session cookie", description: "Click log out.\nThe cookie stays in the browser.", stepsToReproduce: ["Log in", "Log out"], expectedBehavior: "The cookie is removed", actualBehavior: "The cookie stays" };
+const asPrompt = (s: ReturnType<typeof combineSources>) => buildPrompt({ category: s.category, values: s.values, agent: "generic", detail: "standard", choices: DEFAULT_CHOICES, facts: EMPTY_FACTS, relatedFiles: s.relatedFiles, extras: s.extras }).text;
+
+test("two bugs become one Bug Fix, and each keeps its own details and findings under its own headings", () => {
+  const s = combineSources([bugSource({ bug, investigation }), bugSource({ bug: bug2 })]);
+  assert.equal(s.category, "bug_fix");
+  assert.equal(s.label, "BF-014, BF-015");
+  assert.equal(s.values.count, "2");
+  assert.equal(s.values.title, "BF-014, BF-015");
+  assert.match(s.values.description, /- BF-014: Login returns 500 for users without a profile\n- BF-015: Logout leaves the session cookie/);
+  assert.deepEqual(missingInputs("bug_fix", s.values, false), []);
+  assert.deepEqual(s.extras.map((e) => e.heading), [
+    "BF-014 · Details",
+    "BF-014 · Bug report (ServiceDesk4u)",
+    "BF-014 · Earlier investigation (ServiceDesk4u bug agent)",
+    "BF-015 · Details",
+    "BF-015 · Bug report (ServiceDesk4u)",
+  ]);
+  // The form holds one set of fields, so what each bug's form would have held goes in its details.
+  assert.match(s.extras[0].body, /Create a user with no profile/);
+  assert.match(s.extras[3].body, /The cookie stays/);
+});
+
+test("the prompt for several bugs is worded for several, and has every bug's details in it", () => {
+  const text = asPrompt(combineSources([bugSource({ bug, investigation }), bugSource({ bug: bug2 })]));
+  assert.match(text, /^# Fix 2 bugs: BF-014, BF-015/);
+  assert.match(text, /Reproduce each bug first/);
+  assert.match(text, /### BF-014 · Details/);
+  assert.match(text, /### BF-015 · Details/);
+  assert.match(text, /A user created through invite has no profile row/);
+  assert.match(text, /The cookie stays in the browser/);
+  assert.doesNotMatch(text, /Fix bug:/);
+});
+
+test("one bug, or a count of one, keeps the wording for a single bug", () => {
+  const one = bugSource({ bug });
+  assert.equal(combineSources([one]), one);
+  assert.match(asPrompt(one), /^# Fix bug: BF-014/);
+  assert.match(asPrompt({ ...one, values: { ...one.values, count: "1" } } as typeof one), /^# Fix bug: BF-014/);
+});
+
+test("two feature requests become one New Feature, with the analysis of the one that has it", () => {
+  const second: FeatureItem = { ...feature, id: "55555555-5555-4555-8555-555555555555", referenceCode: "FR-20261102-003", title: "Weekly summary page" };
+  const s = combineSources([featureSource({ feature, analysis: { agent: analysis, fit: null } }), featureSource({ feature: second })]);
+  assert.equal(s.category, "new_feature");
+  assert.equal(s.label, "FR-20261101-002, FR-20261102-003");
+  assert.equal(s.values.count, "2");
+  assert.equal(s.values.name, "FR-20261101-002, FR-20261102-003");
+  assert.deepEqual(missingInputs("new_feature", s.values, false), []);
+  assert.ok(s.extras.some((e) => e.heading === "FR-20261101-002 · Feature Fit analysis (ServiceDesk4u)"));
+  assert.ok(!s.extras.some((e) => e.heading.startsWith("FR-20261102-003 · Feature Fit")));
+  const text = asPrompt(s);
+  assert.match(text, /^# Implement 2 features: /);
+  assert.match(text, /Weekly summary page/);
+  assert.match(text, /Daily digest email/);
+});
+
+test("a bug with a ticket is still a Bug Fix, and a bug with a feature becomes a Custom Task that works through them one at a time", () => {
+  const t = ticketSource({ ticket });
+  const together = combineSources([bugSource({ bug }), t]);
+  assert.equal(together.category, "bug_fix");
+  assert.equal(together.label, "BF-014, TKT-20261205-042");
+
+  const mixed = combineSources([bugSource({ bug }), featureSource({ feature })]);
+  assert.equal(mixed.category, "custom");
+  assert.equal(mixed.values.count, "2");
+  assert.equal(mixed.values.title, "2 items: BF-014, FR-20261101-002");
+  assert.match(mixed.values.instructions, /Work through these 2 items one at a time/);
+  assert.match(mixed.values.instructions, /- FR-20261101-002: Daily digest email/);
+  assert.deepEqual(missingInputs("custom", mixed.values, false), []);
+  assert.ok(mixed.extras.some((e) => e.heading === "BF-014 · Details") && mixed.extras.some((e) => e.heading === "FR-20261101-002 · Details"));
+  assert.match(asPrompt(mixed), /Daily digest email/);
+});
+
+test("a long list is named by its first three, files are joined without repeats, and notes say which item they are about", () => {
+  const five = [1, 2, 3, 4, 5].map((n) => bugSource({ bug: { ...bug, id: `b${n}`, referenceCode: `BF-00${n}`, title: `Bug ${n}` } }));
+  assert.equal(combineSources(five).label, "BF-001, BF-002, BF-003 and 2 more");
+  assert.equal(combineSources(five.slice(0, 3)).label, "BF-001, BF-002, BF-003");
+
+  const other = { ...investigation, files: [{ path: "server/auth/login.ts", line: 1, why: "again" }, { path: "server/auth/logout.ts", line: 5, why: "clears the cookie" }] };
+  const s = combineSources([{ ...bugSource({ bug, investigation }), notes: ["No investigation yet."] }, bugSource({ bug: bug2, investigation: other })]);
+  assert.deepEqual(s.relatedFiles, ["server/auth/login.ts", "server/auth/routes.ts", "server/auth/logout.ts"]);
+  assert.deepEqual(s.notes, ["BF-014: No investigation yet."]);
+});
+
+test("nothing to combine is an error, and the most that go in one prompt is ten", () => {
+  assert.throws(() => combineSources([]), /Pick at least one/);
+  assert.equal(MAX_COMBINED, 10);
+});

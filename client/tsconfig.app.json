@@ -25,6 +25,7 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
-  // Unit tests run under Node (see tsconfig.node.json), not in the browser build.
-  "exclude": ["src/**/*.test.ts"]
+  // Unit tests run under Node (see tsconfig.node.json) and component tests under
+  // vitest, not in the browser build.
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }

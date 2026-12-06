@@ -22,6 +22,7 @@ import { useCase } from "@/hooks/useCases"
 import { useCanManageProject, useProject } from "@/hooks/useProjects"
 import { useAccessSettings } from "@/hooks/useAccess"
 import { useAuth } from "@/contexts/AuthContext"
+import { withSelfAssignable } from "@/lib/projectAssignees"
 import { BUG_STATUS_META, isBugReportEditable, type BugStatus } from "@/lib/enums"
 import { ApiError } from "@/transport/http"
 import { LinkedText } from "@/components/shared/LinkedText"
@@ -45,7 +46,7 @@ function LinkedTestCase({ projectId, testCaseId }: { projectId: string; testCase
 export default function BugDetailPage() {
   const { projectId = "", id, code } = useParams()
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, can } = useAuth()
   const canManage = useCanManageProject(projectId)
   // The Manage dialog's assignee picker is scoped to these — same rule the API enforces.
   const { data: project } = useProject(projectId)
@@ -63,6 +64,8 @@ export default function BugDetailPage() {
 
   if (isLoading) return <PageLoader />
   if (!bug) return null
+
+  const assignable = withSelfAssignable(project?.members ?? [], user, can("project.manageall"))
 
   // Reporters can fix mistakes in their own report and, unless the organisation
   // has turned it off, move its status; the rest of triage and Delete stay with
@@ -225,7 +228,7 @@ export default function BugDetailPage() {
         open={manageOpen}
         onOpenChange={setManageOpen}
         bug={bug}
-        members={project?.members ?? []}
+        members={assignable}
         statusOnly={!canManage}
       />
 

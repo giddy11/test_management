@@ -37,6 +37,7 @@ const {
 } = require("../../../shared/utils/mailer");
 const { generateOtp, hashToken } = require("../../../shared/utils/password");
 const { AppError } = require("../../../shared/errors/AppError");
+const { can } = require("../../../shared/access/can");
 const {
   isExternalSupporter,
   seesAllProjects,
@@ -573,16 +574,20 @@ export class FeedbackService {
       // Restricted to this project's members — nobody outside the project can be assigned.
       const projectMembers = await this.memberRepo.findMemberUsers(fb.projectId);
       const memberMap = new Map(projectMembers.map((m) => [m.id, m]));
-      // The dialog sends the whole list back, so an assignee deactivated since
-      // may stay. They aren't in projectMembers, so can't be newly assigned.
-      const deactivated = new Map(
-        (fb.assignees ?? [])
-          .filter((u) => u.deletedAt)
-          .map((u) => [u.id, u])
-      );
+      // The dialog sends the whole list back, so someone already assigned may
+      // stay — deactivated since, or no longer on the project (or never listed on
+      // it, like a project.manageall holder who took it on themselves, below).
+      // They aren't in projectMembers, so can't be newly assigned.
+      const assigned = new Map((fb.assignees ?? []).map((u) => [u.id, u]));
       const users: typeof projectMembers = [];
       for (const uid of uniqueIds) {
-        const member = memberMap.get(uid) ?? deactivated.get(uid);
+        let member = memberMap.get(uid) ?? assigned.get(uid);
+        // A holder of project.manageall acts as team lead on every project in their
+        // organisation (ProjectService.getProjectRole) without a membership row, so
+        // they may take an item on themselves. Anyone else has to be a member.
+        if (!member && uid === actor.id && can(actor, "project.manageall")) {
+          member = await this.authRepo.findUserById(actor.id);
+        }
         if (!member) throw new AppError("You can only assign members of this project", 422);
         users.push(member);
       }

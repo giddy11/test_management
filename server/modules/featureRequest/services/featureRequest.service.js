@@ -16,6 +16,7 @@ const {
   ProjectMemberRepository,
 } = require("../../project/repositories/projectMember.repository");
 const { AppError } = require("../../../shared/errors/AppError");
+const { can } = require("../../../shared/access/can");
 const { parseReferenceCode } = require("../../../shared/utils/referenceCode");
 const { UserRole, FeatureRequestStatus } = require("../../../config/constants");
 
@@ -309,7 +310,15 @@ class FeatureRequestService {
 
   // An assignee must be someone on this project — picking a stranger would
   // create work nobody on the team can actually see assigned to them.
-  async _assertAssigneeBelongsToProject(projectId, userId) {
+  //
+  // The rule is about the ASSIGNEE, not the person assigning: a holder of
+  // project.manageall acts as team lead on every project in their organisation
+  // (ProjectService.getProjectRole) without a membership row, so they are on this
+  // one too. Only the actor's permissions are at hand here, so that covers taking
+  // a request on themselves; anyone else has to be a member. Same rule as
+  // BugService._assertAssigneeBelongsToProject.
+  async _assertAssigneeBelongsToProject(projectId, userId, actor) {
+    if (can(actor, "project.manageall") && userId === actor.id) return;
     const role = await this.memberRepo.getRole(projectId, userId);
     if (!role) {
       throw new AppError("The assignee must be a member of this project.", 422);
@@ -430,7 +439,7 @@ class FeatureRequestService {
     if (assigneeChanged) {
       if (data.assignedToId) {
         assertCanAssignFeatureRequest(patch.status ?? fr.status);
-        await this._assertAssigneeBelongsToProject(fr.projectId, data.assignedToId);
+        await this._assertAssigneeBelongsToProject(fr.projectId, data.assignedToId, actor);
       }
       patch.assignedToId = data.assignedToId;
     }

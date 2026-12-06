@@ -267,7 +267,7 @@ import { bug } from "./testData";
 
 const item = (code: string, over: Partial<LinkItem> = {}): LinkItem => ({ id: code.toLowerCase(), code, title: `${code} title`, status: "Open", meta: "Major severity", findings: null, open: true, ...over });
 
-function makeLinks(over: { status?: LinksStatus; items?: Record<string, LinkItem[]>; source?: () => Promise<PromptSource> } = {}) {
+function makeLinks(over: { status?: LinksStatus; items?: Record<string, LinkItem[]>; source?: LinksHost["source"] } = {}) {
   const calls: string[] = [];
   const links: LinksHost = {
     status: async () => (calls.push("status"), over.status ?? { signedIn: true, projects: [{ id: "p1", name: "Meetup" }, { id: "p2", name: "Shop" }], projectId: "p1" }),
@@ -289,7 +289,7 @@ function makeLinked(over: Parameters<typeof makeLinks>[0] & Parameters<typeof ma
     facts: async () => EMPTY_FACTS,
     pickFiles: async () => [],
     copy: async () => undefined,
-    askName: async () => undefined,
+    askName: async () => over.name,
     confirm: async (m) => (asked.push(m), over.confirm ?? true),
     notify: () => undefined,
     load: <T>(k: string, fallback: T) => (store[k] as T) ?? fallback,
@@ -298,7 +298,7 @@ function makeLinked(over: Parameters<typeof makeLinks>[0] & Parameters<typeof ma
   };
   const session = new PromptSession(host, (m) => sent.push(m));
   const last = () => [...sent].reverse().find((m): m is SessionState => m.type === "state")!;
-  return { session, calls, asked, last };
+  return { session, calls, asked, last, store };
 }
 
 test("where nothing can be linked, the view is told there is no picker", async () => {
@@ -356,7 +356,7 @@ test("picking a bug fills the form, generates the prompt at once, closes the pic
   await session.handle({ type: "linkPick", kind: "bug", id: "bf-014" });
   const s = last();
   assert.equal(s.link!.open, false);
-  assert.equal(s.link!.picking, null);
+  assert.deepEqual(s.link!.picking, []);
   assert.equal(s.category, "bug_fix");
   assert.equal(s.values.title, "BF-014: Login returns 500 for users without a profile");
   assert.match(s.prompt!, /# Fix bug: BF-014/);
@@ -368,7 +368,7 @@ test("a pick that fails keeps the picker open and says why", async () => {
   await session.handle({ type: "linkOpen" });
   await session.handle({ type: "linkPick", kind: "bug", id: "bf-014" });
   assert.equal(last().link!.open, true);
-  assert.equal(last().link!.picking, null);
+  assert.deepEqual(last().link!.picking, []);
   assert.match(last().link!.error, /isn't in the list any more/);
   assert.equal(last().prompt, null);
 });
@@ -412,4 +412,119 @@ test("signing in or out clears what was loaded, and reloads it if the picker is 
   const before = calls.length;
   await session.linksChanged();
   assert.deepEqual(calls.slice(before), ["reset"]);
+});
+
+// ── Several at once ──────────────────────────────────────────────────────────
+
+import { MAX_COMBINED } from "./sources";
+
+// A bug per id: BF-014 for "bf-014", and so on. Ids in `failing` can't be read.
+const bugById = (calls: string[] = [], failing: string[] = []): LinksHost["source"] => async (_kind, _project, id) => {
+  calls.push(id);
+  if (failing.includes(id)) throw new Error("That bug isn't in the list any more.");
+  return bugSource({ bug: { ...bug, id, referenceCode: id.toUpperCase(), title: `Broken thing ${id.toUpperCase()}` } });
+};
+const threeBugs = { bug: [item("BF-014"), item("BF-015"), item("BF-016")], feature: [], ticket: [] };
+
+test("ticking several bugs builds one prompt for all of them, worded for several", async () => {
+  const calls: string[] = [];
+  const { session, last } = makeLinked({ items: threeBugs, source: bugById(calls) });
+  await session.handle({ type: "linkOpen" });
+  await session.handle({ type: "linkPickMany", kind: "bug", ids: ["bf-014", "bf-016"] });
+  const s = last();
+  assert.deepEqual(calls.sort(), ["bf-014", "bf-016"]);
+  assert.equal(s.link!.open, false);
+  assert.deepEqual(s.link!.picking, []);
+  assert.equal(s.category, "bug_fix");
+  assert.equal(s.values.count, "2");
+  assert.equal(s.values.title, "BF-014, BF-016");
+  assert.match(s.prompt!, /^# Fix 2 bugs: BF-014, BF-016/);
+  assert.match(s.prompt!, /Broken thing BF-014/);
+  assert.match(s.prompt!, /Broken thing BF-016/);
+  assert.doesNotMatch(s.prompt!, /BF-015/);
+  assert.equal(s.source!.label, "BF-014, BF-016");
+  assert.ok(s.source!.includes.includes("BF-014 · Details") && s.source!.includes.includes("BF-016 · Bug report (ServiceDesk4u)"));
+});
+
+test("the same row ticked twice counts once, and one pick through linkPickMany is the same as a click", async () => {
+  const { session, last } = makeLinked({ items: threeBugs, source: bugById() });
+  await session.handle({ type: "linkOpen" });
+  await session.handle({ type: "linkPickMany", kind: "bug", ids: ["bf-014", "bf-014"] });
+  assert.equal(last().values.count, undefined);
+  assert.match(last().prompt!, /^# Fix bug: BF-014/);
+  assert.equal(last().source!.label, "BF-014");
+});
+
+test("more than ten can't be picked, and nothing is read for them", async () => {
+  const calls: string[] = [];
+  const many = Array.from({ length: MAX_COMBINED + 1 }, (_, i) => item(`BF-${100 + i}`));
+  const { session, last } = makeLinked({ items: { bug: many, feature: [], ticket: [] }, source: bugById(calls) });
+  await session.handle({ type: "linkOpen" });
+  await session.handle({ type: "linkPickMany", kind: "bug", ids: many.map((i) => i.id) });
+  assert.deepEqual(calls, []);
+  assert.equal(last().link!.open, true);
+  assert.match(last().link!.error, /Pick at most 10 at a time/);
+  assert.equal(last().prompt, null);
+  await session.handle({ type: "linkPickMany", kind: "bug", ids: many.slice(0, MAX_COMBINED).map((i) => i.id) });
+  assert.equal(last().values.count, String(MAX_COMBINED));
+});
+
+test("when one of several can't be read nothing is built, the picker stays open, and the message names the one", async () => {
+  const { session, last } = makeLinked({ items: threeBugs, source: bugById([], ["bf-015"]) });
+  await session.handle({ type: "linkOpen" });
+  await session.handle({ type: "linkPickMany", kind: "bug", ids: ["bf-014", "bf-015", "bf-016"] });
+  const l = last().link!;
+  assert.equal(l.open, true);
+  assert.deepEqual(l.picking, []);
+  assert.match(l.error, /BF-015: That bug isn't in the list any more/);
+  assert.doesNotMatch(l.error, /BF-014|BF-016/);
+  assert.equal(last().prompt, null);
+});
+
+test("the view is told which rows are being read, and a second pick in the meantime is ignored", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const read = bugById();
+  const { session, last } = makeLinked({ items: threeBugs, source: async (k, p, id) => (await gate, read(k, p, id)) });
+  await session.handle({ type: "linkOpen" });
+  const pending = session.handle({ type: "linkPickMany", kind: "bug", ids: ["bf-014", "bf-015"] });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(last().link!.picking, ["bf-014", "bf-015"]);
+  await session.handle({ type: "linkPick", kind: "bug", id: "bf-016" });
+  release();
+  await pending;
+  assert.deepEqual(last().link!.picking, []);
+  assert.equal(last().values.title, "BF-014, BF-015");
+});
+
+test("an edited prompt, or what was typed by hand, isn't replaced by several picks without asking", async () => {
+  const edited = makeLinked({ items: threeBugs, source: bugById(), confirm: false });
+  await edited.session.handle({ type: "update", values: { title: "t", description: "d" } });
+  await edited.session.handle({ type: "generate" });
+  await edited.session.handle({ type: "editPrompt", text: "my edited prompt" });
+  await edited.session.handle({ type: "linkOpen" });
+  await edited.session.handle({ type: "linkPickMany", kind: "bug", ids: ["bf-014", "bf-015"] });
+  assert.match(edited.asked[0], /Replace the prompt you edited with one built from BF-014, BF-015/);
+  assert.equal(edited.last().prompt, "my edited prompt");
+
+  const typed = makeLinked({ items: threeBugs, source: bugById(), confirm: false });
+  await typed.session.handle({ type: "update", values: { title: "my own bug" } });
+  await typed.session.handle({ type: "linkOpen" });
+  await typed.session.handle({ type: "linkPickMany", kind: "bug", ids: ["bf-014", "bf-015"] });
+  assert.match(typed.asked[0], /Replace what you've typed in Bug Fix with the details from BF-014, BF-015/);
+  assert.equal(typed.last().values.title, "my own bug");
+});
+
+test("a template saved from several bugs leaves out how many there were, and a later single pick is worded for one", async () => {
+  const c = makeLinked({ items: threeBugs, source: bugById(), name: "Auth bugs" });
+  await c.session.handle({ type: "linkOpen" });
+  await c.session.handle({ type: "linkPickMany", kind: "bug", ids: ["bf-014", "bf-015"] });
+  await c.session.handle({ type: "saveTemplate" });
+  const saved = c.store[TEMPLATES_KEY] as { values: Record<string, string> }[];
+  assert.equal(saved.length, 1);
+  assert.ok(!("count" in saved[0].values));
+  await c.session.handle({ type: "linkOpen" });
+  await c.session.handle({ type: "linkPick", kind: "bug", id: "bf-016" });
+  assert.equal(c.last().values.count, undefined);
+  assert.match(c.last().prompt!, /^# Fix bug: BF-016/);
 });

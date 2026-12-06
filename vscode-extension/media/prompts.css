@@ -57,6 +57,14 @@ button.link-open { width: 100%; text-align: left; }
   position: relative;
 }
 .link-list { display: flex; flex-direction: column; gap: 3px; max-height: 280px; overflow-y: auto; }
+.link-row { display: flex; align-items: stretch; gap: 0; }
+.link-check { flex: none; margin: 0 6px 0 2px; align-self: center; }
+.link-row .link-item { flex: 1; min-width: 0; }
+.link-row.on .link-item { border-color: var(--vscode-focusBorder); background: var(--vscode-list-activeSelectionBackground, var(--vscode-button-secondaryBackground)); color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground)); }
+.link-row.on .link-item .muted { color: inherit; opacity: 0.85; }
+.link-foot-box { gap: 4px; }
+.link-foot-box:empty { display: none; }
+.link-foot { padding-top: 2px; }
 .link-item {
   display: flex;
   flex-direction: column;

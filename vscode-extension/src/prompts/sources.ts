@@ -7,7 +7,10 @@
 // "Link existing" picker read them the same way.
 import type { BugItem, FeatureItem, FeatureReport, FitResult, KnownTicket, TicketItem, TicketReport } from "../api/servicedesk4uClient";
 import type { AgentReport } from "../bugs/outcome";
+import { renderFields } from "./build";
 import { fence, plural, trimmed } from "./format";
+import { COUNT_KEY } from "./template";
+import { CATEGORIES } from "./templates";
 import type { CategoryId, Extra, PromptSource } from "./types";
 
 export interface FailedTest {
@@ -256,4 +259,56 @@ export function ticketSource({ ticket, diagnosis }: TicketSourceInput): PromptSo
           };
 
   return { label, category, values, extras, relatedFiles: dedupe(files) };
+}
+
+// ── Several at once ──────────────────────────────────────────────────────────
+
+// The most that go into one prompt: more makes a prompt too long to be useful.
+export const MAX_COMBINED = 10;
+
+const codesLabel = (codes: string[]) => (codes.length <= 3 ? codes.join(", ") : `${codes.slice(0, 3).join(", ")} and ${codes.length - 3} more`);
+
+// One prompt for several bugs, features or tickets. Each keeps its own details,
+// and what the agents found about it, under its own headings in the Context, and
+// the form says which items there are. Bugs together become a Bug Fix, features
+// a New Feature, and anything mixed (a bug and a feature, say) a Custom Task that
+// works through them one at a time. One source is returned unchanged.
+export function combineSources(sources: PromptSource[]): PromptSource {
+  if (sources.length === 1) return sources[0];
+  if (!sources.length) throw new Error("Pick at least one.");
+  const n = sources.length;
+  const codes = sources.map((s) => s.label);
+  const categories = new Set(sources.map((s) => s.category));
+  const category: CategoryId = categories.size === 1 && !categories.has("custom") ? [...categories][0] : "custom";
+  const list = sources.map((s) => `- ${s.values.title || s.values.name || s.label}`).join("\n");
+
+  const extras: Extra[] = [];
+  for (const s of sources) {
+    // The form's own fields for each item (description, steps, expected …): the form can only hold one set.
+    const details = renderFields(CATEGORIES[s.category], s.values);
+    if (details.length) extras.push({ heading: `${s.label} · Details`, body: details.join("\n\n") });
+    for (const e of s.extras) extras.push({ heading: `${s.label} · ${e.heading}`, body: e.body });
+  }
+
+  const count = String(n);
+  const values: Record<string, string> =
+    category === "bug_fix"
+      ? { [COUNT_KEY]: count, title: codes.join(", "), description: `The bugs to fix (the details of each are under Context):\n${list}`, steps: "", expected: "", actual: "", error: "", area: "" }
+      : category === "new_feature"
+        ? { [COUNT_KEY]: count, name: codes.join(", "), description: `The features to build (the details of each are under Context):\n${list}`, business: "", expected: "", module: "", criteria: "" }
+        : {
+            [COUNT_KEY]: count,
+            title: `${n} items: ${codes.join(", ")}`,
+            instructions: `Work through these ${n} items one at a time (the details of each are under Context):\n${list}\n\nFor each one, work out what is needed (a bug fix, a new feature or another change), do it, and report what you did for it separately.`,
+            context: "",
+          };
+
+  return {
+    label: codesLabel(codes),
+    category,
+    values,
+    extras,
+    relatedFiles: dedupe(sources.flatMap((s) => s.relatedFiles)),
+    notes: sources.flatMap((s) => (s.notes ?? []).map((note) => `${s.label}: ${note}`)),
+  };
 }
