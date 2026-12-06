@@ -155,7 +155,9 @@ function uploadFiles(field, maxCount = 10, maxMb = 10) {
 
 // Flow videos: a screen recording from the browser extension (WebM, or MP4).
 // One file of up to maxMb; the media account's own limit may be lower.
-const ALLOWED_VIDEO_TYPES = ["video/webm", "video/mp4"];
+// WebM from the extension or the web app's recorder; MP4 and QuickTime (.mov,
+// what a Mac's own screen recording makes) uploaded from the web app.
+const ALLOWED_VIDEO_TYPES = ["video/webm", "video/mp4", "video/quicktime"];
 
 function videoFileFilter(_req, file, cb) {
   // The extension can send "video/webm;codecs=vp9": only the type counts.
@@ -163,7 +165,7 @@ function videoFileFilter(_req, file, cb) {
   if (ALLOWED_VIDEO_TYPES.includes(type)) {
     cb(null, true);
   } else {
-    cb(new AppError("Only WebM or MP4 videos are allowed", 422));
+    cb(new AppError("Only WebM, MP4 or MOV videos are allowed", 422));
   }
 }
 

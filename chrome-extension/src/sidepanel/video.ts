@@ -1,5 +1,6 @@
 // src/sidepanel/video.ts
-// Recording the screen during an exploratory session. The side panel does it
+// Recording the screen, for a flow video (flowVideo.ts) or during an
+// exploratory session (explore.ts). The side panel does it
 // (it's a visible page, which is what the browser's screen picker needs) and
 // saves what it has every few seconds (shared/videoStore.ts), so a crash or a
 // closed panel loses a few seconds, not the session. Nothing leaves the browser.
@@ -103,12 +104,13 @@ export interface VideoNote {
 
 let current: { recording: ActiveRecording; sessionId: string } | null = null;
 let note: VideoNote | null = null;
-let listener: (() => void) | null = null;
-const changed = () => listener?.();
+// One repaint per part of the panel (the session card, the flow video card),
+// so a redrawn tab replaces its own instead of piling them up.
+const listeners = new Map<string, () => void>();
+const changed = () => listeners.forEach((fn) => fn());
 
 export const videoStatus = () => ({ startedAt: current?.recording.startedAt ?? null, sessionId: current?.sessionId ?? null, note });
-// The Explore tab's repaint; one at a time.
-export const onVideoChange = (fn: (() => void) | null) => void (listener = fn);
+export const onVideoChange = (key: string, fn: () => void) => void listeners.set(key, fn);
 export function setVideoNote(next: VideoNote | null): void {
   note = next;
   changed();
@@ -121,14 +123,16 @@ function noteFor(reason: StopReason, detail?: string): VideoNote | null {
   return null;
 }
 
-export async function startVideo(sessionId: string, stream: MediaStream): Promise<void> {
+// `sharingEndsIt`: pressing the browser's "Stop sharing" is a normal way to
+// finish (a flow video), not something to warn about (a session).
+export async function startVideo(sessionId: string, stream: MediaStream, sharingEndsIt = false): Promise<void> {
   note = null;
   let ended = false;
   try {
     const recording = await recordSession(sessionId, stream, (reason, detail) => {
       ended = true;
       current = null;
-      note = noteFor(reason, detail);
+      note = sharingEndsIt && reason === "sharing-stopped" ? null : noteFor(reason, detail);
       changed();
     });
     if (!ended) current = { recording, sessionId };

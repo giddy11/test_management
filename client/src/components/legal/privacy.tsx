@@ -167,7 +167,10 @@ export const PRIVACY_POLICY: LegalDocument = {
             <li>
               <Strong>No third-party analytics.</Strong> There is no analytics SDK, tag
               manager, or heatmap tool in the product, and the web application does not
-              record your sessions. The optional browser extension can record a replay,
+              record your sessions. It records your screen only when you press{" "}
+              <Strong>New flow video</Strong> and pick what to share in your browser&rsquo;s own
+              prompt, and it uploads the video only when you press <Strong>Save to
+              project</Strong>. The optional browser extension can record a replay,
               but only on sites you switch recording on for, and it stays in your browser
               unless you attach it to a bug (see{" "}
               <a href="#chrome-extension" className="font-medium text-brand hover:underline">
@@ -313,10 +316,11 @@ export const PRIVACY_POLICY: LegalDocument = {
               you started the session in.
             </li>
             <li>
-              <Strong>Screen recordings.</Strong> Only if you tick &ldquo;Record a video of my
+              <Strong>Screen recordings.</Strong> Only when you press &ldquo;Start
+              recording&rdquo; on a flow video, or tick &ldquo;Record a video of my
               screen&rdquo; for a session, and only the screen, window or tab you pick in your
               browser&rsquo;s own sharing prompt. No sound is recorded. Recording stops when
-              the session ends or you stop sharing.
+              you press Stop, end the session or stop sharing.
             </li>
             <li>
               <Strong>Accessibility checks</Strong> run inside the page you are checking. They

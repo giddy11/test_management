@@ -52,7 +52,7 @@ New in v4:
 | 🔁 Retest | Bugs you reported that are Fixed, and feature requests ready for review; **It's fixed** or **Still broken** |
 | 🎫 Tickets | Customer tickets assigned to you, with the AI diagnosis and suggested reply |
 | 🖥️ IT | Approvals waiting for you, your open IT requests, **Raise an IT request**. Only shown where the service desk is in use |
-| 🧭 Explore | Exploratory sessions, **Record a flow**, the accessibility check, and your recent ones of each |
+| 🧭 Explore | **Record a flow video** (name it → record → save to a project), exploratory sessions, **Record a test**, the accessibility check, and your recent ones of each |
 
 The numbers on the tabs are what's waiting. The popup also shows a green banner when fixes are waiting for you to retest.
 
@@ -160,7 +160,7 @@ How each part is handled:
 - **What the AI sees:** a smaller copy of the marked-up screenshot, plus a short list of the errors and failed requests. It never sees the replay.
 - **Recording a flow** (only while you record one, on that tab) also records what you type, because a test needs its data. Password and card fields are never recorded. **✨ Write it up with AI** sends the step texts, which include those typed values: check them on the Steps list first.
 - **Exploratory sessions** keep their timeline and screenshots on this computer (the newest 20 sessions; screenshots as JPEG). Drafting test cases sends the charter, your notes, the page titles and paths, and the step texts. It doesn't send screenshots, errors or requests.
-- **Screen recordings** of a session are made only when you tick "Record a video of my screen" or press "Record the screen", and only of what you pick in the browser's own "Choose what to share" dialog (the browser shows that it's sharing for as long as it lasts). The video is saved in this browser as it's recorded (about 7 MB a minute, for your last 3 sessions with a recording) and is sent nowhere until you press **Share to a project** (up to 100 MB), which uploads it to ServiceDesk4u for everyone on that project. No extra permission is needed: the browser asks each time.
+- **Screen recordings** are made only when you press **Start recording** on the *Record a flow video* card (saved with **Save to project**), or tick "Record a video of my screen" / press "Record the screen" in a session (shared with **Share to a project** on its report), and only of what you pick in the browser's own "Choose what to share" dialog (the browser shows that it's sharing for as long as it lasts). The video is saved in this browser as it's recorded (about 7 MB a minute, for your last 3 sessions with a recording) and is sent nowhere until you press **Share to a project** (up to 100 MB), which uploads it to ServiceDesk4u for everyone on that project. No extra permission is needed: the browser asks each time.
 - **Accessibility checks** run axe-core inside the page. Nothing leaves the browser until you file a bug.
 - **Running a case with AI** sends, for each action: the page's address and title, its visible text and a list of its buttons, links and fields with their current values (passwords and similar fields are left out), a screenshot of the visible part if you allowed screenshots, your notes, and what the AI has done so far. They go to ServiceDesk4u and the AI provider your organisation has set up, and aren't stored by ServiceDesk4u.
 

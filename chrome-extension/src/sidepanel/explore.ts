@@ -16,6 +16,7 @@ import { send } from "../shared/messages";
 import type { A11yScan, ExploreSession, Flow, SessionNoteKind } from "../shared/types";
 import { KEEP_SESSIONS, deleteVideo } from "../shared/videoStore";
 import { activeTab, confirmInline, plural, projectPicker, segmentBar } from "./ui";
+import { mountFlowVideo } from "./flowVideo";
 import { chooseAndRecord, onVideoChange, pickScreen, setVideoNote, startVideo, stopVideo, videoStatus } from "./video";
 
 const SESSION_KEY = "explore:active"; // chrome.storage.local, see background/explore.ts
@@ -31,12 +32,14 @@ const mmss = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms 
 const EVENT_ICON: Record<string, string> ={ note: "📝", bug: "🐞", question: "❓", idea: "💡", page: "🌐", step: "👆", error: "⚠", request: "⛔", shot: "📸", start: "▶", end: "■" };
 
 export function mountExplore(pane: HTMLElement, client: Client): void {
+  const videoCard = h("section", { class: "card stack" });
   const sessionBox = h("section", { class: "card stack" });
   const flowBox = h("section", { class: "card stack" });
   const a11yBox = h("section", { class: "card stack" });
   const recentBox = h("section", { class: "stack" });
-  const intro = h("p", { class: "muted small", style: "margin:0" }, "Three ways to test the page you're on: look for bugs, save a path as a repeatable test, or check its accessibility.");
-  clear(pane, h("div", { class: "stack" }, intro, sessionBox, flowBox, a11yBox, recentBox));
+  const intro = h("p", { class: "muted small", style: "margin:0" }, "Show how something is done, look for bugs, save a path as a repeatable test, or check the page's accessibility.");
+  clear(pane, h("div", { class: "stack" }, intro, videoCard, sessionBox, flowBox, a11yBox, recentBox));
+  mountFlowVideo(videoCard, client);
 
   let session: ExploreSession | null = null;
   let flow: Flow | null = null;
@@ -77,15 +80,20 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
   let counts: HTMLElement | null = null;
   let videoBox: HTMLElement | null = null;
   let videoClock: HTMLElement | null = null;
-  onVideoChange(() => paintVideo());
+  onVideoChange("session", () => paintVideo());
 
   // The screen recording of the running session: when it's on, how long, and
   // a way to stop it or (re)start it. It runs on even if this tab is redrawn.
   function paintVideo(): void {
     videoClock = null;
     if (!videoBox || !session) return;
-    const { startedAt, note } = videoStatus();
-    const notice = note ? h("div", { class: `notice ${note.kind}` }, note.text) : null;
+    const { startedAt, sessionId: recordingFor, note } = videoStatus();
+    if (startedAt !== null && recordingFor !== session.id) {
+      // The screen is being recorded for a flow video (the card above).
+      clear(videoBox, h("span", { class: "muted small" }, "🎥 The screen is being recorded for a flow video. Stop that first to record this session."));
+      return;
+    }
+    const notice = note && recordingFor === null ? h("div", { class: `notice ${note.kind}` }, note.text) : null;
     if (startedAt !== null) {
       videoClock = h("strong", {});
       clear(
@@ -277,6 +285,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
     startButton.addEventListener("click", async () => {
       clear(status);
       if (!charter.value.trim()) return void status.append(h("div", { class: "notice warn" }, "First say what you'll test, and what you want to find out."));
+      if (video.checked && videoStatus().startedAt !== null) return void status.append(h("div", { class: "notice warn" }, "The screen is already being recorded for a flow video. Stop that first, or untick the video."));
       // Each of these needs the click that started this (the browser allows a
       // prompt only for a few seconds after it), so when the screenshots
       // permission has to be asked for first, the screen is chosen afterwards,

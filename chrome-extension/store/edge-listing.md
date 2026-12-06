@@ -44,6 +44,10 @@ RECORD A FLOW AS A TEST CASE
 • Save it to a test suite as a test case. The AI can write it up for you.
 • Export the same flow as Cypress or Playwright code. Passwords are never recorded.
 
+FLOW VIDEOS: SHOW HOW IT'S DONE
+• Name it, press Start, do the steps, press Stop. Watch it back, then save it to your project.
+• Everyone on the project can watch it in the Flow Videos tab, so nobody has to guess how a flow works.
+
 EXPLORATORY TESTING SESSIONS
 • Set a charter and a timebox, then test freely.
 • Jot notes as you go: note, bug, question or idea. Pages, clicks, errors and screenshots are gathered on a timeline for you.

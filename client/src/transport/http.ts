@@ -164,7 +164,9 @@ export async function uploadWithFields<T>(
   path: string,
   file: File,
   fields: Record<string, string> = {},
-  fileField = "file"
+  fileField = "file",
+  // For big files (a flow video): a longer wait, and how much has gone up (0–1).
+  options: CallOptions & { onProgress?: (fraction: number) => void } = {}
 ): Promise<ApiResponse<T>> {
   const form = new FormData()
   form.append(fileField, file)
@@ -172,6 +174,10 @@ export async function uploadWithFields<T>(
   try {
     const response = await http.post<ApiResponse<T>>(path, form, {
       headers: { "Content-Type": "multipart/form-data" },
+      ...(options.timeoutMs ? { timeout: options.timeoutMs } : {}),
+      ...(options.onProgress
+        ? { onUploadProgress: (e: { loaded: number; total?: number }) => options.onProgress!(e.total ? e.loaded / e.total : 0) }
+        : {}),
     })
     return response.data
   } catch (err) {

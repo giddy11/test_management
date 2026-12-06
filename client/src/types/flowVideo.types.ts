@@ -18,6 +18,14 @@ export interface FlowVideo {
   createdAt: string
 }
 
+export interface CreateFlowVideoPayload {
+  projectId: string
+  title: string
+  description?: string
+  durationSeconds?: number
+  file: File
+}
+
 export interface UpdateFlowVideoPayload {
   title?: string
   description?: string | null

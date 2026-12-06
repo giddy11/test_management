@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "react-router-dom"
-import { Clapperboard, Download, ExternalLink, Pencil, Search, Trash2 } from "lucide-react"
+import { Clapperboard, Download, ExternalLink, Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,6 +14,7 @@ import { timeAgo } from "@/lib/timeAgo"
 import { useDeleteFlowVideo, useFlowVideos, useUpdateFlowVideo } from "@/hooks/useFlowVideos"
 import { ApiError } from "@/transport/http"
 import type { FlowVideo } from "@/types/flowVideo.types"
+import { NewFlowVideoDialog } from "./NewFlowVideoDialog"
 
 // "12:05" or "1:02:03".
 function clock(seconds: number | null): string {
@@ -27,15 +28,16 @@ function clock(seconds: number | null): string {
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`
 
-// The extension records WebM, which Safari can't play. Cloudinary hands out the
-// same video as MP4 when the address ends in .mp4, so that's offered second:
-// each browser plays the first it can.
+// Recordings are WebM, which Safari can't play, and Chrome can't play most .mov
+// files. Cloudinary hands out the same video as MP4 when the address ends in
+// .mp4, so that's offered second: each browser plays the first it can.
 function mp4Url(url: string): string | null {
-  return /\/video\/upload\//.test(url) && /\.webm(\?|$)/i.test(url) ? url.replace(/\.webm(\?|$)/i, ".mp4$1") : null
+  return /\/video\/upload\//.test(url) && /\.(webm|mov)(\?|$)/i.test(url) ? url.replace(/\.(webm|mov)(\?|$)/i, ".mp4$2") : null
 }
 
 // The project's flow videos: screen recordings of how something is done
-// (signing up, paying, reporting a bug), shared from the browser extension.
+// (signing up, paying, reporting a bug), recorded or uploaded here with
+// "New flow video", or shared from the browser extension.
 // Pick one on the left to watch it. The person who shared a video, or the
 // project's team lead, can rename or delete it (the server decides).
 export function FlowVideosTab({ projectId, canManage, userId }: { projectId: string; canManage: boolean; userId?: string }) {
@@ -44,6 +46,7 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
   const [query, setQuery] = useState("")
   const [editing, setEditing] = useState<FlowVideo | null>(null)
   const [deleting, setDeleting] = useState<FlowVideo | null>(null)
+  const [creating, setCreating] = useState(false)
   const remove = useDeleteFlowVideo(projectId)
 
   const shown = useMemo(() => {
@@ -66,19 +69,30 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
 
   if (isLoading) return <InlineLoader label="Loading flow videos" />
 
+  const newDialog = (
+    <NewFlowVideoDialog projectId={projectId} open={creating} onOpenChange={setCreating} onSaved={(v) => select(v.id)} />
+  )
+
   if (!videos.length) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-10 text-center" data-cy="flow-videos-empty">
+      <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed p-10 text-center" data-cy="flow-videos-empty">
         <Clapperboard className="size-8 text-muted-foreground" />
         <div className="space-y-1">
           <p className="font-medium">No flow videos yet</p>
           <p className="max-w-lg text-sm text-muted-foreground">
             A flow video shows how something is done in this project, like signing up or paying, so testers and new
-            teammates can watch it instead of guessing. Record one with the ServiceDesk4u browser extension: in its side
-            panel, open Explore, tick “Record a video of my screen” and start a session. When you end it, use “Share to
-            a project” on the session report.
+            teammates can watch it instead of guessing.
           </p>
         </div>
+        <Button onClick={() => setCreating(true)} data-cy="flow-video-new">
+          <Plus className="size-4" /> New flow video
+        </Button>
+        <ol className="max-w-md list-decimal space-y-0.5 pl-5 text-left text-sm text-muted-foreground">
+          <li>Press New flow video and choose Record my screen (or upload a video).</li>
+          <li>Pick the tab with your app, do the steps, then press Stop.</li>
+          <li>Give it a title and press Save. It appears here for everyone on the project.</li>
+        </ol>
+        {newDialog}
       </div>
     )
   }
@@ -87,7 +101,11 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(240px,1fr)_minmax(0,2fr)]" data-cy="flow-videos">
+      {newDialog}
       <div className="flex flex-col gap-2">
+        <Button onClick={() => setCreating(true)} data-cy="flow-video-new">
+          <Plus className="size-4" /> New flow video
+        </Button>
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search flow videos" className="pl-8" />

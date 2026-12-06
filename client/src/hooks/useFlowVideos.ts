@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { FlowVideoEndpoints } from "@/endpoints/flowVideo.endpoints"
 import { ApiError } from "@/transport/http"
-import type { UpdateFlowVideoPayload } from "@/types/flowVideo.types"
+import type { CreateFlowVideoPayload, UpdateFlowVideoPayload } from "@/types/flowVideo.types"
 
 const KEY = "flowVideos"
 
@@ -14,6 +14,18 @@ export function useFlowVideos(projectId: string) {
       return res.data ?? []
     },
     enabled: Boolean(projectId),
+  })
+}
+
+export function useCreateFlowVideo(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ onProgress, ...payload }: Omit<CreateFlowVideoPayload, "projectId"> & { onProgress?: (fraction: number) => void }) => {
+      const res = await FlowVideoEndpoints.create({ ...payload, projectId }, onProgress)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, projectId] }),
   })
 }
 
