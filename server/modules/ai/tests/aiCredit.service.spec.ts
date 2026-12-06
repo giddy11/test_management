@@ -9,6 +9,7 @@ import { AiCreditService } from "../services/aiCredit.service";
 import { unwrapRows, type CreditMove } from "../repositories/aiCredit.repository";
 import { AiRequestError } from "../domain/aiErrors";
 import { formatTokens } from "../domain/credits";
+import { PlanLimitsService } from "../../subscription/services/planLimits.service";
 
 const { actorFor } = require("../../../test/actors");
 
@@ -181,6 +182,19 @@ describe("AiCreditService.grant", () => {
     });
     expect(repo.ledger[0]).toMatchObject({ type: "grant", delta: 1_000_000, note: "Q3 allowance", actorId: "admin-1" });
     expect(repo.audits[0]).toMatchObject({ action: "ai_credits.granted", entityId: "user-1", summary: "Gave 1,000,000 tokens for AI" });
+  });
+
+  it("has no plan cap: any amount, as often as the admin likes", async () => {
+    // AI runs on the organisation's own key, so what it gives out is its own call.
+    const assertCanAdd = jest.spyOn(PlanLimitsService.Instance, "assertCanAdd").mockRejectedValue(new Error("over the plan"));
+    try {
+      const { service } = setup();
+      await service.grant(admin, { userId: "user-1", amount: 10_000_000 });
+      await expect(service.grant(admin, { userId: "user-1", amount: 10_000_000 })).resolves.toMatchObject({ balance: 20_000_000 });
+      expect(assertCanAdd).not.toHaveBeenCalled();
+    } finally {
+      assertCanAdd.mockRestore();
+    }
   });
 
   it("corrects downward, but never below zero", async () => {

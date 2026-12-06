@@ -9,7 +9,6 @@ export type LimitKey =
   | "test_cases"
   | "client_companies"
   | "storage_gb"
-  | "ai_credits_monthly"
   | "activity_log_days"
 
 export type FeatureSet = Record<FeatureKey, boolean>

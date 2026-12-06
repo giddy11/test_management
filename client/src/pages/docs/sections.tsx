@@ -1977,7 +1977,8 @@ const ALL_SECTIONS: DocSection[] = [
             Your organisation brings its own key from an AI provider and is billed by that provider.
             Administrators can count AI use in tokens, giving each person a balance that every request
             draws down by what it actually uses, so usage stays fair; people with their own key use it
-            at their own cost and spend no tokens.
+            at their own cost and spend no tokens. Your plan doesn’t limit how many tokens an
+            administrator can give out: it’s your key, so how it’s shared is up to you.
           </P>
         </div>
         <div>

@@ -7,7 +7,6 @@
 //
 // Balances move only through AiCreditRepository.applyDelta / spend (atomic,
 // ledgered, never below zero).
-import { PlanLimitsService } from "../../subscription/services/planLimits.service";
 import type { AiFeature } from "../domain/features";
 import { AiRequestError } from "../domain/aiErrors";
 import { formatTokens, type AiCharge, type AiCreditCharger } from "../domain/credits";
@@ -118,10 +117,8 @@ export class AiCreditService implements AiCreditCharger {
     if (!(await this.repo.isMemberOf(input.userId, organizationId))) {
       throw new AppError("That person isn't on your team", 404);
     }
-    // Giving tokens counts against the plan's monthly allowance; taking them back doesn't.
-    if (input.amount > 0) {
-      await PlanLimitsService.Instance.assertCanAdd(admin, organizationId, "ai_credits_monthly", input.amount);
-    }
+    // No plan cap on tokens given out: AI runs on the organisation's own key, so
+    // how it spreads its tokens across the team is the organisation's call.
     const note = input.note?.trim() || null;
     const audit = this.activity.buildEntry(admin, {
       action: "ai_credits.granted",

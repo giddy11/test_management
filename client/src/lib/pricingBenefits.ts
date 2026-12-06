@@ -17,7 +17,6 @@ export const LIMIT_NAMES: Record<LimitKey, string> = {
   test_cases: "Test cases",
   client_companies: "Client companies",
   storage_gb: "Storage",
-  ai_credits_monthly: "AI tokens",
   activity_log_days: "Activity history",
 }
 

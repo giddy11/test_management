@@ -112,6 +112,8 @@ Phase 2 (credits) adds `entities/aiCreditAccount.entity.ts`, `aiCreditTransactio
 
 **Update — token balances.** A balance is now a number of model *tokens* (input + output, as the provider reports them), not credits priced per feature. `AiService` checks the balance before a request (402 `no_credits` when empty) and, after it succeeds, `charge.settle(tokens)` takes what it actually used — never below zero. A failed request costs nothing, so there is no refund step. Migration `1783790000000-AiTokenBalances.ts` adds `ai_settings.metered` and scales saved plan allowances ×10,000; `1783800000000-ScaleAiBalances.ts` applies the same ×10,000 to existing balances and the ledger (and widens them to `bigint`). The tables, routes, the `ai.managecredits` permission and the `creditsCharged` response field keep their original names.
 
+**Update — no plan cap on tokens (6 December 2026).** The `ai_credits_monthly` plan limit is gone. The platform owns no AI key — every request runs on a key the organisation (or the person) added and the provider bills them — so capping how many tokens an admin may give out protected no cost of ours. `POST /org/credits/grants` no longer consults `PlanLimitsService`, and the limit is removed from the plan catalog, the Plan page, the plan editor and the pricing rows (`normalisePricing` drops any saved row for it; stored `ai_credits_monthly` values in `plan_entitlements` are ignored). The ×10,000 scaling of saved plan allowances above is therefore history only.
+
 Token routes (under `/api/v1/ai`):
 
 | Method | Path | Guard |

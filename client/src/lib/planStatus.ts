@@ -64,7 +64,6 @@ export const LIMIT_USAGE_LABELS: Record<CountedLimit, string> = {
   test_cases: "test cases",
   client_companies: "client companies",
   storage_gb: "GB of storage",
-  ai_credits_monthly: "AI tokens given out this month",
 }
 
 export interface LimitState {
@@ -81,8 +80,8 @@ export function limitsReached(plan: MyPlan): LimitState[] {
     const max = plan.limits[key]
     const used = plan.usage?.[key] ?? 0
     if (max === null || used < max) return []
-    // Storage and AI tokens fill up gradually, so only "over" is worth flagging for them.
-    if (used === max && (key === "storage_gb" || key === "ai_credits_monthly")) return []
+    // Storage fills up gradually, so only "over" is worth flagging for it.
+    if (used === max && key === "storage_gb") return []
     return [{ key, used, max, state: used > max ? "over" : "full" } as LimitState]
   })
 }

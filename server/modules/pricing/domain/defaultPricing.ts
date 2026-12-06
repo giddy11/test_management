@@ -15,6 +15,7 @@
 // projects" (unlimitedLabel) on Standard. The tick only decides whether the
 // card shows the line.
 import {
+  LIMITS,
   isPlanKey,
   type FeatureKey,
   type FeatureSet,
@@ -116,7 +117,6 @@ const DEFAULT_BENEFITS: DefaultBenefit[] = [
   { id: "reports-api", label: "Full service reports and provisioning API", plans: ["enterprise"] },
   { id: "storage", label: "GB attachment storage", limit: "storage_gb", unlimitedLabel: "Unlimited attachment storage", plans: ALL },
   { id: "ai", label: "AI drafting with your own key", plans: ALL },
-  { id: "ai-credits", label: "AI tokens each month", limit: "ai_credits_monthly", unlimitedLabel: "Unlimited AI tokens", plans: ALL },
   { id: "activity-log", label: "Days of activity history", limit: "activity_log_days", unlimitedLabel: "Unlimited activity history", plans: ALL },
   { id: "email-support", label: "Email support", plans: ["standard"] },
   { id: "priority-support", label: "Priority support and onboarding", plans: ["enterprise"] },
@@ -235,12 +235,13 @@ type StoredPlan = Partial<PricingPlan> & { id: string; features?: string[] };
 type StoredContent = Omit<PricingContent, "benefits" | "plans"> & { benefits?: PricingBenefit[]; plans: StoredPlan[] };
 
 // Fixed-number rows from the previous default list, now covered by limit rows.
-// "becomes" lists the limit rows that take over its ticks.
+// "becomes" lists the limit rows that take over its ticks; none means the row
+// is gone for good (the plans no longer cap AI tokens, so there is no row to show).
 const SUPERSEDED_ROWS: Array<{ id: string; label: string; becomes: string[] }> = [
   { id: "free-limits", label: "3 projects, 1,000 test cases", becomes: ["projects", "test-cases"] },
   { id: "unlimited", label: "Unlimited projects and test cases", becomes: ["projects", "test-cases"] },
   { id: "clients", label: "Client companies with two-tier support", becomes: ["client-limit"] },
-  { id: "ai-credits", label: "Monthly AI credits included", becomes: ["ai-credits"] },
+  { id: "ai-credits", label: "Monthly AI credits included", becomes: [] },
   { id: "activity-log", label: "Unlimited activity log history", becomes: ["activity-log"] },
 ];
 
@@ -267,6 +268,9 @@ export function normalisePricing(stored: StoredContent): PricingContent {
         }
         continue;
       }
+      // A row for a limit that no longer exists (AI tokens each month) is dropped,
+      // so saved pricing that still has one keeps loading and saving.
+      if (b.limit && !LIMITS.some((l) => l.key === b.limit)) continue;
       benefits.push({
         id: b.id,
         label: b.limit ? cleanLimitLabel(b.label) : b.label,
@@ -377,7 +381,7 @@ export function durationOf(days: number): { count: number; unit: "day" | "month"
 /** "Projects" (or "{n} projects") with 1000 → "1,000 projects", with 1 → "1 project"; no limit → the unlimited wording. */
 export function limitLine(benefit: PricingBenefit, value: number | null): string | null {
   if (value === null) return benefit.unlimitedLabel.trim() || null;
-  // Nothing to boast about: "0 AI tokens each month" stays off the card.
+  // Nothing to boast about: "0 ..." stays off the card.
   if (value <= 0) return null;
   // The activity history limit is stored in days. When the wording says "days",
   // show it as years or months instead: "1 year of activity history".
