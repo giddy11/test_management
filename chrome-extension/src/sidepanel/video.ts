@@ -20,14 +20,17 @@ export type Picked = { ok: true; stream: MediaStream } | { ok: false; error: str
 
 // Asks the browser what to record. Must run straight from a click.
 // `tabSound`: also the tab's own sound (the picker then offers "Share tab audio").
-export async function pickScreen(tabSound = false): Promise<Picked> {
+// `surface`: which choice the picker opens on: one browser tab (the side panel is
+// then not in the video) or a whole window (it follows the tester from tab to tab,
+// side panel and tab strip included).
+export async function pickScreen(tabSound = false, surface: "browser" | "window" = "window"): Promise<Picked> {
   if (!navigator.mediaDevices?.getDisplayMedia) return { ok: false, error: "This browser can't record the screen." };
   try {
     const options = {
       // Hints: the browser's picker opens on "Window", which follows the tester
       // from tab to tab (or on "Tab" when its sound is wanted: only a tab's
       // sound can be shared), and a modest frame rate and size keep the file small.
-      video: { frameRate: { ideal: 12, max: 15 }, width: { max: 1600 }, height: { max: 900 }, displaySurface: tabSound ? "browser" : "window" },
+      video: { frameRate: { ideal: 12, max: 15 }, width: { max: 1600 }, height: { max: 900 }, displaySurface: tabSound ? "browser" : surface },
       audio: tabSound,
     } as DisplayMediaStreamOptions;
     return { ok: true, stream: await navigator.mediaDevices.getDisplayMedia(options) };

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Record a flow video · ServiceDesk4u</title>
+    <link rel="icon" href="icons/icon32.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      body { background: var(--bg-soft); }
+      .wrap { max-width: 560px; margin: 56px auto; padding: 0 16px; }
+      #main { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 28px; display: flex; flex-direction: column; gap: 14px; align-items: center; text-align: center; }
+      .big { font-size: 44px; line-height: 1; }
+      .clock { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--bad); }
+      .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--bad); margin-right: 8px; vertical-align: middle; animation: pulse 1.2s ease-in-out infinite; }
+      @keyframes pulse { 50% { opacity: .3; } }
+      .meter { width: 220px; height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; }
+      .meter > span { display: block; height: 100%; width: 0; background: var(--ok); border-radius: 999px; transition: width 80ms; }
+      ol { text-align: left; margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+      button.huge { font-size: 16px; padding: 12px 22px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="brandbar" style="justify-content:center;margin-bottom:12px">
+        <img src="icons/icon32.png" alt="" />
+        <span class="name">ServiceDesk4u</span>
+      </header>
+      <main id="main"></main>
+    </div>
+    <script src="recorder.js"></script>
+  </body>
+</html>
