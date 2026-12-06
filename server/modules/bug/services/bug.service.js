@@ -254,7 +254,8 @@ class BugService {
 
   // An assignee must be someone on this project — picking a stranger would
   // create work nobody on the team can actually see assigned to them.
-  async _assertAssigneeBelongsToProject(projectId, userId) {
+  async _assertAssigneeBelongsToProject(projectId, userId, actor) {
+    if (actor.permissions.includes('project.manageall')) return;
     const role = await this.memberRepo.getRole(projectId, userId);
     if (!role) {
       throw new AppError("The assignee must be a member of this project.", 422);

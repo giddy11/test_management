@@ -66,6 +66,12 @@ const flowVideoRoutes = require("./modules/flowVideo/routes/flowVideo.routes");
 function createApp() {
   const app = express();
 
+  // Cloud Run puts a proxy in front of the app, so the socket address is the
+  // proxy's, not the visitor's. Trusting it makes req.ip the real client, which
+  // is what every rate limiter counts by; without it all users share ONE counter
+  // and a handful of people can lock everyone out ("Too many requests").
+  if (env.trustProxy > 0) app.set("trust proxy", env.trustProxy);
+
   // The app itself is restricted to its own known frontends (credentialed —
   // cookies/session-bearing requests). The public feedback API is different:
   // it's meant to be called directly from a THIRD PARTY's own frontend (a

@@ -290,6 +290,20 @@ describe("BugService", () => {
       expect(bugRepo.update).not.toHaveBeenCalled();
     });
 
+    it("lets an admin assign themselves to a bug even if not explicitly a project member", async () => {
+      const bugData = { ...bug, id: "bug-1", status: "Open" };
+      bugRepo.findById.mockResolvedValue(bugData);
+      bugRepo.update.mockResolvedValue({ ...bugData, assignedToId: admin.id });
+
+      // Simulate: Admin is not a member of this project (memberRepo.getRole returns null)
+      memberRepo.getRole.mockResolvedValue(null);
+
+      // This should succeed because they are an admin
+      await service.manageBug(admin, "bug-1", { assignedToId: admin.id, status: "In Progress" });
+
+      expect(bugRepo.update).toHaveBeenCalledWith("bug-1", expect.objectContaining({ assignedToId: admin.id }));
+    });
+
     it("lets the reporter close their own bug, with the usual history and notifications", async () => {
       const ownBug = { ...bug, reportedById: reporter.id, status: "Fixed", assignedToId: "dev-1" };
       bugRepo.findById.mockResolvedValue(ownBug);
@@ -885,5 +899,14 @@ describe("BugService — project-level authority", () => {
     bugRepo.findById.mockResolvedValue(bug);
     await expect(service.getBug(viewer, "bug-1")).resolves.toMatchObject({ id: "bug-1" });
     expect(projectService.getProject).toHaveBeenCalled();
+  });
+
+  it("admin can assign themselves even if not explicitly a project member", async () => {
+    const bugData = { ...bug, id: "bug-1", projectId: "proj-1" };
+    bugRepo.findById.mockResolvedValue(bugData);
+    memberRepo.getRole.mockResolvedValue(null);
+    const adminActor = { id: "admin-1", role: "admin", permissions: ["project.manageall"] };
+    await service.manageBug(adminActor, "bug-1", { assignedToId: "admin-1" });
+    expect(bugRepo.update).toHaveBeenCalledWith(expect.objectContaining({ assignedToId: "admin-1" }));
   });
 });

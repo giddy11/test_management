@@ -297,4 +297,15 @@ describe("Bug detail (reporter, not a team lead)", () => {
     cy.dataCy("bug-edit").should("not.exist")
     cy.dataCy("bug-manage").should("not.exist")
   })
+
+  it("ensures all buttons have discernible text or aria-labels (WCAG 4.1.2)", () => {
+    cy.get('button').each(($btn) => {
+      const text = $btn.text().trim();
+      const ariaLabel = $btn.attr('aria-label');
+      const ariaLabelledBy = $btn.attr('aria-labelledby');
+      const title = $btn.attr('title');
+      const hasDiscernibleText = Boolean(text || ariaLabel || ariaLabelledBy || title);
+      expect(hasDiscernibleText).to.be.true;
+    });
+  })
 })

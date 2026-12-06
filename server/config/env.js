@@ -2,6 +2,7 @@
 // Central, typed access point for all environment variables.
 // Nothing else in the codebase reads process.env directly.
 require("dotenv").config();
+const { trustProxyHops } = require("../shared/utils/trustProxy");
 
 function required(key, fallback) {
   const value = process.env[key] ?? fallback;
@@ -47,6 +48,8 @@ const env = {
   nodeEnv: process.env.NODE_ENV || "development",
   isProduction,
   port: Number(process.env.PORT || 4000),
+  // Proxies in front of the API whose X-Forwarded-For is believed (see shared/utils/trustProxy).
+  trustProxy: trustProxyHops(process.env.TRUST_PROXY, isProduction),
   corsOrigins: (process.env.CORS_ORIGINS || "")
     .split(",")
     .map((o) => o.trim())
