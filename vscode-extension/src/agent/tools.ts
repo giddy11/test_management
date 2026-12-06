@@ -47,6 +47,8 @@ const SAFE_EXAMPLE = /\.(example|sample|template|dist)(\.[a-z]+)?$/i;
 
 const LOCK_FILES = new Set(["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "composer.lock", "Cargo.lock", "poetry.lock"]);
 
+export const isLockFile = (name: string): boolean => LOCK_FILES.has(name);
+
 export function isSecretFile(name: string): boolean {
   if (SAFE_EXAMPLE.test(name)) return false;
   return SECRET_FILE_PATTERNS.some((re) => re.test(name));

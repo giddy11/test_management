@@ -84,6 +84,11 @@
           "type": "webview",
           "id": "servicedesk4u.promptPanel",
           "name": "Prompt generator"
+        },
+        {
+          "type": "webview",
+          "id": "servicedesk4u.chatPanel",
+          "name": "AI chat"
         }
       ]
     },
@@ -93,6 +98,18 @@
           "command": "servicedesk4u.prompts.fromSelection",
           "when": "editorHasSelection",
           "group": "servicedesk4u@1"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "servicedesk4u.chat.history",
+          "when": "view == servicedesk4u.chatPanel",
+          "group": "navigation@0"
+        },
+        {
+          "command": "servicedesk4u.chat.new",
+          "when": "view == servicedesk4u.chatPanel",
+          "group": "navigation@1"
         }
       ]
     },
@@ -193,6 +210,28 @@
         "category": "ServiceDesk4u"
       },
       {
+        "command": "servicedesk4u.chat.show",
+        "title": "Open the AI chat",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.chat.new",
+        "title": "New AI chat",
+        "category": "ServiceDesk4u",
+        "icon": "$(add)"
+      },
+      {
+        "command": "servicedesk4u.chat.history",
+        "title": "AI chat history",
+        "category": "ServiceDesk4u",
+        "icon": "$(history)"
+      },
+      {
+        "command": "servicedesk4u.chat.stop",
+        "title": "Stop the AI chat",
+        "category": "ServiceDesk4u"
+      },
+      {
         "command": "servicedesk4u.bugs.show",
         "title": "Show bug reports",
         "category": "ServiceDesk4u"
@@ -281,6 +320,13 @@
           "minimum": 10,
           "maximum": 3600,
           "markdownDescription": "How long one test run may take before it is stopped."
+        },
+        "servicedesk4u.chat.maxSteps": {
+          "type": "number",
+          "default": 30,
+          "minimum": 5,
+          "maximum": 60,
+          "markdownDescription": "Most steps the AI chat may take to answer one message. Each step is one AI request."
         },
         "servicedesk4u.features.maxSteps": {
           "type": "number",

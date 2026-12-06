@@ -205,6 +205,14 @@ export class Client {
     return this.call("POST", `/api/v1/bugs/${bugId}/attachments`, form, 120_000);
   }
 
+  // Screenshots and a screen recording for a feature request: up to 10 files,
+  // 25 MB each (the recording is capped at 24 MB).
+  uploadFeatureRequestAttachments(id: string, files: { name: string; blob: Blob }[]): Promise<unknown> {
+    const form = new FormData();
+    for (const f of files) form.append("images", new Blob([f.blob], { type: f.blob.type.split(";")[0]?.trim() || "application/octet-stream" }), f.name);
+    return this.call("POST", `/api/v1/feature-requests/${id}/attachments`, form, 300_000);
+  }
+
   // A screen recording of a flow, shared to a project: it shows on the
   // project's "Flow videos" tab in ServiceDesk4u.
   async shareFlowVideo(fields: ShareFlowVideoFields, video: Blob, fileName: string): Promise<{ id: string }> {

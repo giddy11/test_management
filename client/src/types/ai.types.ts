@@ -68,6 +68,12 @@ export const AI_FEATURES = [
       "From the ServiceDesk4u VS Code extension: reads the code to work out what a customer ticket really is, and drafts the reply. Read-only; the customer's contact details are never sent. Priced per step.",
   },
   {
+    id: "chat_agent",
+    label: "AI chat (VS Code)",
+    description:
+      "From the ServiceDesk4u VS Code extension: a chat that reads the developer's code, answers questions about it and makes the changes they ask for. Every change is shown to them as a diff, and none is committed. Runs no commands or tests. Priced per step.",
+  },
+  {
     id: "test_case_draft",
     label: "Test cases from the browser (Chrome, Edge)",
     description:

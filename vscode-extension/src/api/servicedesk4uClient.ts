@@ -208,6 +208,46 @@ export interface BugAgentStepReply {
   creditsCharged: number;
 }
 
+// ── AI chat ──────────────────────────────────────────────────────────────────
+
+export type ChatAgentAction = "list_dir" | "read_file" | "grep" | "write_file" | "edit_file" | "reply";
+
+export interface ChatAgentHistoryEntry {
+  action: ChatAgentAction;
+  path: string;
+  pattern: string;
+  startLine: number;
+  thought: string;
+  note: string;
+  observation: string;
+}
+
+// An earlier turn of the chat, sent back with each step.
+export interface ChatTurnSummary {
+  message: string;
+  reply: string;
+  changed: string[]; // "path", or "path (undone by the developer)"
+  notes: string;
+}
+
+export interface ChatAgentStepBody {
+  projectId: string;
+  repository: { name: string; tree: string };
+  message: string;
+  editor: string;
+  conversation: ChatTurnSummary[];
+  history: ChatAgentHistoryEntry[];
+  autoApply: boolean;
+  maxSteps: number;
+}
+
+export interface ChatAgentStepReply {
+  step: { thought: string; action: ChatAgentAction; path: string; pattern: string; startLine: number; payload: string; note: string };
+  part: { ok: true; data: unknown } | { ok: false; problems: string[] } | null;
+  model: string;
+  creditsCharged: number;
+}
+
 export interface RecordBugCheckBody {
   kind: BugCheckKind;
   outcome: BugCheckOutcome;
@@ -717,6 +757,22 @@ export class ServiceDesk4uClient {
       return await this.call<BugAgentStepReply>("POST", "/api/v1/bug-agent/step", body, { signal, timeoutMs: 240_000 });
     } catch (e) {
       throw olderServer(e, "body.mode", `doesn't support ${modeName(body.mode)} yet`);
+    }
+  }
+
+  async chatAgentStep(body: ChatAgentStepBody, signal?: AbortSignal): Promise<ChatAgentStepReply> {
+    try {
+      return await this.call<ChatAgentStepReply>("POST", "/api/v1/chat-agent/step", body, { signal, timeoutMs: 240_000 });
+    } catch (e) {
+      if (e instanceof ServiceDesk4uApiError && e.statusCode === 404 && !e.reason) {
+        throw new ServiceDesk4uApiError(
+          "This ServiceDesk4u server doesn't have AI chat yet: it runs an older version than this extension. Update the server, or switch to an environment that has it.",
+          404,
+          e.errors,
+          "older_server"
+        );
+      }
+      throw e;
     }
   }
 

@@ -17,9 +17,9 @@ import type { FeedbackCommentAttachment } from "@/types/feedback.types"
 import { LinkedText } from "@/components/shared/LinkedText"
 
 const MAX_ATTACHMENTS = 5
-const MAX_FILE_MB = 10
-// Screenshots, documents, logs and zips (see lib/attachments).
-const ACCEPT = ATTACHMENT_ACCEPT
+const MAX_FILE_MB = 25
+// Screenshots, screen recordings, documents, logs and zips (see lib/attachments).
+const ACCEPT = `${ATTACHMENT_ACCEPT},video/webm,video/mp4,video/quicktime,.webm,.mp4,.mov`
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -37,6 +37,16 @@ function AttachmentChip({ attachment }: { attachment: FeedbackCommentAttachment 
           className="size-20 rounded-md border object-cover transition-opacity hover:opacity-80"
         />
       </a>
+    )
+  }
+  if (attachment.mimeType?.startsWith("video/") || /\.(webm|mp4|mov)$/i.test(attachment.name ?? "")) {
+    return (
+      <video
+        src={attachment.url}
+        controls
+        preload="metadata"
+        className="max-h-48 w-full max-w-xs rounded-md border bg-black"
+      />
     )
   }
   return (
@@ -84,7 +94,7 @@ export function PublicCommentThread({ feedbackId, onSubmit }: Props) {
   }
 
   const submit = async () => {
-    if (!body.trim()) return
+    if (!body.trim() && files.length === 0) return
     setSending(true)
     try {
       const res = await onSubmit(body.trim(), files)
@@ -188,7 +198,7 @@ export function PublicCommentThread({ feedbackId, onSubmit }: Props) {
                 <Paperclip className="mr-1.5 size-3.5" />
                 Attach
               </Button>
-              <Button size="sm" onClick={submit} disabled={sending || !body.trim()}>
+              <Button size="sm" onClick={submit} disabled={sending || (!body.trim() && files.length === 0)}>
                 <Send className="mr-1.5 size-3.5" />
                 {sending ? "Sending…" : "Send"}
               </Button>

@@ -60,6 +60,19 @@ The **Prompt generator** view builds a ready-to-paste prompt for the AI coding a
 
 **Link a bug, feature or ticket…** at the top of the generator does the same without leaving it. Signed in, it lists the project's bugs, feature requests and tickets (what is still open first; search by code, title or status; switch project if you have several). Click one and the form is filled in and the prompt generated, with what the agents already found when they have run: the bug agent's investigation and failing tests, the Feature Fit analysis, the ticket diagnosis and the bugs or requests it matched. To build one prompt for several, tick their boxes (up to ten, kept while you search) and choose **Generate one prompt for N bugs**: bugs together become one Bug Fix, features one New Feature, and a mix (a bug and a feature, say) a Custom Task that works through them one at a time. Each item keeps its own details and findings under its own heading. The banner above the form says what was included, and **Detach** removes it. If an item hasn't been investigated, analysed or diagnosed yet, it says so and which view to use. The lists and findings are read from ServiceDesk4u; nothing goes to an AI provider. A ticket's prompt never includes the customer's name, company or contact details, or the reply drafted for them. Signed out, the generator still works by hand.
 
+## AI chat: ask about the code, or ask for a change
+
+The **AI chat** view is a conversation with an agent that works in the folder you have open. Ask a question ("Where is the email sent when a ticket is closed?") and it reads the code and answers with `path:line` references you can click. Ask for a change ("Add paging to listOrders", "Rename this function everywhere it's used") and it finds everything the change touches, edits the files, and tells you what it changed and what to run to check it. Follow-up messages keep the conversation: it remembers what was asked, what it replied and which files it changed (and which you undid).
+
+- **You see every change.** By default each one opens as a diff with **Apply** and **Reject** in the chat. Tick **Apply changes without asking** (or click **Apply this and the rest without asking**) to have changes written straight away.
+- **Every reply lists what it changed**, with **Review** (the diff) and **Undo** (the file as it was before that reply; a new file goes to the bin). If the file changed since, it asks before undoing. Nothing is committed.
+- **Include the open file**: the open file's path and the code you selected go with your message, so "this" means what you selected. Untick it to leave them out. A file that may hold secrets is named, never sent.
+- **What it can't do**: run commands, tests, builds or installs, delete or rename files, or touch anything outside the folder. It never reads or changes `.env` files, keys, credentials, lock files, `.git`, `node_modules` or build output, or a file with unsaved edits in the editor. When something needs running, it says what to run.
+- **Stop** ends the turn after the current step; changes already made stay listed, to review or undo.
+- **Earlier chats**: **History** (the clock at the top of the view) lists this folder's chats, newest first, with how many messages and changed files each has. Open one to read it or carry on where you left off; **Delete** removes one, **Delete all** clears the folder's list. Deleting a chat leaves the changes it made in your files. The latest 50 chats per folder are kept on this computer, never on the server. Review and Undo on an old reply work until VS Code is closed; after that the chat shows which files it changed, and your source control has the rest.
+
+It runs on your organisation's AI key, for the ServiceDesk4u project picked at the top (the one that lists this repository, else the last one used), and needs you to take part in that project. Each step is one AI request (at most `servicedesk4u.chat.maxSteps`, default 30, per message). Your messages, the open file and selection when included, and what the agent reads are sent to the AI provider through ServiceDesk4u; nothing is stored on the server. **New chat** (the + at the top of the view) starts a new one; the last one stays in History.
+
 ## Using a test environment
 
 To try the extension against a test server instead of production:
@@ -200,8 +213,10 @@ Requirements:
 | `media/panel.js`, `media/panel.css` | The sidebar's UI (plain DOM, themed with VS Code's colours) |
 | `src/prompts/` | The prompt generator, free of VS Code APIs: `templates/*.ts` (one file per category), `template.ts` (the baseline rules), `build.ts` (assembly), `stack.ts` (what the folder says about itself), `sources.ts` (from a bug, feature request or ticket, and reading their earlier findings), `links.ts` (the "Link existing" lists), `session.ts` (state and actions) |
 | `src/vscode/promptPanel.ts`, `src/vscode/promptLinks.ts`, `media/prompts.js` | The prompt generator's view: the editor adapter, the sign-in and project for "Link existing", and the UI |
+| `src/chat/chatLoop.ts`, `src/chat/session.ts` | The AI chat, free of VS Code APIs: one turn of the agent (reads, checked and approved edits, the reply) and the conversation (approval, review, undo) |
+| `src/vscode/chatPanel.ts`, `media/chat.js` | The AI chat's view: sign-in and project, the open file and selection, diffs, writes and undo; the UI |
 
-Server side: `server/modules/testGuide/domain/guideAgentPrompt.ts` (system prompt and step format), `services/guideAgent.service.ts`, route `POST /api/v1/test-guides/agent/step`.
+Server side: `server/modules/testGuide/domain/guideAgentPrompt.ts` (system prompt and step format), `services/guideAgent.service.ts`, route `POST /api/v1/test-guides/agent/step`. The AI chat: `server/modules/chatAgent/` (`domain/chatAgentPrompt.ts`, route `POST /api/v1/chat-agent/step`, AI feature `chat_agent`).
 
 ## Which project
 

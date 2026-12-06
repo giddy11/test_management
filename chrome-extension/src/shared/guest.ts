@@ -18,6 +18,9 @@ const PROFILE_KEY = "guest:profile";
 const PRODUCTS_KEY = "guest:products"; // host → token, the product pasted for a site
 const LAST_KEY = "guest:lastProduct";
 const MODE_KEY = "guest:mode";
+const TICKETS_KEY = "guest:tickets"; // [{ id, ticketSecret }] for tickets sent from here
+const EMAIL_CODE_KEY = "guest:emailSession"; // optional { email, code } for tickets sent elsewhere
+export const GUEST_VIEW_KEY = "guest:showView"; // { view: "report" | "tickets", ticketId?, at }
 
 const VERSION = chrome.runtime.getManifest().version;
 
@@ -178,7 +181,13 @@ export interface GuestReport {
   images: Blob[]; // PNG/JPEG/WebP, 5 MB each at most
 }
 
-export async function sendReport(token: string, r: GuestReport): Promise<{ id: string }> {
+export interface SentGuestReport {
+  id: string;
+  ticketCode?: string;
+  ticketSecret?: string;
+}
+
+export async function sendReport(token: string, r: GuestReport): Promise<SentGuestReport> {
   const form = new FormData();
   form.append("type", r.type);
   form.append("title", r.title);
@@ -188,5 +197,131 @@ export async function sendReport(token: string, r: GuestReport): Promise<{ id: s
   if (r.profile.phone) form.append("submitterPhone", r.profile.phone);
   form.append("source", "extension");
   r.images.slice(0, 5).forEach((b, i) => form.append("images", b, `screenshot-${i + 1}.${b.type === "image/png" ? "png" : "jpg"}`));
-  return publicCall<{ id: string }>("POST", `/${token}`, form, 120_000);
+  const res = await publicCall<SentGuestReport>("POST", `/${token}`, form, 120_000);
+  if (res.ticketSecret) await rememberGuestTicket({ id: res.id, ticketSecret: res.ticketSecret });
+  return res;
+}
+
+// ── Customer's own tickets inside the extension ──────────────────────────────
+
+export interface SavedGuestTicket {
+  id: string;
+  ticketSecret: string;
+}
+
+export type GuestTicketStatus = "received" | "in_progress" | "resolved";
+
+export interface GuestTicket {
+  id: string;
+  ticketNumber: number;
+  ticketCode: string;
+  projectName: string | null;
+  clientCompanyName: string | null;
+  type: GuestReportType;
+  title: string;
+  status: GuestTicketStatus;
+  note: string | null;
+  feedbackToken: string | null;
+  rating: number | null;
+  createdAt: string;
+  updatedAt: string;
+  // Set locally when loaded from a saved extension receipt, so replies &
+  // ratings prove ownership with that receipt instead of an email code.
+  ticketSecret?: string;
+}
+
+export interface GuestCommentAttachment {
+  url: string;
+  name: string | null;
+  mimeType: string | null;
+  bytes: number | null;
+}
+
+export interface GuestComment {
+  id: string;
+  feedbackId: string;
+  parentId: string | null;
+  authorType: "staff" | "submitter";
+  authorName: string;
+  body: string;
+  attachments: GuestCommentAttachment[];
+  createdAt: string;
+}
+
+export interface GuestEmailSession {
+  email: string;
+  code: string;
+}
+
+export type GuestTicketProof = { ticketSecret: string } | GuestEmailSession;
+
+export async function getSavedGuestTickets(): Promise<SavedGuestTicket[]> {
+  return ((await chrome.storage.local.get(TICKETS_KEY))[TICKETS_KEY] as SavedGuestTicket[] | undefined) ?? [];
+}
+
+export async function rememberGuestTicket(entry: SavedGuestTicket): Promise<void> {
+  const existing = await getSavedGuestTickets();
+  const next = [entry, ...existing.filter((t) => t.id !== entry.id)].slice(0, 100);
+  await chrome.storage.local.set({ [TICKETS_KEY]: next });
+}
+
+export async function getGuestEmailSession(): Promise<GuestEmailSession | null> {
+  return ((await chrome.storage.local.get(EMAIL_CODE_KEY))[EMAIL_CODE_KEY] as GuestEmailSession | undefined) ?? null;
+}
+
+export async function setGuestEmailSession(session: GuestEmailSession | null): Promise<void> {
+  if (session) await chrome.storage.local.set({ [EMAIL_CODE_KEY]: session });
+  else await chrome.storage.local.remove(EMAIL_CODE_KEY);
+}
+
+export async function listSavedGuestTickets(): Promise<GuestTicket[]> {
+  const saved = await getSavedGuestTickets();
+  if (!saved.length) return [];
+  const secretById = new Map(saved.map((s) => [s.id, s.ticketSecret]));
+  const list = await publicCall<GuestTicket[]>("POST", "/extension/my-tickets", { tickets: saved });
+  return list.map((t) => ({ ...t, ticketSecret: secretById.get(t.id) }));
+}
+
+export function requestGuestTicketsCode(email: string): Promise<null> {
+  return publicCall<null>("POST", "/my-tickets/code", { email });
+}
+
+export function listGuestTicketsByCode(email: string, code: string): Promise<GuestTicket[]> {
+  return publicCall<GuestTicket[]>("POST", "/my-tickets", { email, code });
+}
+
+export function listGuestTicketComments(ticketId: string, proof: GuestTicketProof): Promise<GuestComment[]> {
+  return publicCall<GuestComment[]>("POST", `/${ticketId}/comments/view`, proof);
+}
+
+export function addGuestTicketComment(
+  ticketId: string,
+  proof: GuestTicketProof,
+  body: string,
+  files: File[] = []
+): Promise<GuestComment> {
+  const form = new FormData();
+  if ("ticketSecret" in proof) {
+    form.append("ticketSecret", proof.ticketSecret);
+  } else {
+    form.append("email", proof.email);
+    form.append("code", proof.code);
+  }
+  form.append("body", body);
+  files.slice(0, 5).forEach((f) => form.append("attachments", f, f.name));
+  return publicCall<GuestComment>("POST", `/${ticketId}/comments`, form, 120_000);
+}
+
+export function rateGuestTicket(ticketId: string, proof: GuestTicketProof, rating: number): Promise<GuestTicket> {
+  return publicCall<GuestTicket>("POST", `/${ticketId}/rating`, { ...proof, rating });
+}
+
+// Opens the side panel directly onto the customer's "My tickets" view. Must be
+// called synchronously inside a user click so chrome.sidePanel.open succeeds.
+export function openGuestTicketsPanel(windowId: number, ticketId?: string): Promise<void> {
+  const opening = chrome.sidePanel.open({ windowId });
+  void chrome.storage.session.set({
+    [GUEST_VIEW_KEY]: { view: "tickets", ticketId, at: Date.now() },
+  });
+  return opening;
 }

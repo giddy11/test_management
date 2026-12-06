@@ -10,7 +10,7 @@ import { PENDING_SITE_KEY, send, type SiteStatus } from "../shared/messages";
 import { pageAware } from "../shared/pageAware";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
-import { guestMode, setGuestMode } from "../shared/guest";
+import { getSavedGuestTickets, guestMode, openGuestTicketsPanel, setGuestMode } from "../shared/guest";
 import { productBox } from "../shared/guestProduct";
 import type { WorkItem } from "../shared/types";
 import { KIND_ICON, KIND_LABEL, SHOW_TAB_KEY, openSidePanel, workItemPath } from "../shared/work";
@@ -30,7 +30,7 @@ async function render(): Promise<void> {
   if (!client) {
     // Signed out: a customer of one of the products (no account), or a team
     // member who chose to sign in here before.
-    if ((await guestMode()) === "customer") return renderGuest(appUrl);
+    if ((await guestMode()) === "customer") return renderGuest();
     clear(
       main,
       await signInForm(() => void send({ type: "badge:refresh" })),
@@ -128,8 +128,11 @@ async function render(): Promise<void> {
 // For a customer of one of the products, without an account: report a problem
 // on this page (screenshot and the page's errors), an idea or a complaint, to
 // the product's team (report/guest.ts does the rest).
-async function renderGuest(appUrl: string): Promise<void> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+async function renderGuest(): Promise<void> {
+  const [[tab], savedTickets] = await Promise.all([
+    chrome.tabs.query({ active: true, currentWindow: true }),
+    getSavedGuestTickets(),
+  ]);
   const capturable = Boolean(tab?.url && /^https?:/i.test(tab.url));
   const site = h("div", { class: "card soft" }, h("div", { class: "loading" }, h("span", { class: "spinner" }), "Checking this page…"));
   const status = h("div");
@@ -153,22 +156,33 @@ async function renderGuest(appUrl: string): Promise<void> {
     void chrome.tabs.create({ url: chrome.runtime.getURL(`report.html?type=${type}${page}`), ...(tab ? { windowId: tab.windowId, index: tab.index + 1 } : {}) });
     window.close();
   };
+  const openMyTickets = () => {
+    if (tab?.windowId !== undefined) {
+      void openGuestTicketsPanel(tab.windowId).then(() => window.close());
+    }
+  };
   clear(
     main,
     h(
       "div",
       { class: "stack" },
       h("h2", { style: "margin:0" }, "Tell the app's team"),
-      h("p", { class: "muted small", style: "margin:0" }, "Report a problem, share an idea or make a complaint about an app you use. No account needed: the team replies by email."),
+      h("p", { class: "muted small", style: "margin:0" }, "Report a problem, share an idea or make a complaint about an app you use. No account needed: see status and replies right here."),
       productBox(capturable ? tab?.url : undefined, () => undefined),
       report,
       h("div", { class: "row" }, h("button", { class: "grow", onclick: open("feature_request") }, "💡 An idea"), h("button", { class: "grow", onclick: open("complaint") }, "😟 A complaint")),
       status,
       capturable ? site : null,
       h(
+        "button",
+        { class: "block", onclick: openMyTickets },
+        "🎫 My tickets",
+        savedTickets.length ? h("span", { class: "badge brand" }, String(savedTickets.length)) : null
+      ),
+      h(
         "div",
         { class: "row between small" },
-        h("a", { onclick: () => (openTab(`${appUrl}/my-tickets`), window.close()) }, "📋 My tickets"),
+        h("span", { class: "muted" }, "No code needed"),
         h("a", { onclick: async () => (await setGuestMode("team"), void render()) }, "On the team? Sign in")
       )
     )

@@ -1,21 +1,40 @@
 // src/report/guest.ts
 // The report page for a customer without an account (shared/guest.ts): which
 // product, who they are (name, email, phone, remembered), what kind of report,
-// their own words written up by the AI, and the marked-up screenshot with the
-// page's technical details. Sent through the product's public ticket form, so
-// it lands in that product's Feedback in ServiceDesk4u.
+// their own words written up by the AI, the marked-up screenshot, the session
+// replay + network/response logs, an optional screen video recording, and any
+// extra files. Sent through the product's public ticket form, with recordings
+// and logs attached automatically to the ticket thread.
 import { errorText } from "../shared/api";
 import { clear, h, openTab } from "../shared/dom";
+import { duration } from "../shared/duration";
 import { phoneField } from "../shared/phoneField";
-import { type GuestProduct, type GuestReportType, GUEST_TYPES, draftReport, getProfile, rememberProduct, sendReport, setGuestMode, setProfile } from "../shared/guest";
+import { createScreenRecordBox } from "../shared/screenRecord";
+import {
+  type GuestProduct,
+  type GuestReportType,
+  type SentGuestReport,
+  GUEST_TYPES,
+  addGuestTicketComment,
+  draftReport,
+  getProfile,
+  openGuestTicketsPanel,
+  rememberProduct,
+  sendReport,
+  setGuestMode,
+  setProfile,
+} from "../shared/guest";
 import { productBox } from "../shared/guestProduct";
-import { endpoints } from "../shared/settings";
+import { mountGuestTickets } from "../shared/guestTickets";
 import type { Capture } from "../shared/types";
 import type { Annotator } from "./annotate";
 import { blobToDataUrl } from "./annotate";
-import { environmentLine, logCounts, logSummaryForAi, pageAddress } from "./logText";
+import { replayZip } from "./attachments";
+import { environmentLine, hasLog, logCounts, logSummaryForAi, logText, pageAddress } from "./logText";
 
 const DESCRIPTION_MAX = 5000;
+const EXTRA_ACCEPT = "image/png,image/jpeg,image/webp,video/webm,video/mp4,video/quicktime,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.log,.har,.json,.zip";
+const MAX_EXTRA_MB = 25;
 
 export interface GuestFormOptions {
   capture: Capture;
@@ -75,8 +94,11 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
   const title = h("input", { type: "text", maxlength: 200, placeholder: "A short summary" });
   const description = h("textarea", { rows: 9, maxlength: 4000 });
 
-  // The proof
+  // Evidence: screenshot, network + console log, session replay, screen video, extra files
   const counts = logCounts(c);
+  const logAvailable = hasLog(c);
+  const replayAvailable = Boolean(c.replay);
+
   const shot = h("input", { type: "checkbox", checked: true });
   const shotLabel = h("label", { class: "choice small" }, shot, " Include the screenshot");
   const details = h("input", { type: "checkbox", checked: true });
@@ -85,6 +107,93 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
     c.browser ? "your browser" : "",
     counts.errors || counts.failedRequests ? `${counts.errors + counts.failedRequests} error${counts.errors + counts.failedRequests === 1 ? "" : "s"} the page logged` : "",
   ].filter(Boolean);
+
+  const includeLog = h("input", { type: "checkbox", checked: logAvailable, onchange: o.onDirty });
+  const includeReplay = h("input", { type: "checkbox", checked: replayAvailable, onchange: o.onDirty });
+
+  const logRow = logAvailable
+    ? h(
+        "label",
+        { class: "choice small" },
+        includeLog,
+        h(
+          "span",
+          { class: "grow" },
+          `Attach network & console log (${counts.requests} request${counts.requests === 1 ? "" : "s"}, ${counts.failedRequests} failed, ${counts.errors} error${counts.errors === 1 ? "" : "s"})`,
+          h("details", {}, h("summary", { class: "muted small" }, "Inspect network & response log"), h("pre", { class: "log" }, logText(c)))
+        )
+      )
+    : h(
+        "div",
+        { class: "muted small" },
+        c.recording
+          ? "No network requests or console errors were logged on this page yet."
+          : "Tip: turn on “Record on this site” in the extension popup to automatically capture network requests, API responses, console errors and a session replay."
+      );
+
+  const replayRow = replayAvailable
+    ? h(
+        "label",
+        { class: "choice small" },
+        includeReplay,
+        h(
+          "span",
+          { class: "grow" },
+          `Attach session replay (${c.replayInfo ? duration(c.replayInfo.seconds) : "recorded"})`,
+          c.id
+            ? [
+                " · ",
+                h("a", { onclick: (e: Event) => (e.preventDefault(), openTab(chrome.runtime.getURL(`replay.html#capture=${c.id}`))) }, "▶ Watch it first"),
+              ]
+            : null,
+          h("div", { class: "muted small" }, "Lets the support team replay what happened on screen alongside the network log. Typed inputs are masked.")
+        )
+      )
+    : null;
+
+  // Screen video recorder + optional file upload
+  const screenRecorder = createScreenRecordBox({ onChange: o.onDirty, allowVoice: true });
+  const extraFileInput = h("input", { type: "file", accept: EXTRA_ACCEPT, multiple: true, class: "hidden" });
+  const extraFilesRow = h("div", { class: "row wrap" });
+  let extraFiles: File[] = [];
+
+  const paintExtraFiles = () => {
+    clear(
+      extraFilesRow,
+      extraFiles.map((f, idx) =>
+        h(
+          "span",
+          { class: "badge", style: "display:inline-flex;align-items:center;gap:4px" },
+          f.name.length > 26 ? `${f.name.slice(0, 24)}…` : f.name,
+          h(
+            "a",
+            {
+              title: "Remove",
+              onclick: () => {
+                extraFiles = extraFiles.filter((_, j) => j !== idx);
+                paintExtraFiles();
+              },
+            },
+            "×"
+          )
+        )
+      )
+    );
+  };
+
+  extraFileInput.addEventListener("change", () => {
+    error.classList.add("hidden");
+    const picked = Array.from(extraFileInput.files ?? []);
+    extraFileInput.value = "";
+    const tooBig = picked.find((f) => f.size > MAX_EXTRA_MB * 1024 * 1024);
+    if (tooBig) {
+      fail(`"${tooBig.name}" is over ${MAX_EXTRA_MB} MB.`);
+      return;
+    }
+    extraFiles = [...extraFiles, ...picked].slice(0, 4);
+    paintExtraFiles();
+    o.onDirty();
+  });
 
   for (const el of [name, email, rough, title, description]) el.addEventListener("input", o.onDirty);
 
@@ -144,6 +253,7 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
   };
   send.addEventListener("click", async () => {
     error.classList.add("hidden");
+    if (screenRecorder.isRecording()) return fail("Stop your screen recording first so it can be attached.");
     if (!product) return fail("First choose which product this is about (above).");
     const who = { name: name.value.trim(), email: email.value.trim(), phone: phone.value() ?? "" };
     if (!who.name) return fail("Please give your name.", name);
@@ -159,11 +269,55 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
       const a = o.annotator();
       if (a && shot.checked) images.push(await screenshotFile(a));
       const text = composeDescription(description.value.trim() || rough.value.trim(), details.checked ? technicalDetails(c) : "");
-      await sendReport(product.token, { type, title: title.value.trim(), description: text, profile: who, images });
+      const sent = await sendReport(product.token, { type, title: title.value.trim(), description: text, profile: who, images });
       await setProfile(who);
       await rememberProduct(product.token, c.url || undefined);
+
+      // Upload any non-image attachments (network/console log, session replay,
+      // screen recording video, or extra files) onto the ticket's thread using
+      // the ticket's signed receipt.
+      const threadFiles: File[] = [];
+      const labels: string[] = [];
+      if (logAvailable && includeLog.checked) {
+        threadFiles.push(new File([logText(c)], "browser-log.txt", { type: "text/plain" }));
+        labels.push("network & console log");
+      }
+      if (replayAvailable && includeReplay.checked) {
+        const packed = await replayZip(c);
+        if (packed) {
+          threadFiles.push(new File([packed.zip], "session-replay.zip", { type: "application/zip" }));
+          labels.push("session replay");
+        }
+      }
+      const video = screenRecorder.file();
+      if (video) {
+        threadFiles.push(video);
+        labels.push("screen recording");
+      }
+      for (const f of extraFiles) {
+        if (threadFiles.length >= 5) break;
+        threadFiles.push(f);
+        labels.push(f.name);
+      }
+
+      const warnings: string[] = [];
+      if (threadFiles.length && sent.ticketSecret) {
+        send.textContent = "Uploading recordings & logs…";
+        try {
+          await addGuestTicketComment(
+            sent.id,
+            { ticketSecret: sent.ticketSecret },
+            `Attached ${labels.join(", ")}.`,
+            threadFiles.slice(0, 5)
+          );
+        } catch (e) {
+          warnings.push(`Your ticket was sent, though the extra attachments couldn't upload: ${errorText(e)}`);
+        }
+      }
+
+      screenRecorder.stopAndCleanup();
       o.onSent();
-      await showSent(right, product, who.email);
+      showSent(right, product, who.email, sent, warnings);
     } catch (e) {
       send.disabled = false;
       send.textContent = "Send";
@@ -177,13 +331,29 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
       "div",
       { class: "stack" },
       h("h2", { style: "margin:0" }, "Tell the team"),
-      h("p", { class: "muted small", style: "margin:0" }, "No account needed. Your report goes straight to the product's team, and they reply by email."),
+      h("p", { class: "muted small", style: "margin:0" }, "No account needed. Your report goes straight to the product's team, and you can track replies right here in the extension."),
       productEl,
       h("div", { class: "row wrap" }, ...typeButtons.map((x) => x.b)),
       h("div", { class: "ai-box" }, h("label", { class: "field" }, "In your own words", rough), h("div", { class: "row" }, draftButton, draftNote), aiStatus, followUps),
       h("label", { class: "field" }, "Summary", title),
       h("label", { class: "field" }, "Details", description),
-      h("div", { class: "stack" }, shotLabel, detailBits.length ? h("label", { class: "choice small" }, details, ` Include ${detailBits.join(", ")}`) : null),
+      h(
+        "div",
+        { class: "attach stack" },
+        h("strong", { class: "small" }, "Evidence & recordings"),
+        shotLabel,
+        detailBits.length ? h("label", { class: "choice small" }, details, ` Include ${detailBits.join(", ")}`) : null,
+        logRow,
+        replayRow,
+        screenRecorder.element,
+        h(
+          "div",
+          { class: "row wrap" },
+          h("button", { type: "button", class: "small", onclick: () => extraFileInput.click() }, "📎 Attach video, HAR or file"),
+          extraFilesRow,
+          extraFileInput
+        )
+      ),
       h(
         "fieldset",
         { class: "stack", style: "border:1px solid var(--border);border-radius:var(--radius);padding:10px" },
@@ -202,6 +372,7 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
           "a",
           {
             onclick: async () => {
+              screenRecorder.stopAndCleanup();
               await setGuestMode("team");
               o.onTeamSignIn();
             },
@@ -216,8 +387,21 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
   (name.value ? rough : name).focus();
 }
 
-async function showSent(right: HTMLElement, product: GuestProduct, email: string): Promise<void> {
-  const { appUrl } = await endpoints();
+function showSent(right: HTMLElement, product: GuestProduct, email: string, sent: SentGuestReport, warnings: string[]): void {
+  const seeInExtension = async () => {
+    try {
+      const win = await chrome.windows.getCurrent();
+      if (win.id !== undefined) {
+        await openGuestTicketsPanel(win.id, sent.id);
+        window.close();
+        return;
+      }
+    } catch {
+      // Fall back to rendering the tickets view inline right here.
+    }
+    clear(right);
+    mountGuestTickets(right, { initialTicketId: sent.id });
+  };
   clear(
     right,
     h(
@@ -225,8 +409,10 @@ async function showSent(right: HTMLElement, product: GuestProduct, email: string
       { class: "stack", style: "text-align:center;padding:24px 0" },
       h("div", { style: "font-size:40px" }, "✅"),
       h("h2", { style: "margin:0" }, `Sent to ${product.projectName}`),
-      h("p", { class: "muted", style: "margin:0" }, `We emailed a confirmation to ${email}. The team will reply there as they work on it.`),
-      h("button", { class: "primary", onclick: () => openTab(`${appUrl}/my-tickets`) }, "See my tickets"),
+      sent.ticketCode ? h("div", {}, h("code", {}, sent.ticketCode)) : null,
+      h("p", { class: "muted", style: "margin:0" }, `We emailed a confirmation to ${email}. You can also check status updates and reply right inside the extension.`),
+      ...warnings.map((w) => h("div", { class: "notice warn small" }, w)),
+      h("button", { class: "primary", onclick: () => void seeInExtension() }, "🎫 See my tickets"),
       h("button", { onclick: () => window.close() }, "Close")
     )
   );

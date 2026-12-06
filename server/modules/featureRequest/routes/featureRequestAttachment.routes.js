@@ -3,7 +3,8 @@ const router = require("express").Router();
 const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
 const { requireProjectAccess } = require("../../../shared/access/can");
-const { uploadFiles } = require("../../../shared/middleware/upload.middleware");
+// uploadTicketFiles: images, documents and screen-recording videos.
+const { uploadTicketFiles } = require("../../../shared/middleware/upload.middleware");
 const {
   featureRequestIdParamSchema,
   attachmentParamsSchema,
@@ -31,12 +32,13 @@ router.get(
   FeatureRequestAttachmentController.download
 );
 
-// POST   /feature-requests/:id/attachments  (multipart/form-data, field "images", up to 10)
+// POST   /feature-requests/:id/attachments  (multipart/form-data, field "images", up to 10,
+// 25 MB each: the browser extension's screen recording is capped at 24 MB)
 router.post(
   "/:id/attachments",
   authMiddleware,
   requireProjectAccess("Defects and feature requests — decided by role in the project"),
-  uploadFiles("images", 10, 10), // ① parse + validate files
+  uploadTicketFiles("images", 10, 25), // ① parse + validate files
   validate(featureRequestIdParamSchema), // ② validate params
   FeatureRequestAttachmentController.upload
 );

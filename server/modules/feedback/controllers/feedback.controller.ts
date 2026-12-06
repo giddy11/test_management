@@ -89,13 +89,23 @@ export class FeedbackController {
     }
   }
 
+  // ...and the customer's own extension-filed tickets, proved by their HMAC receipts.
+  static async listExtensionTickets(req: any, res: any, next: any) {
+    try {
+      const tickets = await FeedbackService.Instance.listExtensionTickets(req.validated.body.tickets);
+      res.status(200).json(ApiResponse.ok("Tickets fetched", tickets));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async submitRating(req: any, res: any, next: any) {
     try {
+      const { email, code, ticketSecret, rating } = req.validated.body;
       const ticket = await FeedbackService.Instance.submitRating(
         req.validated.params.id,
-        req.validated.body.email,
-        req.validated.body.code,
-        req.validated.body.rating
+        { email, code, ticketSecret },
+        rating
       );
       res.status(200).json(ApiResponse.ok("Thanks for rating!", ticket));
     } catch (err) {

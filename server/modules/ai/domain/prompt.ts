@@ -52,6 +52,10 @@ export const PROMPT_TAGS = [
   // Ticket agent (VS Code extension)
   "ticket",
   "known_tickets",
+  // AI chat (VS Code extension)
+  "conversation",
+  "editor",
+  "developer_message",
   // Attachments the agents can open (bugs, feature requests, tickets)
   "attachments",
   // Test cases from the Chrome extension (a recorded flow, a testing session)

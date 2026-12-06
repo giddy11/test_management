@@ -37,7 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   testAppUrl: "http://localhost:5173",
   replay: true,
   replayMaskText: false,
-  responseBodies: "failed",
+  responseBodies: "all",
   notifications: true,
 };
 

@@ -147,7 +147,8 @@ class StorageService {
   // never blocked. `file`: { url, publicId, mimeType?, resourceType? }.
   async readFile({ url, publicId, mimeType, resourceType }) {
     const isImage = resourceType ? resourceType === "image" : Boolean(mimeType && mimeType.startsWith("image/"));
-    const source = isImage ? url : this.signedDownloadUrl(publicId, "raw");
+    const isVideo = resourceType ? resourceType === "video" : Boolean(mimeType && mimeType.startsWith("video/"));
+    const source = isImage || isVideo ? url : this.signedDownloadUrl(publicId, "raw");
 
     let res;
     try {

@@ -15,6 +15,7 @@ import { $, clear, h, openTab } from "../shared/dom";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
 import { setSiteProject, siteProject } from "../shared/siteProject";
+import { evidenceBlock } from "./evidence";
 import type { CatalogCategory, CatalogField, CatalogItem, Draft, FeatureDraft, IntakeSuggestion, Project, RequestPriority, SimilarTicket } from "../shared/types";
 
 const main = $("#main");
@@ -69,7 +70,7 @@ function markDirty(...els: HTMLElement[]): void {
   for (const el of els) el.addEventListener("input", () => (dirty = true));
 }
 
-function showDone(heading: string, url: string): void {
+function showDone(heading: string, url: string, note?: string): void {
   sent = true;
   if (draft.id) void deleteDraft(draft.id).catch(() => undefined);
   clear(
@@ -79,6 +80,7 @@ function showDone(heading: string, url: string): void {
       { class: "done" },
       h("div", { class: "big" }, "✅"),
       h("h2", {}, heading),
+      note ? h("div", { class: "notice warn" }, note) : null,
       h("div", { class: "row" }, h("button", { class: "primary", onclick: () => openTab(url) }, "Open in ServiceDesk4u"), h("button", { onclick: () => chrome.tabs.getCurrent((t) => t?.id !== undefined && void chrome.tabs.remove(t.id)) }, "Close"))
     )
   );
@@ -113,6 +115,8 @@ async function buildFeature(client: Client): Promise<void> {
   const description = h("textarea", { rows: 10, maxlength: 3000 });
   const includeLink = h("input", { type: "checkbox", checked: /^https?:/.test(draft.url) });
   markDirty(rough, title, category, description);
+  // Screenshots and a screen recording, uploaded once the request exists.
+  const evidence = evidenceBlock(() => (dirty = true));
 
   // AI write-up, with follow-up questions answered in place.
   const aiStatus = h("div", { class: "stack" });
@@ -200,6 +204,11 @@ async function buildFeature(client: Client): Promise<void> {
       error.classList.remove("hidden");
       return;
     }
+    if (evidence.recording()) {
+      error.textContent = "Stop the screen recording first, so it can go with the request.";
+      error.classList.remove("hidden");
+      return;
+    }
     submit.disabled = true;
     submit.textContent = "Sending…";
     try {
@@ -211,7 +220,19 @@ async function buildFeature(client: Client): Promise<void> {
         ...(includeLink.checked && /^https?:\/\//.test(draft.url) ? { referenceLinks: [draft.url.slice(0, 2000)] } : {}),
       });
       await setSiteProject(draft.url, fr.projectId);
-      showDone(`${fr.referenceCode} sent`, `${appUrl}/projects/${fr.projectId}/feature-requests/${fr.id}`);
+      // The request exists now: a failed upload is reported, not a failed send.
+      let note: string | undefined;
+      const files = evidence.files();
+      if (files.length) {
+        submit.textContent = `Uploading ${files.length} attachment${files.length === 1 ? "" : "s"}…`;
+        try {
+          await client.uploadFeatureRequestAttachments(fr.id, files);
+        } catch (e) {
+          note = `The request was sent, but its attachments weren't: ${errorText(e)} Add them from the request in ServiceDesk4u.`;
+        }
+      }
+      evidence.stop();
+      showDone(`${fr.referenceCode} sent`, `${appUrl}/projects/${fr.projectId}/feature-requests/${fr.id}`, note);
     } catch (e) {
       submit.disabled = false;
       submit.textContent = "Send feature request";
@@ -230,6 +251,7 @@ async function buildFeature(client: Client): Promise<void> {
     h("label", { class: "field" }, "Category", category),
     h("label", { class: "field" }, "Description", description),
     /^https?:/.test(draft.url) ? h("label", { class: "choice small" }, includeLink, h("span", {}, "Link the page I was on")) : null,
+    evidence.element,
     error,
     submit
   );

@@ -169,6 +169,16 @@ export const siteProductSchema = z.object({
   query: z.object({ site: z.string().trim().min(1).max(255) }),
 });
 
+// Tickets remembered locally by the browser extension — each id paired with
+// the HMAC receipt returned when that report was submitted.
+export const extensionMyTicketsSchema = z.object({
+  body: z.object({
+    tickets: z
+      .array(z.object({ id: z.string().uuid(), ticketSecret: z.string().min(16).max(128) }))
+      .max(100),
+  }),
+});
+
 export const customerDraftSchema = z.object({
   params: z.object({ token: z.string().uuid() }),
   body: z
@@ -223,48 +233,57 @@ export const addFeedbackCommentSchema = z.object({
   }),
 });
 
-// ── Ticket comment thread (public — the submitter proves ownership the same
-// way "My Tickets" does: email + the same emailed OTP code) ─────────────────
+// ── Ticket comment thread (public — the submitter proves ownership with
+// either email + emailed OTP code, or the extension's per-ticket secret) ──────
+
+const submitterProofFields = {
+  email: z.string().email().max(255).optional(),
+  code: z.string().length(6).optional(),
+  ticketSecret: z.string().min(16).max(128).optional(),
+};
+const hasSubmitterProof = (b: { email?: string; code?: string; ticketSecret?: string }) =>
+  Boolean(b.ticketSecret || (b.email && b.code));
+const PROOF_MESSAGE = "Provide either ticketSecret or email + code";
 
 export const publicFetchCommentsSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
-  body: z.object({
-    email: z.string().email().max(255),
-    code: z.string().length(6),
-  }),
+  body: z.object(submitterProofFields).refine(hasSubmitterProof, { message: PROOF_MESSAGE }),
 });
 
 export const publicAddCommentSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
-  body: z.object({
-    email: z.string().email().max(255),
-    code: z.string().length(6),
-    // May be empty when the message is just attachments (e.g. a screenshot) —
-    // FeedbackCommentService.addForSubmitter requires one or the other.
-    body: z.string().max(3000).default(""),
-    parentId: z.string().min(1).optional(),
-  }),
+  body: z
+    .object({
+      ...submitterProofFields,
+      // May be empty when the message is just attachments (e.g. a screenshot) —
+      // FeedbackCommentService.addForSubmitter requires one or the other.
+      body: z.string().max(3000).default(""),
+      parentId: z.string().min(1).optional(),
+    })
+    .refine(hasSubmitterProof, { message: PROOF_MESSAGE }),
 });
 
-// The whole conversation emailed to the submitter — same email/code proof of
-// ownership as the thread itself. timeZone (IANA, e.g. "Africa/Lagos") only
-// formats the timestamps; an unknown one falls back to UTC.
+// The whole conversation emailed to the submitter — same proof of ownership as
+// the thread itself. timeZone (IANA, e.g. "Africa/Lagos") only formats the
+// timestamps; an unknown one falls back to UTC.
 export const publicEmailTranscriptSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
-  body: z.object({
-    email: z.string().email().max(255),
-    code: z.string().length(6),
-    timeZone: z.string().max(64).optional(),
-  }),
+  body: z
+    .object({
+      ...submitterProofFields,
+      timeZone: z.string().max(64).optional(),
+    })
+    .refine(hasSubmitterProof, { message: PROOF_MESSAGE }),
 });
 
 // A resolved ticket's one-time satisfaction rating, from the "My Tickets"
-// page — same email/code proof of ownership as listMyTicketsSchema.
+// page or the browser extension — same proof of ownership as above.
 export const submitRatingSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
-  body: z.object({
-    email: z.string().email().max(255),
-    code: z.string().length(6),
-    rating: z.number().int().min(1).max(5),
-  }),
+  body: z
+    .object({
+      ...submitterProofFields,
+      rating: z.number().int().min(1).max(5),
+    })
+    .refine(hasSubmitterProof, { message: PROOF_MESSAGE }),
 });

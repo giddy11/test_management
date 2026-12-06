@@ -19,6 +19,8 @@ export interface AttachBlock {
   wantsScreenshot(): boolean;
 }
 
+export { replayZip };
+
 export function attachBlock(capture: Capture, onChange: () => void): AttachBlock {
   const includeShot = h("input", { type: "checkbox", checked: true, onchange: onChange });
   const includeLog = h("input", { type: "checkbox", checked: hasLog(capture), onchange: onChange });

@@ -132,6 +132,13 @@ export async function assertWritable(root: string, rel: string, mode: BugAgentMo
   return target;
 }
 
+// May any agent change this file? The rules every mode shares (inside the
+// folder, never a secret, .git, a dependency or build folder, or a symlink out);
+// the AI chat uses them as they are.
+export function assertChangeable(root: string, rel: string): Promise<{ abs: string; rel: string }> {
+  return assertWritable(root, rel, "fix");
+}
+
 // A test-name filter goes to the runner as one argument (no shell), so the
 // only risk is it being read as an option.
 export function checkTestFilter(pattern: string): string {

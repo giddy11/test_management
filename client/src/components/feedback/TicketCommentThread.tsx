@@ -3,8 +3,8 @@
 // submitter side reads too — see TicketThreadDialog.tsx); writes stay REST
 // so the server can enforce staff/tier access rules and the submitter's
 // email+code credential before anything is ever written.
-import { useEffect, useRef, useState } from "react"
-import { FileText, Paperclip, Reply, Send, X } from "lucide-react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { FileText, Paperclip, PlayCircle, Reply, Send, X } from "lucide-react"
 import { toast } from "sonner"
 import { ATTACHMENT_ACCEPT } from "@/lib/attachments"
 import { Button } from "@/components/ui/button"
@@ -24,10 +24,15 @@ import { ApiError } from "@/transport/http"
 import { groupIntoThreads } from "@/lib/commentThreads"
 import type { FeedbackComment, FeedbackCommentAttachment } from "@/types/feedback.types"
 
+const SessionReplayDialog = lazy(() => import("@/components/bugs/SessionReplayDialog"))
+
 const MAX_ATTACHMENTS = 5
-const MAX_FILE_MB = 10
-// Screenshots, documents, logs and zips (see lib/attachments).
-const ACCEPT = ATTACHMENT_ACCEPT
+const MAX_FILE_MB = 25
+// Screenshots, screen recordings, documents, logs and zips.
+const ACCEPT = `${ATTACHMENT_ACCEPT},video/webm,video/mp4,video/quicktime,.webm,.mp4,.mov`
+const isReplayZip = (name: string | null) => /^session-replay.*\.zip$/i.test(name ?? "")
+const isVideoAttachment = (a: FeedbackCommentAttachment) =>
+  Boolean(a.mimeType?.startsWith("video/") || /\.(webm|mp4|mov)$/i.test(a.name ?? ""))
 
 const initials = (name: string) =>
   name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase() || "?"
@@ -40,7 +45,15 @@ function formatBytes(bytes: number): string {
 
 // `apiPath`: where the API serves this file, for PDFs and zips (the storage can
 // block public links to those).
-function AttachmentChip({ attachment, apiPath }: { attachment: FeedbackCommentAttachment; apiPath: string }) {
+function AttachmentChip({
+  attachment,
+  apiPath,
+  onWatchReplay,
+}: {
+  attachment: FeedbackCommentAttachment
+  apiPath: string
+  onWatchReplay: () => void
+}) {
   if (attachment.mimeType?.startsWith("image/")) {
     return (
       <a href={attachment.url} target="_blank" rel="noreferrer">
@@ -50,6 +63,29 @@ function AttachmentChip({ attachment, apiPath }: { attachment: FeedbackCommentAt
           className="size-20 rounded-md border object-cover transition-opacity hover:opacity-80"
         />
       </a>
+    )
+  }
+  if (isVideoAttachment(attachment)) {
+    return (
+      <video
+        src={attachment.url}
+        controls
+        preload="metadata"
+        className="max-h-48 w-full max-w-xs rounded-md border bg-black"
+      />
+    )
+  }
+  if (isReplayZip(attachment.name)) {
+    return (
+      <button
+        type="button"
+        onClick={onWatchReplay}
+        className="flex items-center gap-2 rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/20"
+      >
+        <PlayCircle className="size-4 shrink-0" />
+        <span>Watch session replay</span>
+        {attachment.bytes != null && <span className="font-normal text-muted-foreground">{formatBytes(attachment.bytes)}</span>}
+      </button>
     )
   }
   return (
@@ -81,12 +117,14 @@ function CommentRow({
   comment,
   isMine,
   onReply,
+  onWatchReplay,
 }: {
   feedbackId: string
   support: boolean
   comment: FeedbackComment
   isMine: boolean
   onReply: () => void
+  onWatchReplay: (apiPath: string, title: string) => void
 }) {
   return (
     <div className="flex items-start gap-3">
@@ -112,13 +150,17 @@ function CommentRow({
         </p>
         {comment.attachments.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
-            {comment.attachments.map((a, i) => (
-              <AttachmentChip
-                key={`${a.url}-${i}`}
-                attachment={a}
-                apiPath={FeedbackEndpoints.commentFilePath(feedbackId, comment.id, i, support)}
-              />
-            ))}
+            {comment.attachments.map((a, i) => {
+              const apiPath = FeedbackEndpoints.commentFilePath(feedbackId, comment.id, i, support)
+              return (
+                <AttachmentChip
+                  key={`${a.url}-${i}`}
+                  attachment={a}
+                  apiPath={apiPath}
+                  onWatchReplay={() => onWatchReplay(apiPath, a.name ?? "Session replay")}
+                />
+              )
+            })}
           </div>
         )}
         <Button variant="ghost" size="sm" className="mt-1 h-6 px-1.5 text-xs text-muted-foreground" onClick={onReply}>
@@ -154,6 +196,7 @@ export function TicketCommentThread({ feedbackId, support = false }: { feedbackI
   const [files, setFiles] = useState<File[]>([])
   const [replyTo, setReplyTo] = useState<FeedbackComment | null>(null)
   const [mentionedIds, setMentionedIds] = useState<string[]>([])
+  const [watchingReplay, setWatchingReplay] = useState<{ apiPath: string; title: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -185,9 +228,9 @@ export function TicketCommentThread({ feedbackId, support = false }: { feedbackI
   }
 
   const submit = () => {
-    if (!body.trim()) return
+    if (!body.trim() && files.length === 0) return
     addComment.mutate(
-      { body: body.trim(), files, parentId: replyTo?.id, mentionedUserIds: mentionedIds },
+      { body: body.trim() || "Attached files.", files, parentId: replyTo?.id, mentionedUserIds: mentionedIds },
       {
         onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to post message"),
         onSuccess: () => {
@@ -227,6 +270,7 @@ export function TicketCommentThread({ feedbackId, support = false }: { feedbackI
               comment={root}
               isMine={root.authorType === "staff" && root.authorId === user?.id}
               onReply={() => setReplyTo(root)}
+              onWatchReplay={(apiPath, title) => setWatchingReplay({ apiPath, title })}
             />
             <CollapsibleReplies
               replies={replies}
@@ -238,6 +282,7 @@ export function TicketCommentThread({ feedbackId, support = false }: { feedbackI
                   comment={r}
                   isMine={r.authorType === "staff" && r.authorId === user?.id}
                   onReply={() => setReplyTo(r)}
+                  onWatchReplay={(apiPath, title) => setWatchingReplay({ apiPath, title })}
                 />
               )}
             />
@@ -304,12 +349,22 @@ export function TicketCommentThread({ feedbackId, support = false }: { feedbackI
             <Paperclip className="mr-1.5 size-3.5" />
             Attach
           </Button>
-          <Button size="sm" onClick={submit} disabled={addComment.isPending || !body.trim()}>
+          <Button size="sm" onClick={submit} disabled={addComment.isPending || (!body.trim() && files.length === 0)}>
             <Send className="mr-1.5 size-3.5" />
             {addComment.isPending ? "Sending…" : "Send"}
           </Button>
         </div>
       </div>
+
+      {watchingReplay && (
+        <Suspense fallback={null}>
+          <SessionReplayDialog
+            replay={{ apiPath: watchingReplay.apiPath }}
+            title={watchingReplay.title}
+            onOpenChange={(o) => !o && setWatchingReplay(null)}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

@@ -17,7 +17,7 @@ import { ApiError } from "@/transport/http"
 
 interface PageLog {
   console: { t: number; level: string; message: string }[]
-  network: { t: number; method: string; url: string; status: number }[]
+  network: { t: number; method: string; url: string; status: number; ms?: number; error?: string; response?: string; responseCut?: boolean }[]
   steps: { t: number; text: string }[]
 }
 
@@ -25,14 +25,14 @@ interface Moment {
   t: number
   kind: "step" | "error" | "request"
   text: string
+  detail?: string
 }
 
-// Which attachment to play: it's downloaded through the API (signed in), not
-// from its storage link, which the storage can block for zip files.
-interface ReplayRef {
-  bugId: string
-  attachmentId: string
-}
+// Which attachment to play: downloaded through the API (signed in) using either
+// a bug attachment id or a direct API path (e.g. a customer ticket's thread).
+type ReplayRef =
+  | { bugId: string; attachmentId: string }
+  | { apiPath: string }
 
 interface Props {
   replay: ReplayRef | null
@@ -50,28 +50,30 @@ export default function SessionReplayDialog({ replay, title, onOpenChange }: Pro
             {title ? `${title} · ` : ""}What the reporter saw and did, recorded by the ServiceDesk4u browser extension. Typed text is hidden.
           </DialogDescription>
         </DialogHeader>
-        {replay && <ReplayBody bugId={replay.bugId} attachmentId={replay.attachmentId} />}
+        {replay && <ReplayBody replay={replay} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function ReplayBody({ bugId, attachmentId }: ReplayRef) {
+function ReplayBody({ replay }: { replay: ReplayRef }) {
   const [data, setData] = useState<{ events: eventWithTime[]; log: PageLog | null } | null>(null)
   const [error, setError] = useState("")
+  const path = "apiPath" in replay ? replay.apiPath : BugAttachmentEndpoints.filePath(replay.bugId, replay.attachmentId)
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
-        const buffer = await BugAttachmentEndpoints.bytes(bugId, attachmentId).catch((e: unknown) => {
+        const { fetchBytes } = await import("@/transport/http")
+        const buffer = await fetchBytes(path).catch((e: unknown) => {
           throw new Error(`Couldn't download the replay (${e instanceof ApiError && e.statusCode ? e.statusCode : "no connection"}).`)
         })
-        const replay = await readZipEntry(buffer, (n) => n === "session-replay.json")
-        if (!replay) throw new Error("That file has no session replay in it.")
+        const replayBytes = await readZipEntry(buffer, (n) => n === "session-replay.json")
+        if (!replayBytes) throw new Error("That file has no session replay in it.")
         const logBytes = await readZipEntry(buffer, (n) => n === "page-log.json")
         const decode = (b: Uint8Array) => new TextDecoder().decode(b)
-        const events = JSON.parse(decode(replay)) as eventWithTime[]
+        const events = JSON.parse(decode(replayBytes)) as eventWithTime[]
         if (events.length < 2) throw new Error("This replay is empty.")
         if (!cancelled) setData({ events, log: logBytes ? (JSON.parse(decode(logBytes)) as PageLog) : null })
       } catch (e) {
@@ -81,7 +83,7 @@ function ReplayBody({ bugId, attachmentId }: ReplayRef) {
     return () => {
       cancelled = true
     }
-  }, [bugId, attachmentId])
+  }, [path])
 
   if (error) return <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
   if (!data) return <InlineLoader className="py-16" />
@@ -100,9 +102,12 @@ function ReplayPlayer({ events, log }: { events: eventWithTime[]; log: PageLog |
     return [
       ...log.steps.map((s) => ({ t: s.t, kind: "step" as const, text: s.text })),
       ...log.console.filter((c) => c.level !== "warn").map((c) => ({ t: c.t, kind: "error" as const, text: c.message })),
-      ...log.network
-        .filter((n) => n.status === 0 || n.status >= 400)
-        .map((n) => ({ t: n.t, kind: "request" as const, text: `${n.method} ${n.url.replace(/^https?:\/\/[^/]+/, "")} → ${n.status || "no response"}` })),
+      ...log.network.map((n) => ({
+        t: n.t,
+        kind: "request" as const,
+        text: `${n.method} ${n.url.replace(/^https?:\/\/[^/]+/, "")} → ${n.status || "no response"}${n.ms != null ? ` (${n.ms}ms)` : ""}`,
+        detail: n.response ? `${n.response}${n.responseCut ? " …" : ""}` : n.error,
+      })),
     ]
       .filter((m) => m.t >= start - 1000 && m.t <= end + 1000)
       .sort((a, b) => a.t - b.t)
@@ -154,7 +159,14 @@ function ReplayPlayer({ events, log }: { events: eventWithTime[]; log: PageLog |
             {m.kind === "step" && <MousePointerClick className="mt-0.5 size-3.5 shrink-0" />}
             {m.kind === "error" && <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />}
             {m.kind === "request" && <WifiOff className="mt-0.5 size-3.5 shrink-0" />}
-            <span className="break-words [overflow-wrap:anywhere]">{m.text}</span>
+            <div className="min-w-0 flex-1">
+              <span className="block break-words [overflow-wrap:anywhere]">{m.text}</span>
+              {m.detail && (
+                <span className="mt-0.5 line-clamp-3 block font-mono text-[10px] text-muted-foreground break-words [overflow-wrap:anywhere]">
+                  ↳ {m.detail}
+                </span>
+              )}
+            </div>
           </button>
         ))}
       </div>

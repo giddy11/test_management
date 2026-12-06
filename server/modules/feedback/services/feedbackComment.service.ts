@@ -25,6 +25,7 @@ import { ProjectMemberRepository } from "../../project/repositories/projectMembe
 import { ClientCompanyRepository } from "../../clientCompany/repositories/clientCompany.repository";
 import { SubmitterTicketStatus, ticketLabel, toSubmitterStatus } from "../dto/feedback.dto";
 import { sendTicketTranscriptEmail } from "../../../shared/utils/mail/ticket.mail";
+import { verifyTicketSecret } from "../domain/ticketSecret";
 import type { Actor } from "../../../shared/types/actor";
 import type { Feedback } from "../entities/feedback.entity";
 
@@ -206,10 +207,24 @@ export class FeedbackCommentService {
     }
   }
 
-  // Proof of ownership: email + the emailed OTP code, same as "My Tickets" —
-  // see FeedbackService.listMyTickets.
-  private async loadForSubmitterByCode(feedbackId: string, email: string, code: string): Promise<Feedback> {
-    const active = await this.lookupCodeRepo.findActive(email, hashToken(code));
+  // Proof of ownership: either the browser extension's HMAC receipt for this
+  // exact ticket, or email + the emailed OTP code (same as "My Tickets" — see
+  // FeedbackService.listMyTickets).
+  private async loadForSubmitter(
+    feedbackId: string,
+    proof: { email?: string; code?: string; ticketSecret?: string }
+  ): Promise<Feedback> {
+    if (proof.ticketSecret) {
+      const fb = await this.feedbackRepo.findById(feedbackId);
+      if (!fb || fb.deletedAt || !verifyTicketSecret(fb.id, fb.submitterEmail, proof.ticketSecret)) {
+        throw new AppError("Feedback not found", 404);
+      }
+      this.assertSubmitterVisible(fb);
+      return fb;
+    }
+
+    const email = proof.email ?? "";
+    const active = await this.lookupCodeRepo.findActive(email, hashToken(proof.code ?? ""));
     if (!active) throw new AppError("Invalid or expired code", 401);
 
     const fb = await this.feedbackRepo.findById(feedbackId);
@@ -234,11 +249,13 @@ export class FeedbackCommentService {
     if (!files || files.length === 0) return [];
     const uploaded: FeedbackCommentAttachment[] = [];
     for (const file of files) {
-      // Screenshots as images; documents, logs and zips as raw files.
+      // Screenshots as images; screen recordings as videos; documents, logs and zips as raw files.
       const mimeType = normaliseMimeType(file.originalname, file.mimetype);
       const result = mimeType.startsWith("image/")
         ? await this.storage.uploadImage(file.buffer, { folder: CLOUDINARY_FOLDER })
-        : await this.storage.uploadRaw(file.buffer, { folder: CLOUDINARY_FOLDER, fileName: file.originalname });
+        : mimeType.startsWith("video/")
+          ? await this.storage.uploadVideo(file.buffer, { folder: CLOUDINARY_FOLDER, mp4Copy: true })
+          : await this.storage.uploadRaw(file.buffer, { folder: CLOUDINARY_FOLDER, fileName: file.originalname });
       uploaded.push({
         url: result.url,
         publicId: result.publicId,
@@ -409,8 +426,18 @@ export class FeedbackCommentService {
 
   // ── Submitter-facing (public, unauthenticated) ──────────────────────────
 
-  async listForSubmitter(feedbackId: string, email: string, code: string) {
-    await this.loadForSubmitterByCode(feedbackId, email, code);
+  async listForSubmitter(feedbackId: string, email: string, code: string): Promise<FeedbackComment[]>;
+  async listForSubmitter(
+    feedbackId: string,
+    proof: { email?: string; code?: string; ticketSecret?: string }
+  ): Promise<FeedbackComment[]>;
+  async listForSubmitter(
+    feedbackId: string,
+    proofOrEmail: { email?: string; code?: string; ticketSecret?: string } | string,
+    code?: string
+  ) {
+    const proof = typeof proofOrEmail === "string" ? { email: proofOrEmail, code } : proofOrEmail;
+    await this.loadForSubmitter(feedbackId, proof);
     return this.commentRepo.findByFeedback(feedbackId);
   }
 
@@ -423,8 +450,24 @@ export class FeedbackCommentService {
     email: string,
     code: string,
     timeZone?: string
+  ): Promise<void>;
+  async emailTranscriptToSubmitter(
+    feedbackId: string,
+    proof: { email?: string; code?: string; ticketSecret?: string },
+    timeZone?: string
+  ): Promise<void>;
+  async emailTranscriptToSubmitter(
+    feedbackId: string,
+    proofOrEmail: { email?: string; code?: string; ticketSecret?: string } | string,
+    codeOrTimeZone?: string,
+    maybeTimeZone?: string
   ): Promise<void> {
-    const fb = await this.loadForSubmitterByCode(feedbackId, email, code);
+    const proof =
+      typeof proofOrEmail === "string"
+        ? { email: proofOrEmail, code: codeOrTimeZone }
+        : proofOrEmail;
+    const timeZone = typeof proofOrEmail === "string" ? maybeTimeZone : codeOrTimeZone;
+    const fb = await this.loadForSubmitter(feedbackId, proof);
     const [comments, project] = await Promise.all([
       this.commentRepo.findByFeedback(feedbackId),
       this.projectRepo.findById(fb.projectId),
@@ -463,11 +506,31 @@ export class FeedbackCommentService {
     body: string,
     files?: UploadedFile[],
     parentId?: string | null
+  ): Promise<FeedbackComment>;
+  async addForSubmitter(
+    feedbackId: string,
+    proof: { email?: string; code?: string; ticketSecret?: string },
+    body: string,
+    files?: UploadedFile[],
+    parentId?: string | null
+  ): Promise<FeedbackComment>;
+  async addForSubmitter(
+    feedbackId: string,
+    proofOrEmail: { email?: string; code?: string; ticketSecret?: string } | string,
+    codeOrBody: string,
+    bodyOrFiles?: string | UploadedFile[],
+    filesOrParent?: UploadedFile[] | string | null,
+    maybeParentId?: string | null
   ): Promise<FeedbackComment> {
+    const isLegacy = typeof proofOrEmail === "string";
+    const proof = isLegacy ? { email: proofOrEmail, code: codeOrBody } : proofOrEmail;
+    const body = isLegacy ? (bodyOrFiles as string) : codeOrBody;
+    const files = isLegacy ? (filesOrParent as UploadedFile[] | undefined) : (bodyOrFiles as UploadedFile[] | undefined);
+    const parentId = isLegacy ? maybeParentId : (filesOrParent as string | null | undefined);
     if (!body.trim() && !files?.length) {
       throw new AppError("Write a message or attach a file", 422);
     }
-    const fb = await this.loadForSubmitterByCode(feedbackId, email, code);
+    const fb = await this.loadForSubmitter(feedbackId, proof);
     return this.createSubmitterComment(fb, body.trim(), files, parentId);
   }
 

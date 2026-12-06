@@ -163,6 +163,22 @@ export class FeedbackRepository {
       .getMany();
   }
 
+  // Loads specific tickets by id with their project + clientCompany for the
+  // browser extension's saved-ticket view (verified individually against each
+  // item's HMAC receipt in FeedbackService.listExtensionTickets).
+  async findByIdsForSubmitter(ids: string[]): Promise<Feedback[]> {
+    const unique = [...new Set(ids)].slice(0, 100);
+    if (unique.length === 0) return [];
+    return this.repo
+      .createQueryBuilder("fb")
+      .leftJoinAndSelect("fb.project", "project")
+      .leftJoinAndSelect("fb.clientCompany", "clientCompany")
+      .where("fb.id IN (:...ids)", { ids: unique })
+      .andWhere("fb.deleted_at IS NULL")
+      .orderBy("fb.createdAt", "DESC")
+      .getMany();
+  }
+
   async findById(id: string): Promise<Feedback | null> {
     return this.withPeople().where("fb.id = :id", { id }).andWhere("fb.deletedAt IS NULL").getOne();
   }

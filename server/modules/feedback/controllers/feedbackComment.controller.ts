@@ -63,13 +63,13 @@ export class FeedbackCommentController {
     }
   }
 
-  // ── Public (the submitter — email + the same OTP code "My Tickets" uses) ──
+  // ── Public (the submitter — email + OTP code, or the extension's ticketSecret) ──
   static async publicList(req: any, res: any, next: any) {
     try {
+      const { email, code, ticketSecret } = req.validated.body;
       const comments = await FeedbackCommentService.Instance.listForSubmitter(
         req.validated.params.id,
-        req.validated.body.email,
-        req.validated.body.code
+        { email, code, ticketSecret }
       );
       res.status(200).json(ApiResponse.ok("Comments fetched", comments.map(toFeedbackCommentResponse)));
     } catch (err) {
@@ -79,11 +79,11 @@ export class FeedbackCommentController {
 
   static async publicEmailTranscript(req: any, res: any, next: any) {
     try {
+      const { email, code, ticketSecret, timeZone } = req.validated.body;
       await FeedbackCommentService.Instance.emailTranscriptToSubmitter(
         req.validated.params.id,
-        req.validated.body.email,
-        req.validated.body.code,
-        req.validated.body.timeZone
+        { email, code, ticketSecret },
+        timeZone
       );
       res.status(200).json(ApiResponse.ok("Transcript sent", null));
     } catch (err) {
@@ -94,13 +94,13 @@ export class FeedbackCommentController {
   static async publicCreate(req: any, res: any, next: any) {
     try {
       const files = (req.files ?? []) as { buffer: Buffer; originalname: string; mimetype: string; size: number }[];
+      const { email, code, ticketSecret, body, parentId } = req.validated.body;
       const comment = await FeedbackCommentService.Instance.addForSubmitter(
         req.validated.params.id,
-        req.validated.body.email,
-        req.validated.body.code,
-        req.validated.body.body,
+        { email, code, ticketSecret },
+        body,
         files,
-        req.validated.body.parentId
+        parentId
       );
       res.status(201).json(ApiResponse.created("Comment posted", toFeedbackCommentResponse(comment)));
     } catch (err) {

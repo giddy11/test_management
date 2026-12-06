@@ -26,6 +26,7 @@ import { siteMatches } from "../../project/domain/projectPlaces";
 import { TicketDraftService } from "../../ai/services/ticketDraft.service";
 import type { CustomerReportType } from "../../ai/domain/customerReportDraft";
 import type { FollowUpAnswer } from "../../ai/domain/draftContext";
+import { signTicketSecret, verifyTicketSecret } from "../domain/ticketSecret";
 
 // Hosts that aren't one product's own: many people's computers and networks
 // use the same ones, so the public site lookup never answers for them.
@@ -336,6 +337,11 @@ export class FeedbackService {
       project.organizationId
     ).catch((e: Error) => console.error("[feedback] received email failed:", e.message));
 
+    const fromExtension = source === "extension" && Boolean(project.extensionReportsEnabled);
+    const receipt = fromExtension
+      ? { id: fb.id, ticketCode: ticketCode(fb), ticketSecret: signTicketSecret(fb.id, fb.submitterEmail) }
+      : { id: fb.id };
+
     if (company) {
       // Company-token submission: alert that company's IT supporters only —
       // the product org hears about it if/when IT support escalates.
@@ -343,12 +349,12 @@ export class FeedbackService {
       FeedbackSupportService.Instance.notifyQueueItem(company, fb, project).catch((e: Error) =>
         console.error("[feedback] support-queue notify failed:", e.message)
       );
-      return { id: fb.id };
+      return receipt;
     }
 
     this.notifyProjectTeamOfNewFeedback(project, fb);
 
-    return { id: fb.id };
+    return receipt;
   }
 
   // ── WhatsApp widgets ────────────────────────────────────────────────────────
@@ -779,18 +785,51 @@ export class FeedbackService {
     return rows.map(toMyTicketResponse);
   }
 
-  // A resolved ticket's one-time satisfaction rating. Same ownership proof as
-  // the rest of "My Tickets" (email + the emailed OTP code) — works for both
-  // tiers since rating is a plain field on the row, not part of either
-  // lifecycle. Only allowed once the ticket reads as "resolved" to the
-  // submitter, and only once per ticket.
-  async submitRating(id: string, email: string, code: string, rating: number) {
-    const active = await this.lookupCodeRepo.findActive(email, hashToken(code));
-    if (!active) throw new AppError("Invalid or expired code", 401);
+  // Tickets remembered in the browser extension: each { id, ticketSecret } is
+  // checked against its own HMAC signature so no email OTP code is needed, and
+  // any invalid/deleted entry is silently skipped rather than failing the batch.
+  async listExtensionTickets(items: { id: string; ticketSecret: string }[]) {
+    if (items.length === 0) return [];
+    const secretById = new Map(items.map((i) => [i.id, i.ticketSecret]));
+    const rows = await this.feedbackRepo.findByIdsForSubmitter([...secretById.keys()]);
+    return rows
+      .filter((fb) => {
+        const secret = secretById.get(fb.id);
+        return Boolean(secret && verifyTicketSecret(fb.id, fb.submitterEmail, secret));
+      })
+      .map(toMyTicketResponse);
+  }
 
-    const fb = await this.feedbackRepo.findById(id);
-    if (!fb || fb.deletedAt || fb.submitterEmail.toLowerCase() !== email.toLowerCase()) {
-      throw new AppError("Feedback not found", 404);
+  // A resolved ticket's one-time satisfaction rating. Same ownership proof as
+  // the rest of "My Tickets" (email + the emailed OTP code, or the browser
+  // extension's ticketSecret) — works for both tiers since rating is a plain
+  // field on the row, not part of either lifecycle. Only allowed once the
+  // ticket reads as "resolved" to the submitter, and only once per ticket.
+  async submitRating(
+    id: string,
+    proofOrEmail: { email?: string; code?: string; ticketSecret?: string } | string,
+    ratingOrCode: number | string,
+    maybeRating?: number
+  ) {
+    const proof =
+      typeof proofOrEmail === "string"
+        ? { email: proofOrEmail, code: String(ratingOrCode) }
+        : proofOrEmail;
+    const rating = typeof proofOrEmail === "string" ? (maybeRating as number) : (ratingOrCode as number);
+    let fb: Feedback | null = null;
+    if (proof.ticketSecret) {
+      fb = await this.feedbackRepo.findById(id);
+      if (!fb || fb.deletedAt || !verifyTicketSecret(fb.id, fb.submitterEmail, proof.ticketSecret)) {
+        throw new AppError("Feedback not found", 404);
+      }
+    } else {
+      const email = proof.email ?? "";
+      const active = await this.lookupCodeRepo.findActive(email, hashToken(proof.code ?? ""));
+      if (!active) throw new AppError("Invalid or expired code", 401);
+      fb = await this.feedbackRepo.findById(id);
+      if (!fb || fb.deletedAt || fb.submitterEmail.toLowerCase() !== email.toLowerCase()) {
+        throw new AppError("Feedback not found", 404);
+      }
     }
     if (toSubmitterStatus(fb) !== SubmitterTicketStatus.RESOLVED) {
       throw new AppError("You can only rate a ticket once it's resolved", 422);

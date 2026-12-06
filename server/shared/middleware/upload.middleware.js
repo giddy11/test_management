@@ -102,16 +102,25 @@ const ALLOWED_TEXT_TYPES = [
   "application/x-yaml",
 ];
 const ALLOWED_ARCHIVE_TYPES = ["application/zip", "application/x-zip-compressed", "application/x-zip"];
+// Flow videos and ticket screen recordings: a screen recording from the browser
+// extension (WebM) or uploaded from a computer (MP4, MOV).
+const ALLOWED_VIDEO_TYPES = ["video/webm", "video/mp4", "video/quicktime"];
+const VIDEO_EXTENSIONS = /\.(webm|mp4|mov)$/i;
+
 const ALLOWED_ATTACHMENT_TYPES = [...ALLOWED_IMAGE_TYPES, ...ALLOWED_DOCUMENT_TYPES, ...ALLOWED_TEXT_TYPES, ...ALLOWED_ARCHIVE_TYPES];
-const ATTACHMENT_EXTENSIONS = /.(png|jpe?g|webp|pdf|docx?|xlsx?|csv|txt|log|md|json|ndjson|xml|ya?ml|har|zip)$/i;
+const ATTACHMENT_EXTENSIONS = /\.(png|jpe?g|webp|pdf|docx?|xlsx?|csv|txt|log|md|json|ndjson|xml|ya?ml|har|zip)$/i;
 
 // What a file really is, when the browser only says application/octet-stream
-// (common for .log, .har, .zip and .md files).
+// (common for .log, .har, .zip, .webm and .md files), or sends codec suffixes
+// like "video/webm;codecs=vp9,opus".
 const MIME_BY_EXTENSION = {
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   webp: "image/webp",
+  webm: "video/webm",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
   pdf: "application/pdf",
   doc: "application/msword",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -130,13 +139,17 @@ const MIME_BY_EXTENSION = {
   zip: "application/zip",
 };
 function normaliseMimeType(fileName, mimetype) {
-  if (mimetype && mimetype !== "application/octet-stream" && ALLOWED_ATTACHMENT_TYPES.includes(mimetype)) return mimetype;
+  const base = String(mimetype || "").split(";")[0].trim().toLowerCase();
+  if (base && base !== "application/octet-stream" && (ALLOWED_ATTACHMENT_TYPES.includes(base) || ALLOWED_VIDEO_TYPES.includes(base))) {
+    return base;
+  }
   const ext = String(fileName || "").split(".").pop().toLowerCase();
-  return MIME_BY_EXTENSION[ext] || mimetype || "application/octet-stream";
+  return MIME_BY_EXTENSION[ext] || base || "application/octet-stream";
 }
 
 function attachmentFileFilter(_req, file, cb) {
-  const okType = ALLOWED_ATTACHMENT_TYPES.includes(file.mimetype);
+  const base = String(file.mimetype || "").split(";")[0].trim().toLowerCase();
+  const okType = ALLOWED_ATTACHMENT_TYPES.includes(base);
   const okExt = ATTACHMENT_EXTENSIONS.test(file.originalname || "");
   if (okType || okExt) {
     cb(null, true);
@@ -153,11 +166,26 @@ function uploadFiles(field, maxCount = 10, maxMb = 10) {
   }).array(field, maxCount);
 }
 
-// Flow videos: a screen recording from the browser extension (WebM, or MP4).
-// One file of up to maxMb; the media account's own limit may be lower.
-// WebM from the extension or the web app's recorder; MP4 and QuickTime (.mov,
-// what a Mac's own screen recording makes) uploaded from the web app.
-const ALLOWED_VIDEO_TYPES = ["video/webm", "video/mp4", "video/quicktime"];
+// Ticket thread attachments (staff & customer): everything uploadFiles allows,
+// plus screen-recording videos (WebM/MP4/MOV) from the browser extension.
+function ticketFileFilter(_req, file, cb) {
+  const base = String(file.mimetype || "").split(";")[0].trim().toLowerCase();
+  const okType = ALLOWED_ATTACHMENT_TYPES.includes(base) || ALLOWED_VIDEO_TYPES.includes(base);
+  const okExt = ATTACHMENT_EXTENSIONS.test(file.originalname || "") || VIDEO_EXTENSIONS.test(file.originalname || "");
+  if (okType || okExt) {
+    cb(null, true);
+  } else {
+    cb(new AppError("Only images, videos (WebM, MP4, MOV), PDF, Word, Excel, text/log files, and zip archives are allowed", 422));
+  }
+}
+
+function uploadTicketFiles(field, maxCount = 5, maxMb = 25) {
+  return multer({
+    storage: memoryStorage,
+    limits: { fileSize: maxMb * 1024 * 1024, files: maxCount },
+    fileFilter: ticketFileFilter,
+  }).array(field, maxCount);
+}
 
 function videoFileFilter(_req, file, cb) {
   // The extension can send "video/webm;codecs=vp9": only the type counts.
@@ -185,6 +213,7 @@ module.exports = {
   uploadSpreadsheet,
   uploadCommentAttachments,
   uploadFiles,
+  uploadTicketFiles,
   normaliseMimeType,
   attachmentFileFilter,
   ALLOWED_IMAGE_TYPES,

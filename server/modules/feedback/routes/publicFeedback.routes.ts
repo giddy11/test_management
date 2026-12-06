@@ -14,6 +14,7 @@ import {
   publicEmailTranscriptSchema,
   submitRatingSchema,
   siteProductSchema,
+  extensionMyTicketsSchema,
   customerDraftSchema,
 } from "../validators/feedback.schema";
 
@@ -21,7 +22,7 @@ const router = require("express").Router();
 const { publicRoute } = require("../../../shared/access/can");
 const rateLimit = require("express-rate-limit");
 const { validate } = require("../../../shared/middleware/validate.middleware");
-const { uploadMany, uploadFiles } = require("../../../shared/middleware/upload.middleware");
+const { uploadMany, uploadTicketFiles } = require("../../../shared/middleware/upload.middleware");
 const { authRateLimiter } = require("../../../shared/middleware/rateLimiter.middleware");
 
 // Stricter than the app-wide limiter — this endpoint is on the open internet.
@@ -92,6 +93,12 @@ router.get(
   validate(siteProductSchema),
   FeedbackController.siteProduct
 );
+router.post(
+  "/extension/my-tickets", publicRoute("Browser extension customer tickets — HMAC receipt"),
+  listTicketsLimiter,
+  validate(extensionMyTicketsSchema),
+  FeedbackController.listExtensionTickets
+);
 
 // The AI's write-up of a customer's report, on the organisation's AI key, so
 // tighter than a submission: a person drafts a few times, a script can't run up
@@ -142,7 +149,7 @@ router.post(
 router.post(
   "/:id/comments", publicRoute("Token-gated ticket thread"),
   commentLimiter,
-  uploadFiles("attachments", 5, 10),
+  uploadTicketFiles("attachments", 5, 25),
   validate(publicAddCommentSchema),
   FeedbackCommentController.publicCreate
 );
