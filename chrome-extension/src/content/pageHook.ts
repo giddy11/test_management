@@ -50,12 +50,20 @@ declare global {
   const here = () => cleanUrl(location.href);
 
   // ── Console ────────────────────────────────────────────────────────────────
+  // Proxy `apply` traps intercept console.error / console.warn without putting a
+  // chrome-extension:// JS frame on the stack when forwarding to the native
+  // console method — otherwise Chrome's extension manager blames the extension
+  // in `chrome://extensions → Errors` for every error the recorded page logs,
+  // and DevTools points to pageHook.js instead of the page's own caller line.
   for (const level of ["error", "warn"] as const) {
     const original = console[level];
-    console[level] = function (this: Console, ...args: unknown[]) {
-      emit({ kind: "console", level, message: describeArgs(args), t: Date.now(), url: here() });
-      return original.apply(this, args);
-    };
+    if (typeof original !== "function") continue;
+    console[level] = new Proxy(original, {
+      apply(target, thisArg, args: unknown[]) {
+        emit({ kind: "console", level, message: describeArgs(args), t: Date.now(), url: here() });
+        return Reflect.apply(target, thisArg, args);
+      },
+    });
   }
 
   window.addEventListener("error", (e) => {

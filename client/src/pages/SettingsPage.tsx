@@ -209,7 +209,7 @@ function ProfileTab() {
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="city">City</Label>
-              <Select value={cityName || undefined} onValueChange={handleCityChange} disabled={!selectedCountry}>
+              <Select value={cityName ?? ""} onValueChange={handleCityChange} disabled={!selectedCountry}>
                 <SelectTrigger id="city" className="w-full">
                   <SelectValue placeholder={selectedCountry ? "Optional" : "Select a country first"} />
                 </SelectTrigger>
@@ -222,7 +222,7 @@ function ProfileTab() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="state">State / Province</Label>
-              <Select value={stateName || undefined} onValueChange={handleStateChange} disabled={!selectedCountry}>
+              <Select value={stateName ?? ""} onValueChange={handleStateChange} disabled={!selectedCountry}>
                 <SelectTrigger id="state" className="w-full">
                   <SelectValue placeholder={selectedCountry ? "Optional" : "Select a country first"} />
                 </SelectTrigger>
@@ -235,7 +235,7 @@ function ProfileTab() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="country">Country</Label>
-              <Select value={countryName || undefined} onValueChange={handleCountryChange}>
+              <Select value={countryName ?? ""} onValueChange={handleCountryChange}>
                 <SelectTrigger id="country" className="w-full">
                   <SelectValue placeholder="Optional" />
                 </SelectTrigger>
