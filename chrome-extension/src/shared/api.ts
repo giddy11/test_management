@@ -198,19 +198,40 @@ export class Client {
     return this.call("POST", "/api/v1/bugs", body);
   }
 
-  // Up to 10 files, 10 MB each: images, text/log files and the like.
-  uploadBugAttachments(bugId: string, files: { name: string; blob: Blob }[]): Promise<unknown> {
-    const form = new FormData();
-    for (const f of files) form.append("images", f.blob, f.name);
-    return this.call("POST", `/api/v1/bugs/${bugId}/attachments`, form, 120_000);
+  // Up to 10 files, 25 MB each: images, text/log files, zips and a screen
+  // recording (capped at 24 MB by the recorder). A failed recording doesn't
+  // throw: see uploadAttachments.
+  uploadBugAttachments(bugId: string, files: { name: string; blob: Blob }[]): Promise<{ videoError?: string }> {
+    return this.uploadAttachments(`/api/v1/bugs/${bugId}/attachments`, files);
   }
 
   // Screenshots and a screen recording for a feature request: up to 10 files,
   // 25 MB each (the recording is capped at 24 MB).
-  uploadFeatureRequestAttachments(id: string, files: { name: string; blob: Blob }[]): Promise<unknown> {
-    const form = new FormData();
-    for (const f of files) form.append("images", new Blob([f.blob], { type: f.blob.type.split(";")[0]?.trim() || "application/octet-stream" }), f.name);
-    return this.call("POST", `/api/v1/feature-requests/${id}/attachments`, form, 300_000);
+  uploadFeatureRequestAttachments(id: string, files: { name: string; blob: Blob }[]): Promise<{ videoError?: string }> {
+    return this.uploadAttachments(`/api/v1/feature-requests/${id}/attachments`, files);
+  }
+
+  // The screen recording goes in a request of its own: a server that doesn't
+  // take videos yet refuses only the recording, and the screenshot, log and
+  // replay still arrive. The other files throw when they fail; the recording
+  // gives videoError, for the caller to show as a warning.
+  private async uploadAttachments(path: string, files: { name: string; blob: Blob }[]): Promise<{ videoError?: string }> {
+    const isVideo = (f: { blob: Blob }) => f.blob.type.startsWith("video/");
+    const post = (list: { name: string; blob: Blob }[]) => {
+      const form = new FormData();
+      for (const f of list) form.append("images", new Blob([f.blob], { type: f.blob.type.split(";")[0]?.trim() || "application/octet-stream" }), f.name);
+      return this.call("POST", path, form, 300_000);
+    };
+    const others = files.filter((f) => !isVideo(f));
+    const videos = files.filter(isVideo);
+    if (others.length) await post(others);
+    if (!videos.length) return {};
+    try {
+      await post(videos);
+      return {};
+    } catch (e) {
+      return { videoError: e instanceof ApiError && e.status === 422 ? "ServiceDesk4u's server doesn't take screen recordings yet." : errorText(e) };
+    }
   }
 
   // A screen recording of a flow, shared to a project: it shows on the

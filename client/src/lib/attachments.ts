@@ -32,6 +32,12 @@ export function isImageAttachment(a: { mimeType?: string | null; fileName?: stri
   return /\.(png|jpe?g|webp|gif)$/i.test(a.fileName ?? a.name ?? "")
 }
 
+// A screen recording (from the browser extension): played in place.
+export function isVideoAttachment(a: { mimeType?: string | null; fileName?: string; name?: string }): boolean {
+  if (a.mimeType) return a.mimeType.startsWith("video/")
+  return /.(webm|mp4|mov)$/i.test(a.fileName ?? a.name ?? "")
+}
+
 // The storage account can block public links to PDFs and zips, so those are
 // opened through the API (lib/openAttachment) instead of their storage link.
 export function needsApiDownload(fileName: string | null | undefined): boolean {

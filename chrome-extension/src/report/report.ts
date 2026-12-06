@@ -498,6 +498,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
     if (!project.value) return showError("Choose a project.");
     if (!title.value.trim()) return showError("Give the bug a title.");
     if (!confirmSite(projects.find((p) => p.id === project.value), capture.url ?? undefined)) return;
+    if (attach?.recording()) return showError("Stop the screen recording first, so it can go with the bug.");
     const desc = description.value.trim() || rough.value.trim() || actual.value.trim();
     if (!desc) return showError("Add a description (or say what went wrong at the top).");
 
@@ -532,7 +533,8 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
       warnings.push(...skipped);
       if (files.length) {
         try {
-          await client.uploadBugAttachments(bug.id, files);
+          const up = await client.uploadBugAttachments(bug.id, files);
+          if (up.videoError) warnings.push(`The screen recording didn't upload: ${up.videoError}`);
         } catch (e) {
           warnings.push(`The bug was created, but the attachments didn't upload: ${errorText(e)}`);
         }
@@ -545,6 +547,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
           warnings.push(`Couldn't link the bug to the guide step: ${errorText(e)}`);
         }
       }
+      attach?.stop();
       if (captureId) await deleteCapture(captureId).catch(() => undefined);
       showDone(right, bug.referenceCode, `${appUrl}${bugPath(bug.projectId, bug.id)}`, warnings);
     } catch (e) {

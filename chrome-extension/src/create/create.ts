@@ -226,7 +226,8 @@ async function buildFeature(client: Client): Promise<void> {
       if (files.length) {
         submit.textContent = `Uploading ${files.length} attachment${files.length === 1 ? "" : "s"}…`;
         try {
-          await client.uploadFeatureRequestAttachments(fr.id, files);
+          const up = await client.uploadFeatureRequestAttachments(fr.id, files);
+          if (up.videoError) note = `The request was sent, but its screen recording wasn't uploaded: ${up.videoError}`;
         } catch (e) {
           note = `The request was sent, but its attachments weren't: ${errorText(e)} Add them from the request in ServiceDesk4u.`;
         }

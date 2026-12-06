@@ -62,9 +62,13 @@ class BugAttachmentService {
     await PlanLimitsService.Instance.assertCanAdd(actor, actor.organizationId, "storage_gb", files.reduce((n, f) => n + (f.size || 0), 0));
     const uploaded = [];
     for (const file of files) {
-      // Screenshots as images; documents, logs and zips as raw files.
+      // Screenshots as images; screen recordings (from the browser extension)
+      // as videos, with an MP4 copy for browsers that can't play WebM;
+      // documents, logs and zips as raw files.
       const mimeType = normaliseMimeType(file.originalname, file.mimetype);
-      const result = await this.storage.uploadFile(file.buffer, { folder: CLOUDINARY_FOLDER, fileName: file.originalname, mimeType });
+      const result = mimeType.startsWith("video/")
+        ? await this.storage.uploadVideo(file.buffer, { folder: CLOUDINARY_FOLDER, mp4Copy: mimeType !== "video/mp4" })
+        : await this.storage.uploadFile(file.buffer, { folder: CLOUDINARY_FOLDER, fileName: file.originalname, mimeType });
       uploaded.push({
         bugId,
         fileName: file.originalname,
@@ -89,7 +93,10 @@ class BugAttachmentService {
     }
 
     // Remove from Cloudinary first, then drop the metadata row.
-    await this.storage.deleteFile(attachment.filePublicId, attachment.mimeType).catch(() => {});
+    const remove = attachment.mimeType && attachment.mimeType.startsWith("video/")
+      ? this.storage.deleteVideo(attachment.filePublicId)
+      : this.storage.deleteFile(attachment.filePublicId, attachment.mimeType);
+    await remove.catch(() => {});
     await this.attachmentRepo.delete(attachment.id);
   }
 }

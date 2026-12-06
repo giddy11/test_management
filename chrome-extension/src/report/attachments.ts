@@ -4,6 +4,7 @@
 // exactly what will be sent first.
 import { h, openTab } from "../shared/dom";
 import { duration } from "../shared/duration";
+import { createScreenRecordBox } from "../shared/screenRecord";
 import type { Capture } from "../shared/types";
 import { createZip } from "../shared/zip";
 import type { Annotator } from "./annotate";
@@ -17,11 +18,18 @@ export interface AttachBlock {
   files(annotator: Annotator | null): Promise<{ files: { name: string; blob: Blob }[]; skipped: string[] }>;
   setHasScreenshot(has: boolean): void;
   wantsScreenshot(): boolean;
+  // A screen recording is in progress (it has to be stopped before sending).
+  recording(): boolean;
+  // Stops a recording and releases the camera/screen. Call once sent.
+  stop(): void;
 }
 
 export { replayZip };
 
 export function attachBlock(capture: Capture, onChange: () => void): AttachBlock {
+  // An optional screen recording (with your voice, if you like) of the problem
+  // happening: the team watches it instead of guessing.
+  const video = createScreenRecordBox({ onChange });
   const includeShot = h("input", { type: "checkbox", checked: true, onchange: onChange });
   const includeLog = h("input", { type: "checkbox", checked: hasLog(capture), onchange: onChange });
   const includeReplay = h("input", { type: "checkbox", checked: Boolean(capture.replay), onchange: onChange });
@@ -72,7 +80,9 @@ export function attachBlock(capture: Capture, onChange: () => void): AttachBlock
       : null;
 
   return {
-    element: h("div", { class: "attach" }, h("strong", { class: "small" }, "Attach"), shotRow, logRow, replayRow),
+    element: h("div", { class: "attach" }, h("strong", { class: "small" }, "Attach"), shotRow, logRow, replayRow, video.element),
+    recording: () => video.isRecording(),
+    stop: () => video.stopAndCleanup(),
     setHasScreenshot: (has) => shotRow.classList.toggle("hidden", !has),
     wantsScreenshot: () => includeShot.checked && !shotRow.classList.contains("hidden"),
     async files(annotator) {
@@ -87,6 +97,8 @@ export function attachBlock(capture: Capture, onChange: () => void): AttachBlock
           if (packed.keptSeconds !== null) skipped.push(`The session replay was longer than the upload limit allows, so it was trimmed to its last ${duration(packed.keptSeconds)}.`);
         } else skipped.push("The session replay was too large to attach, even trimmed to its last stretch.");
       }
+      const recorded = video.file();
+      if (recorded) files.push({ name: recorded.name, blob: recorded });
       return { files, skipped };
     },
   };

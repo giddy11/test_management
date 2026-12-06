@@ -11,7 +11,7 @@ import {
 } from "@/hooks/useFeatureRequestAttachments"
 import { ApiError } from "@/transport/http"
 import { FeatureRequestAttachmentEndpoints } from "@/endpoints/featureRequest.endpoints"
-import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, fileBadge, isImageAttachment, needsApiDownload } from "@/lib/attachments"
+import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, fileBadge, isImageAttachment, isVideoAttachment, needsApiDownload } from "@/lib/attachments"
 import { openAttachment } from "@/lib/openAttachment"
 import type { FeatureRequestAttachment } from "@/types/featureRequest.types"
 
@@ -67,7 +67,15 @@ export function FeatureRequestAttachmentsSection({ requestId }: { requestId: str
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {items.map((a) => (
           <div key={a.id} className="group relative overflow-hidden rounded-lg border">
-            {needsApiDownload(a.fileName) ? (
+            {isVideoAttachment(a) ? (
+              <video
+                controls
+                preload="metadata"
+                src={a.fileUrl}
+                className="aspect-video w-full bg-black"
+                data-cy="attachment-video"
+              />
+            ) : needsApiDownload(a.fileName) ? (
               // The storage can block public links to PDFs and zips: open it through the API.
               <button
                 type="button"

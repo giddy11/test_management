@@ -11,7 +11,7 @@ import {
 } from "@/hooks/useBugAttachments"
 import { ApiError } from "@/transport/http"
 import { BugAttachmentEndpoints } from "@/endpoints/bug.endpoints"
-import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, fileBadge, isImageAttachment, needsApiDownload } from "@/lib/attachments"
+import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, fileBadge, isImageAttachment, isVideoAttachment, needsApiDownload } from "@/lib/attachments"
 import { openAttachment } from "@/lib/openAttachment"
 import type { BugAttachment } from "@/types/bug.types"
 
@@ -84,6 +84,14 @@ export function BugAttachmentsSection({ bugId }: { bugId: string }) {
                 <PlayCircle className="size-9" />
                 <span className="text-xs font-semibold">Watch replay</span>
               </button>
+            ) : isVideoAttachment(a) ? (
+              <video
+                controls
+                preload="metadata"
+                src={a.fileUrl}
+                className="aspect-video w-full bg-black"
+                data-cy="attachment-video"
+              />
             ) : needsApiDownload(a.fileName) ? (
               // The storage can block public links to PDFs and zips: open it through the API.
               <button

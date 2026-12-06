@@ -23,6 +23,11 @@ export function buildEvidenceForm(right: HTMLElement, client: Client, capture: C
 
   submit.addEventListener("click", async () => {
     error.classList.add("hidden");
+    if (attach.recording()) {
+      error.textContent = "Stop the screen recording first, so it can go with the evidence.";
+      error.classList.remove("hidden");
+      return;
+    }
     submit.disabled = true;
     submit.textContent = "Saving…";
     const warnings: string[] = [];
@@ -38,11 +43,13 @@ export function buildEvidenceForm(right: HTMLElement, client: Client, capture: C
       warnings.push(...skipped);
       if (files.length) {
         try {
-          await client.uploadBugAttachments(target.id, files);
+          const up = await client.uploadBugAttachments(target.id, files);
+          if (up.videoError) warnings.push(`The screen recording didn't upload: ${up.videoError}`);
         } catch (e) {
           warnings.push(`The comment was added, but the attachments didn't upload: ${errorText(e)}`);
         }
       }
+      attach.stop();
       onSaved();
       await deleteCapture(capture.id).catch(() => undefined);
       const { appUrl } = await endpoints();
