@@ -1,8 +1,9 @@
 // components/layout/AiTokenIndicator.tsx — a small pill in the app header with
-// how many AI tokens are left, so nobody has to open Settings to find out.
-//
-//   people who manage tokens (ai.managecredits)  the team's total, added up
-//   everyone else with ai.use                    their own balance
+// how many AI tokens the signed-in person has left, so nobody has to open
+// Settings to find out. It is always their OWN balance, admins included: the
+// team's total is somebody else's tokens added up, so it isn't the headline.
+// People who manage tokens (ai.managecredits) get the team's total in the hover
+// text, and both in Settings → AI.
 //
 // Only shows while AI use on the organisation's key is counted in tokens
 // (metering on) — with it off, or on someone's own key, there is no balance to
@@ -24,17 +25,13 @@ export function AiTokenIndicator() {
 
   // My own balance: only when AI runs on the organisation's key and it is metered.
   const own = status?.source === "organization" && status.credits ? status.credits.balance : null
-  const showTeam = canManage && team?.metered === true
+  if (own === null) return null
 
-  const total = showTeam ? team.totalBalance : own
-  if (total === null) return null
-
-  const empty = total <= 0
-  const title = showTeam
-    ? `Tokens left across the team: ${count(team.totalBalance)}` +
-      (own !== null ? `. Your own: ${count(own)}.` : ".") +
-      " Click to manage."
-    : `Your AI tokens: ${count(total)}. They are used as AI runs on the organisation's key.`
+  const empty = own <= 0
+  const teamTotal = canManage && team?.metered === true ? team.totalBalance : null
+  const title =
+    `Your AI tokens: ${count(own)}. They are used as AI runs on the organisation's key.` +
+    (teamTotal !== null ? ` Left across the team: ${count(teamTotal)}. Click to manage.` : "")
 
   return (
     <Link
@@ -49,9 +46,9 @@ export function AiTokenIndicator() {
       )}
     >
       <Coins className="size-3.5 shrink-0" aria-hidden />
-      <span data-cy="ai-token-total">{count(total)}</span>
+      <span data-cy="ai-token-total">{count(own)}</span>
       {/* On a phone the number stays, the words go. */}
-      <span className="hidden sm:inline">{showTeam ? "team tokens left" : "tokens left"}</span>
+      <span className="hidden sm:inline">tokens left</span>
     </Link>
   )
 }

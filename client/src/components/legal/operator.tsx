@@ -3,17 +3,17 @@
 //
 // ─────────────────────────────────────────────────────────────────────────────
 // BEFORE PUBLISHING
-//   1. Replace every value below that is wrapped in <Placeholder> with the real
-//      one. Grep for "Placeholder" to find them — they render as dashed amber
-//      chips on the page, so an unfinished document is obvious at a glance.
+//   1. The company name, registered office, governing law and regulator below
+//      are filled in. Other details (pricing, notice period, export window,
+//      liability floor, hosting regions) are still <Placeholder>s in terms.tsx
+//      and privacy.tsx — grep for "Placeholder" to find them. They render as
+//      dashed amber chips, so an unfinished document is obvious at a glance.
 //   2. Have both documents reviewed by a qualified lawyer in your jurisdiction.
 //      They are drafted from what this codebase actually does, but they are not
 //      legal advice and have not been reviewed.
 //   3. Re-check the sub-processor table in privacy.tsx against your live
 //      deployment whenever infrastructure changes.
 // ─────────────────────────────────────────────────────────────────────────────
-import { Placeholder } from "@/components/legal/prose"
-
 /** Product name, as used throughout both documents. */
 export const PRODUCT_NAME = "ServiceDesk4u"
 
@@ -45,11 +45,20 @@ export function RegisteredAddress() {
 }
 
 /** Governing law and the courts with exclusive jurisdiction. */
+export const JURISDICTION = "England and Wales"
+
 export function Jurisdiction() {
-  return <Placeholder>[Governing law jurisdiction]</Placeholder>
+  return <>{JURISDICTION}</>
 }
 
-/** Supervisory authority a data subject may complain to. */
+/** Supervisory authority a data subject may complain to: the UK regulator. */
 export function SupervisoryAuthority() {
-  return <Placeholder>[Supervisory authority]</Placeholder>
+  return (
+    <>
+      the{" "}
+      <a href="https://ico.org.uk" target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">
+        UK Information Commissioner&rsquo;s Office (ICO)
+      </a>
+    </>
+  )
 }
