@@ -29,6 +29,23 @@ class FeatureRequestAttachmentService {
     return this.attachmentRepo.findByFeatureRequest(featureRequestId);
   }
 
+  // The bytes of one attachment, for the web app to open itself: the storage
+  // account can block public links to PDFs and zips, so the server reads the
+  // file (StorageService.readFile) after the same access check as the list.
+  async readAttachment(actor, featureRequestId, attachmentId) {
+    await this.featureRequestService.getAccessible(actor, featureRequestId);
+    const attachment = await this.attachmentRepo.findById(attachmentId);
+    if (!attachment || attachment.featureRequestId !== featureRequestId) {
+      throw new AppError("Attachment not found", 404);
+    }
+    const { buffer, mimeType } = await this.storage.readFile({
+      url: attachment.fileUrl,
+      publicId: attachment.filePublicId,
+      mimeType: attachment.mimeType,
+    });
+    return { buffer, mimeType, fileName: attachment.fileName };
+  }
+
   // files: array of { buffer, originalname, mimetype, size } (multer memory files)
   async uploadAttachments(actor, featureRequestId, files) {
     const fr = await this.featureRequestService.getAccessible(actor, featureRequestId);

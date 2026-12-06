@@ -21,6 +21,16 @@ router.get(
   FeatureRequestAttachmentController.list
 );
 
+// GET    /feature-requests/:id/attachments/:attachmentId/file — the bytes, read by
+// the server (public links to zips and PDFs can be blocked by the storage account)
+router.get(
+  "/:id/attachments/:attachmentId/file",
+  authMiddleware,
+  requireProjectAccess("Defects and feature requests — decided by role in the project"),
+  validate(attachmentParamsSchema),
+  FeatureRequestAttachmentController.download
+);
+
 // POST   /feature-requests/:id/attachments  (multipart/form-data, field "images", up to 10)
 router.post(
   "/:id/attachments",

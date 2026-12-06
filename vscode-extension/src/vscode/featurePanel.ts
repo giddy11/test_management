@@ -27,6 +27,8 @@ import { head } from "../agent/git";
 import { ServiceDesk4uAuth } from "./auth";
 import { endpoints } from "./environment";
 import { confirmRepo, pickProject, projectForFolder, type PlacedProject } from "./projectPlaces";
+import { featureSource } from "../prompts/sources";
+import type { PromptLauncher } from "./promptPanel";
 
 const CONSENT_KEY = "servicedesk4u.consentedFolders"; // shared with the other panels
 const LAST_PROJECT_KEY = "servicedesk4u.lastProject";
@@ -82,6 +84,7 @@ type FromWebview =
   | { type: "openFile"; path: string; line?: number | null }
   | { type: "openFeature"; featureId: string }
   | { type: "openBrief"; featureId: string }
+  | { type: "aiPrompt"; featureId: string }
   | { type: "askQuestions"; featureId: string }
   | { type: "setStatus"; featureId: string };
 
@@ -108,7 +111,8 @@ export class FeaturePanel implements vscode.WebviewViewProvider {
     private readonly context: vscode.ExtensionContext,
     private readonly auth: ServiceDesk4uAuth,
     private readonly log: vscode.OutputChannel,
-    private readonly version: string
+    private readonly version: string,
+    private readonly prompts?: PromptLauncher
   ) {
     auth.onDidChange(() => {
       this.projects = [];
@@ -221,6 +225,9 @@ export class FeaturePanel implements vscode.WebviewViewProvider {
       }
       case "openBrief":
         await this.openBrief(m.featureId);
+        return;
+      case "aiPrompt":
+        await this.aiPrompt(m.featureId);
         return;
       case "askQuestions":
         await this.askQuestions(m.featureId);
@@ -615,6 +622,17 @@ export class FeaturePanel implements vscode.WebviewViewProvider {
       })
       .filter((r): r is RelatedRequest => Boolean(r));
     return { agent: row.report.agent, fit: row.report.fit ?? null, related };
+  }
+
+  // "Generate AI prompt": a prompt for the developer's own AI coding agent, filled in
+  // from the request and, when there is one, its Feature Fit analysis. Built on this
+  // machine; nothing is sent anywhere.
+  private async aiPrompt(featureId: string): Promise<void> {
+    const feature = this.features.find((f) => f.id === featureId);
+    if (!feature || !this.prompts) return;
+    if (!this.analysisOf(featureId)) await this.loadHistory(featureId);
+    const a = this.analysisOf(featureId);
+    await this.prompts.openWith(featureSource({ feature, analysis: a ? { agent: a.agent, fit: a.fit } : null }));
   }
 
   // The analysis as a Markdown brief in a new editor tab (not saved anywhere).

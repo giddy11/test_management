@@ -10,7 +10,9 @@ import {
   useDeleteBugAttachment,
 } from "@/hooks/useBugAttachments"
 import { ApiError } from "@/transport/http"
-import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, fileBadge, isImageAttachment } from "@/lib/attachments"
+import { BugAttachmentEndpoints } from "@/endpoints/bug.endpoints"
+import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, fileBadge, isImageAttachment, needsApiDownload } from "@/lib/attachments"
+import { openAttachment } from "@/lib/openAttachment"
 import type { BugAttachment } from "@/types/bug.types"
 
 // Only fetched when someone opens a replay (rrweb-player is large).
@@ -82,6 +84,19 @@ export function BugAttachmentsSection({ bugId }: { bugId: string }) {
                 <PlayCircle className="size-9" />
                 <span className="text-xs font-semibold">Watch replay</span>
               </button>
+            ) : needsApiDownload(a.fileName) ? (
+              // The storage can block public links to PDFs and zips: open it through the API.
+              <button
+                type="button"
+                className="block w-full"
+                onClick={() => openAttachment(BugAttachmentEndpoints.filePath(bugId, a.id), a.fileName)}
+                data-cy="open-attachment"
+              >
+                <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 bg-muted/50 text-muted-foreground">
+                  <FileText className="size-7" />
+                  <span className="text-[11px] font-semibold tracking-wide">{fileBadge(a.fileName)}</span>
+                </div>
+              </button>
             ) : (
             <a href={a.fileUrl} target="_blank" rel="noreferrer">
               {isImageAttachment(a) ? (
@@ -112,7 +127,11 @@ export function BugAttachmentsSection({ bugId }: { bugId: string }) {
 
       {watching && (
         <Suspense fallback={null}>
-          <SessionReplayDialog fileUrl={watching.fileUrl} title={watching.fileName} onOpenChange={(o) => !o && setWatching(null)} />
+          <SessionReplayDialog
+            replay={{ bugId, attachmentId: watching.id }}
+            title={watching.fileName}
+            onOpenChange={(o) => !o && setWatching(null)}
+          />
         </Suspense>
       )}
 

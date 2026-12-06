@@ -10,7 +10,9 @@ import {
   useDeleteFeatureRequestAttachment,
 } from "@/hooks/useFeatureRequestAttachments"
 import { ApiError } from "@/transport/http"
-import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, fileBadge, isImageAttachment } from "@/lib/attachments"
+import { FeatureRequestAttachmentEndpoints } from "@/endpoints/featureRequest.endpoints"
+import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, fileBadge, isImageAttachment, needsApiDownload } from "@/lib/attachments"
+import { openAttachment } from "@/lib/openAttachment"
 import type { FeatureRequestAttachment } from "@/types/featureRequest.types"
 
 function prettySize(bytes: number) {
@@ -65,16 +67,31 @@ export function FeatureRequestAttachmentsSection({ requestId }: { requestId: str
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {items.map((a) => (
           <div key={a.id} className="group relative overflow-hidden rounded-lg border">
-            <a href={a.fileUrl} target="_blank" rel="noreferrer">
-              {isImageAttachment(a) ? (
-                <img src={a.fileUrl} alt={a.fileName} className="aspect-video w-full object-cover" />
-              ) : (
+            {needsApiDownload(a.fileName) ? (
+              // The storage can block public links to PDFs and zips: open it through the API.
+              <button
+                type="button"
+                className="block w-full"
+                onClick={() => openAttachment(FeatureRequestAttachmentEndpoints.filePath(requestId, a.id), a.fileName)}
+                data-cy="open-attachment"
+              >
                 <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 bg-muted/50 text-muted-foreground">
                   <FileText className="size-7" />
                   <span className="text-[11px] font-semibold tracking-wide">{fileBadge(a.fileName)}</span>
                 </div>
-              )}
-            </a>
+              </button>
+            ) : (
+              <a href={a.fileUrl} target="_blank" rel="noreferrer">
+                {isImageAttachment(a) ? (
+                  <img src={a.fileUrl} alt={a.fileName} className="aspect-video w-full object-cover" />
+                ) : (
+                  <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 bg-muted/50 text-muted-foreground">
+                    <FileText className="size-7" />
+                    <span className="text-[11px] font-semibold tracking-wide">{fileBadge(a.fileName)}</span>
+                  </div>
+                )}
+              </a>
+            )}
             <div className="flex items-center justify-between gap-1 px-2 py-1.5">
               <span className="truncate text-xs text-muted-foreground" title={a.fileName}>{a.fileName}</span>
               <span className="shrink-0 text-[10px] text-muted-foreground">{prettySize(a.fileSizeBytes)}</span>

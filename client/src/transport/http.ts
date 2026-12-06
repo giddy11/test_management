@@ -179,6 +179,19 @@ export async function uploadWithFields<T>(
   }
 }
 
+// The bytes of a file the API serves behind sign-in, to open in the page. A
+// plain fetch() of a storage link can't be used when the storage blocks public
+// links (zips, PDFs): the sign-in header has to travel with the request.
+export async function fetchBytes(path: string): Promise<ArrayBuffer> {
+  try {
+    const response = await http.get<ArrayBuffer>(path, { responseType: "arraybuffer", timeout: 60000 })
+    return response.data
+  } catch (err) {
+    const status = err instanceof AxiosError ? (err.response?.status ?? 0) : 0
+    throw new ApiError("Download failed", status)
+  }
+}
+
 // Downloads a binary response (e.g. the XLSX template) and triggers a save dialog.
 export async function downloadFile(path: string, filename: string): Promise<void> {
   try {

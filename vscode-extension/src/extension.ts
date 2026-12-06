@@ -5,6 +5,7 @@ import { GuidePanel } from "./vscode/guidePanel";
 import { BugPanel } from "./vscode/bugPanel";
 import { FeaturePanel } from "./vscode/featurePanel";
 import { TicketPanel } from "./vscode/ticketPanel";
+import { PromptPanel } from "./vscode/promptPanel";
 import { createEnvironmentStatusBar, switchEnvironment } from "./vscode/environment";
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -12,8 +13,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const log = vscode.window.createOutputChannel("ServiceDesk4u");
   const auth = new ServiceDesk4uAuth(context, version);
   const panel = new GuidePanel(context, auth, log, version);
-  const bugs = new BugPanel(context, auth, log, version);
-  const features = new FeaturePanel(context, auth, log, version);
+  const prompts = new PromptPanel(context);
+  const bugs = new BugPanel(context, auth, log, version, prompts);
+  const features = new FeaturePanel(context, auth, log, version, prompts);
   const tickets = new TicketPanel(context, auth, log, version);
 
   context.subscriptions.push(
@@ -30,6 +32,11 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewViewProvider(TicketPanel.viewId, tickets, {
       webviewOptions: { retainContextWhenHidden: false },
     }),
+    vscode.window.registerWebviewViewProvider(PromptPanel.viewId, prompts, {
+      webviewOptions: { retainContextWhenHidden: false },
+    }),
+    vscode.commands.registerCommand("servicedesk4u.prompts.show", () => prompts.focus()),
+    vscode.commands.registerCommand("servicedesk4u.prompts.fromSelection", () => prompts.fromSelectionCommand()),
     vscode.commands.registerCommand("servicedesk4u.tickets.show", () => tickets.focus()),
     vscode.commands.registerCommand("servicedesk4u.tickets.refresh", () => tickets.refreshCommand()),
     vscode.commands.registerCommand("servicedesk4u.tickets.diagnoseAll", () => tickets.diagnoseAllCommand()),

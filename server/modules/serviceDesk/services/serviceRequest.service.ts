@@ -1195,6 +1195,35 @@ export class ServiceRequestService {
     return (await this.repo.attachmentRows(id)).map(toAttachmentDto);
   }
 
+  // The bytes of one file on the request (its own, or one sent with a message),
+  // for the web app to open itself: the storage account can block public links
+  // to PDFs and zips, so the server reads the file (StorageService.readFile).
+  // Same visibility as the request: a file sent with an IT-only note is
+  // "not found" to anyone who isn't IT.
+  async readAttachment(actor: DeskActor, id: string, attachmentId: string) {
+    const organizationId = this.desk.orgOf(actor);
+    await this.desk.assertEnabled(organizationId);
+    const r = await this.mustFindRow(organizationId, id);
+    const viewer = await this.viewerOf(actor, r);
+    if (!viewer.visible) throw new AppError("Request not found", 404);
+    const file = await this.repo.findAttachment(id, attachmentId);
+    if (!file) throw new AppError("File not found", 404);
+    if (file.commentId) {
+      try {
+        await this.visibleComment(id, file.commentId, viewer.isAgent);
+      } catch {
+        throw new AppError("File not found", 404);
+      }
+    }
+    const { buffer, mimeType } = await this.storage.readFile({
+      url: file.fileUrl,
+      publicId: file.filePublicId,
+      mimeType: file.mimeType,
+      resourceType: file.resourceType,
+    });
+    return { buffer, mimeType, fileName: file.fileName };
+  }
+
   // Your own file while the request is open; IT may remove any file.
   async deleteAttachment(actor: DeskActor, id: string, attachmentId: string) {
     const organizationId = this.desk.orgOf(actor);

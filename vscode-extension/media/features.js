@@ -304,7 +304,8 @@
         "div",
         { className: "actions" },
         h("button", { className: a ? "secondary" : "", disabled: state.busy, onclick: (e) => (e.stopPropagation(), send({ type: "analyse", featureId: f.id, instructions: "" })) }, a ? "Re-analyse" : "Analyse"),
-        h("button", { className: "secondary", onclick: (e) => (e.stopPropagation(), send({ type: "select", featureId: f.id })) }, a ? "See why" : "More…")
+        h("button", { className: "secondary", onclick: (e) => (e.stopPropagation(), send({ type: "select", featureId: f.id })) }, a ? "See why" : "More…"),
+        h("button", { className: "secondary", title: "Build a prompt from this request for your own AI coding agent", onclick: (e) => (e.stopPropagation(), send({ type: "aiPrompt", featureId: f.id })) }, "AI prompt")
       )
     );
   }
@@ -551,6 +552,7 @@
         running ? "Analysing…" : a ? "Re-analyse with Feature Fit" : "Analyse with Feature Fit"
       ),
       state.busy && !running ? h("p", { className: "small muted" }, "Another analysis is in progress.") : null,
+      h("div", { className: "row between" }, h("span", { className: "small muted" }, "Hand it to your own AI coding agent (Claude Code, Cursor, Copilot…)."), h("button", { className: "secondary", title: "Builds the prompt on this machine, with the request and its analysis. Nothing is sent anywhere.", onclick: () => send({ type: "aiPrompt", featureId: f.id }) }, "Generate AI prompt")),
       liveRun(run),
       a ? analysisView(f, a) : hst && hst.loading ? h("p", { className: "small muted" }, "Loading the latest analysis…") : !running ? h("p", { className: "small muted" }, "Not analysed yet. The agent will rate value, fit, ease, safety, reuse and clarity from your code, with a plan to build it.") : null,
       historyView(f.id)

@@ -12,6 +12,7 @@ import {
   notifySubmitterSchema,
   assignSupportItemSchema,
   fetchFeedbackCommentsSchema,
+  commentAttachmentFileSchema,
   addFeedbackCommentSchema,
 } from "../validators/feedback.schema";
 
@@ -72,6 +73,14 @@ router.get(
   authMiddleware, requirePermission("supportqueue.read"),
   validate(fetchFeedbackCommentsSchema),
   FeedbackCommentController.list
+);
+// One file in a message, read by the server (public links to zips and PDFs can
+// be blocked by the storage account). Same access as the thread.
+router.get(
+  "/:id/comments/:commentId/attachments/:index/file",
+  authMiddleware, requirePermission("supportqueue.read"),
+  validate(commentAttachmentFileSchema),
+  FeedbackCommentController.downloadAttachment
 );
 router.post(
   "/:id/comments",

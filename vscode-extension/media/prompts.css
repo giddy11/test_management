@@ -1,0 +1,83 @@
+/* media/prompts.css — the Prompt generator view, on top of panel.css and bugs.css. Theme colours only. */
+.grow { flex: 1; min-width: 0; }
+.wrap { flex-wrap: wrap; }
+button.grow-btn { flex: 1; }
+
+.field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.field label { margin-top: 0; }
+.field .req { color: var(--vscode-errorForeground); }
+.field .hint { font-weight: normal; }
+.field.invalid input, .field.invalid textarea { outline: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground)); }
+.field.invalid label { color: var(--vscode-errorForeground); }
+textarea.mono { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size, 0.92em); }
+
+.cats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.cat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  text-align: left;
+  color: var(--vscode-foreground);
+  background: transparent;
+  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+  border-radius: 4px;
+}
+.cat:hover:not(:disabled) { background: var(--vscode-list-hoverBackground); }
+.cat.on {
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+  background: var(--vscode-list-activeSelectionBackground, var(--vscode-button-secondaryBackground));
+  border-color: var(--vscode-focusBorder);
+  font-weight: 600;
+}
+.cat .ico { flex: none; }
+
+.source { padding: 5px 8px; border-left: 3px solid var(--vscode-textLink-foreground); background: var(--vscode-textBlockQuote-background, transparent); }
+
+.templates summary { cursor: pointer; color: var(--vscode-descriptionForeground); }
+.tpl { padding: 2px 0; }
+.tpl span.grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ctx { padding: 8px 10px; border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35)); border-radius: 4px; }
+.ctx .section-title { margin-top: 0; }
+.check { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-weight: normal; cursor: pointer; }
+.check input { margin: 2px 0 0; flex: none; }
+.check .meta { display: block; word-break: break-all; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 0 2px 24px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 4px 1px 7px;
+  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+  border-radius: 10px;
+  font-size: 0.88em;
+}
+.chip .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: normal; }
+.chip .x { padding: 0 4px; color: var(--vscode-descriptionForeground); background: transparent; line-height: 1.2; }
+.chip .x:hover:not(:disabled) { color: var(--vscode-errorForeground); background: transparent; }
+button.add { padding: 1px 8px; font-size: 0.88em; border-radius: 10px; }
+
+.preview { gap: 8px; }
+pre.prompt, textarea.prompt-edit {
+  margin: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 380px;
+  overflow: auto;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size, 0.92em);
+  line-height: 1.45;
+  color: var(--vscode-editor-foreground, var(--vscode-foreground));
+  background: var(--vscode-textCodeBlock-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+  border-radius: 3px;
+}
+textarea.prompt-edit { max-height: none; min-height: 260px; resize: vertical; }
+pre.prompt:focus { outline: 1px solid var(--vscode-focusBorder); }
+.warn-text { color: var(--vscode-editorWarning-foreground, #cca700); }

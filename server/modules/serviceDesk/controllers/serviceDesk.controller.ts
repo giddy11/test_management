@@ -6,6 +6,7 @@ import { ServiceDeskReportsService } from "../services/serviceDeskReports.servic
 import { ServiceDeskAiService } from "../services/serviceDeskAi.service";
 
 const { ApiResponse } = require("../../../shared/response/apiResponse");
+const { sendStoredFile } = require("../../../shared/response/fileResponse");
 
 type Handler = (req: any, res: any, next: any) => Promise<void>;
 
@@ -123,4 +124,12 @@ export const ServiceDeskController = {
   deleteAttachment: handle("File removed", (req) =>
     requests().deleteAttachment(req.user, req.validated.params.id, req.validated.params.attachmentId)
   ),
+  // The file itself, not an ApiResponse (see ServiceRequestService.readAttachment).
+  downloadAttachment: (async (req, res, next) => {
+    try {
+      sendStoredFile(res, await requests().readAttachment(req.user, req.validated.params.id, req.validated.params.attachmentId));
+    } catch (err) {
+      next(err);
+    }
+  }) as Handler,
 };

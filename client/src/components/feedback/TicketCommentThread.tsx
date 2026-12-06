@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { InlineLoader } from "@/components/shared/PageLoader"
 import { CollapsibleReplies } from "@/components/shared/CollapsibleReplies"
+import { FileLink } from "@/components/shared/FileLink"
+import { FeedbackEndpoints } from "@/endpoints/feedback.endpoints"
 import { MentionTextarea } from "@/components/shared/MentionTextarea"
 import { MentionText } from "@/components/shared/MentionText"
 import { useAddFeedbackComment, useAddSupportComment } from "@/hooks/useFeedback"
@@ -36,7 +38,9 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function AttachmentChip({ attachment }: { attachment: FeedbackCommentAttachment }) {
+// `apiPath`: where the API serves this file, for PDFs and zips (the storage can
+// block public links to those).
+function AttachmentChip({ attachment, apiPath }: { attachment: FeedbackCommentAttachment; apiPath: string }) {
   if (attachment.mimeType?.startsWith("image/")) {
     return (
       <a href={attachment.url} target="_blank" rel="noreferrer">
@@ -49,16 +53,16 @@ function AttachmentChip({ attachment }: { attachment: FeedbackCommentAttachment 
     )
   }
   return (
-    <a
+    <FileLink
+      fileName={attachment.name ?? ""}
       href={attachment.url}
-      target="_blank"
-      rel="noreferrer"
+      apiPath={apiPath}
       className="flex items-center gap-2 rounded-md border bg-background px-2.5 py-1.5 text-xs hover:bg-accent"
     >
       <FileText className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="max-w-[10rem] truncate">{attachment.name ?? "Attachment"}</span>
       {attachment.bytes != null && <span className="text-muted-foreground">{formatBytes(attachment.bytes)}</span>}
-    </a>
+    </FileLink>
   )
 }
 
@@ -72,10 +76,14 @@ function staffLabel(authorRole: string | null): string {
 }
 
 function CommentRow({
+  feedbackId,
+  support,
   comment,
   isMine,
   onReply,
 }: {
+  feedbackId: string
+  support: boolean
   comment: FeedbackComment
   isMine: boolean
   onReply: () => void
@@ -105,7 +113,11 @@ function CommentRow({
         {comment.attachments.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
             {comment.attachments.map((a, i) => (
-              <AttachmentChip key={`${a.url}-${i}`} attachment={a} />
+              <AttachmentChip
+                key={`${a.url}-${i}`}
+                attachment={a}
+                apiPath={FeedbackEndpoints.commentFilePath(feedbackId, comment.id, i, support)}
+              />
             ))}
           </div>
         )}
@@ -210,6 +222,8 @@ export function TicketCommentThread({ feedbackId, support = false }: { feedbackI
         {threads.map(({ root, replies }) => (
           <div key={root.id} className="space-y-3">
             <CommentRow
+              feedbackId={feedbackId}
+              support={support}
               comment={root}
               isMine={root.authorType === "staff" && root.authorId === user?.id}
               onReply={() => setReplyTo(root)}
@@ -219,6 +233,8 @@ export function TicketCommentThread({ feedbackId, support = false }: { feedbackI
               renderReply={(r) => (
                 <CommentRow
                   key={r.id}
+                  feedbackId={feedbackId}
+                  support={support}
                   comment={r}
                   isMine={r.authorType === "staff" && r.authorId === user?.id}
                   onReply={() => setReplyTo(r)}

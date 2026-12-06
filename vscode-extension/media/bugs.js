@@ -239,7 +239,7 @@
       h("div", { className: "row between" }, h("span", { className: "title" }, `${bug.referenceCode}: ${bug.title}`), pill(bug.severity, severityTone(bug.severity))),
       h("div", { className: "small muted" }, [bug.status, date(bug.createdAt), bug.assignedTo ? `assigned to ${bug.assignedTo.name}` : "unassigned"].join(" · ")),
       h("div", { className: "badges" }, ...bugBadges(bug)),
-      h("div", { className: "actions" }, quick("investigate", "Investigate"), quick("test", "Run test"), h("button", { className: "secondary", onclick: (e) => (e.stopPropagation(), send({ type: "select", bugId: bug.id })) }, "More…"))
+      h("div", { className: "actions" }, quick("investigate", "Investigate"), quick("test", "Run test"), h("button", { className: "secondary", title: "Build a prompt from this bug for your own AI coding agent", onclick: (e) => (e.stopPropagation(), send({ type: "aiPrompt", bugId: bug.id })) }, "AI fix prompt"), h("button", { className: "secondary", onclick: (e) => (e.stopPropagation(), send({ type: "select", bugId: bug.id })) }, "More…"))
     );
   }
 
@@ -520,6 +520,7 @@
       h("div", { className: "row between" }, h("strong", null, `${bug.referenceCode}: ${bug.title}`), pill(bug.severity, severityTone(bug.severity))),
       h("div", { className: "badges" }, pill(bug.status, statusTone(bug.status)), ...bugBadges(bug)),
       markFixedRow(bug, run),
+      h("div", { className: "row between mark-fixed" }, h("span", { className: "small muted" }, "Hand it to your own AI coding agent (Claude Code, Cursor, Copilot…)."), h("button", { className: "secondary", title: "Builds the prompt on this machine, with the bug's details and what the bug agent found. Nothing is sent anywhere.", onclick: () => send({ type: "aiPrompt", bugId: bug.id }) }, "Generate AI fix prompt")),
       h("p", { className: "pre small" }, bug.description),
       bug.stepsToReproduce && bug.stepsToReproduce.length ? h("div", null, h("strong", { className: "small" }, "Steps to reproduce"), h("ol", { className: "plain small" }, ...bug.stepsToReproduce.map((s) => h("li", null, s)))) : null,
       kv.length ? h("dl", { className: "kv" }, ...kv) : null,

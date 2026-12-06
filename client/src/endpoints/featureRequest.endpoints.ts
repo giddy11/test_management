@@ -36,6 +36,9 @@ export const FeatureRequestAttachmentEndpoints = {
     uploadCall<FeatureRequestAttachment[]>(`/api/v1/feature-requests/${requestId}/attachments`, files, "images"),
   remove: (requestId: string, attachmentId: string) =>
     wrapCall<null>("DELETE", `/api/v1/feature-requests/${requestId}/attachments/${attachmentId}`),
+  // The file itself, read by the API (storage can block public links to zips and PDFs).
+  filePath: (requestId: string, attachmentId: string) =>
+    `/api/v1/feature-requests/${requestId}/attachments/${attachmentId}/file`,
 }
 
 export const FeatureRequestCommentEndpoints = {

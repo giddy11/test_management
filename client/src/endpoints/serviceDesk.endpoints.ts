@@ -100,6 +100,8 @@ export const ServiceDeskEndpoints = {
     uploadCall<RequestAttachment[]>(`${BASE}/requests/${id}/attachments`, files, "files"),
   deleteAttachment: (id: string, attachmentId: string) =>
     wrapCall<null>("DELETE", `${BASE}/requests/${id}/attachments/${attachmentId}`),
+  // The file itself, read by the API (storage can block public links to zips and PDFs).
+  attachmentFilePath: (id: string, attachmentId: string) => `${BASE}/requests/${id}/attachments/${attachmentId}/file`,
 
   // Service levels
   updateServiceLevels: (levels: ServiceLevels) =>

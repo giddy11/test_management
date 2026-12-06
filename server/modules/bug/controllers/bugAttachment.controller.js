@@ -1,6 +1,7 @@
 // modules/bug/controllers/bugAttachment.controller.js
 const { BugAttachmentService } = require("../services/bugAttachment.service");
 const { ApiResponse } = require("../../../shared/response/apiResponse");
+const { sendStoredFile } = require("../../../shared/response/fileResponse");
 const { toBugAttachmentResponse } = require("../dto/bugAttachment.dto");
 
 class BugAttachmentController {
@@ -11,6 +12,20 @@ class BugAttachmentController {
         req.validated.params.id
       );
       res.status(200).json(ApiResponse.ok("Attachments fetched", items.map(toBugAttachmentResponse)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // The file itself, behind sign-in (see BugAttachmentService.readAttachment).
+  static async download(req, res, next) {
+    try {
+      const file = await BugAttachmentService.Instance.readAttachment(
+        req.user,
+        req.validated.params.id,
+        req.validated.params.attachmentId
+      );
+      sendStoredFile(res, file);
     } catch (err) {
       next(err);
     }

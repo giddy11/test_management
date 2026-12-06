@@ -7,6 +7,7 @@ import { FeedbackCommentService } from "../services/feedbackComment.service";
 import { toFeedbackCommentResponse } from "../dto/feedback.dto";
 
 const { ApiResponse } = require("../../../shared/response/apiResponse");
+const { sendStoredFile } = require("../../../shared/response/fileResponse");
 
 // Multipart form fields are strings only — the client JSON-encodes the
 // mention id array. A malformed value is treated as "no mentions" rather
@@ -30,6 +31,16 @@ export class FeedbackCommentController {
         req.validated.params.id
       );
       res.status(200).json(ApiResponse.ok("Comments fetched", comments.map(toFeedbackCommentResponse)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // The file itself, not an ApiResponse (see FeedbackCommentService.readAttachmentForStaff).
+  static async downloadAttachment(req: any, res: any, next: any) {
+    try {
+      const { id, commentId, index } = req.validated.params;
+      sendStoredFile(res, await FeedbackCommentService.Instance.readAttachmentForStaff(req.user, id, commentId, index));
     } catch (err) {
       next(err);
     }

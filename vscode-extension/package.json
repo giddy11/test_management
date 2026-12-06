@@ -43,7 +43,9 @@
     "feature requests",
     "prioritization",
     "customer support",
-    "tickets"
+    "tickets",
+    "prompt generator",
+    "AI prompts"
   ],
   "activationEvents": [],
   "contributes": {
@@ -77,6 +79,20 @@
           "type": "webview",
           "id": "servicedesk4u.ticketPanel",
           "name": "Tickets"
+        },
+        {
+          "type": "webview",
+          "id": "servicedesk4u.promptPanel",
+          "name": "Prompt generator"
+        }
+      ]
+    },
+    "menus": {
+      "editor/context": [
+        {
+          "command": "servicedesk4u.prompts.fromSelection",
+          "when": "editorHasSelection",
+          "group": "servicedesk4u@1"
         }
       ]
     },
@@ -164,6 +180,16 @@
       {
         "command": "servicedesk4u.tickets.cancel",
         "title": "Stop the ticket diagnosis",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.prompts.show",
+        "title": "Open the prompt generator",
+        "category": "ServiceDesk4u"
+      },
+      {
+        "command": "servicedesk4u.prompts.fromSelection",
+        "title": "Generate an AI prompt from the selection",
         "category": "ServiceDesk4u"
       },
       {

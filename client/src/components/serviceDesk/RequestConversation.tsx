@@ -12,11 +12,13 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { CollapsibleReplies } from "@/components/shared/CollapsibleReplies"
+import { FileLink } from "@/components/shared/FileLink"
 import { MentionText } from "@/components/shared/MentionText"
 import { MentionTextarea, type MentionCandidate } from "@/components/shared/MentionTextarea"
 import { Spinner } from "@/components/shared/Spinner"
 import { When } from "@/components/serviceDesk/RequestBits"
 import { ACCEPT, MAX_MB, prettySize } from "@/components/serviceDesk/RequestFiles"
+import { ServiceDeskEndpoints } from "@/endpoints/serviceDesk.endpoints"
 import { useCommentOnRequest, useDeleteComment, useDeleteRequestFile, useEditComment } from "@/hooks/useServiceDesk"
 import { groupIntoThreads } from "@/lib/commentThreads"
 import { cn } from "@/lib/utils"
@@ -61,16 +63,16 @@ function InternalTag() {
   )
 }
 
-function SentFiles({ files }: { files: RequestAttachment[] }) {
+function SentFiles({ requestId, files }: { requestId: string; files: RequestAttachment[] }) {
   if (!files.length) return null
   return (
     <ul className="mt-2 flex flex-wrap gap-2">
       {files.map((f) => (
         <li key={f.id}>
-          <a
+          <FileLink
+            fileName={f.fileName}
             href={f.fileUrl}
-            target="_blank"
-            rel="noreferrer"
+            apiPath={ServiceDeskEndpoints.attachmentFilePath(requestId, f.id)}
             className="flex items-center gap-2 rounded-md border bg-background p-1.5 text-xs hover:bg-accent/40"
             title={f.fileName}
           >
@@ -85,7 +87,7 @@ function SentFiles({ files }: { files: RequestAttachment[] }) {
               <span className="block truncate">{f.fileName}</span>
               {f.fileSizeBytes ? <span className="text-muted-foreground">{prettySize(f.fileSizeBytes)}</span> : null}
             </span>
-          </a>
+          </FileLink>
         </li>
       ))}
     </ul>
@@ -232,7 +234,7 @@ function Message({
                 {comment.editedAt && <span className="ml-1.5 text-xs italic text-muted-foreground">(edited)</span>}
               </p>
             )}
-            <SentFiles files={comment.attachments} />
+            <SentFiles requestId={requestId} files={comment.attachments} />
             <div className="mt-1.5">
               <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs text-muted-foreground" onClick={onReply}>
                 <Reply className="mr-1 size-3" /> Reply

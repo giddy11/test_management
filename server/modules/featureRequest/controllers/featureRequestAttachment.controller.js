@@ -3,6 +3,7 @@ const {
   FeatureRequestAttachmentService,
 } = require("../services/featureRequestAttachment.service");
 const { ApiResponse } = require("../../../shared/response/apiResponse");
+const { sendStoredFile } = require("../../../shared/response/fileResponse");
 const {
   toFeatureRequestAttachmentResponse,
 } = require("../dto/featureRequestAttachment.dto");
@@ -17,6 +18,20 @@ class FeatureRequestAttachmentController {
       res
         .status(200)
         .json(ApiResponse.ok("Attachments fetched", items.map(toFeatureRequestAttachmentResponse)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // The file itself, behind sign-in (see FeatureRequestAttachmentService.readAttachment).
+  static async download(req, res, next) {
+    try {
+      const file = await FeatureRequestAttachmentService.Instance.readAttachment(
+        req.user,
+        req.validated.params.id,
+        req.validated.params.attachmentId
+      );
+      sendStoredFile(res, file);
     } catch (err) {
       next(err);
     }

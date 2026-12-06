@@ -31,6 +31,8 @@ import { head } from "../agent/git";
 import { ServiceDesk4uAuth } from "./auth";
 import { endpoints } from "./environment";
 import { confirmRepo, pickProject, projectForFolder, type PlacedProject } from "./projectPlaces";
+import { bugSource, type FailedTest } from "../prompts/sources";
+import type { PromptLauncher } from "./promptPanel";
 
 const CONSENT_KEY = "servicedesk4u.consentedFolders"; // shared with the guide panel
 const RUN_CONSENT_KEY = "servicedesk4u.consentedTestRuns";
@@ -112,6 +114,7 @@ type FromWebview =
   | { type: "openFile"; path: string; line?: number | null }
   | { type: "openBug"; bugId: string }
   | { type: "markFixed"; bugId: string }
+  | { type: "aiPrompt"; bugId: string }
   | { type: "saveCase"; bugId: string; draft: BugTestCaseDraft | null; test: { path: string; name?: string; runner?: string } | null }
   | { type: "openCase"; bugId: string };
 
@@ -210,7 +213,8 @@ export class BugPanel implements vscode.WebviewViewProvider {
     private readonly context: vscode.ExtensionContext,
     private readonly auth: ServiceDesk4uAuth,
     private readonly log: vscode.OutputChannel,
-    private readonly version: string
+    private readonly version: string,
+    private readonly prompts?: PromptLauncher
   ) {
     context.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(PROPOSED_SCHEME, this.proposed));
     auth.onDidChange(() => {
@@ -330,6 +334,9 @@ export class BugPanel implements vscode.WebviewViewProvider {
       case "markFixed":
         await this.markFixed(m.bugId);
         return;
+      case "aiPrompt":
+        await this.aiPrompt(m.bugId);
+        return;
       case "saveCase":
         await this.saveCase(m.bugId, m.draft, m.test);
         return;
@@ -337,6 +344,34 @@ export class BugPanel implements vscode.WebviewViewProvider {
         await this.openCase(m.bugId);
         return;
     }
+  }
+
+  // What the bug agent has already found out about a bug: this session's run, else
+  // the latest recorded checks. Used to give the developer's own AI agent a head start.
+  private async priorFindings(bugId: string): Promise<{ investigation: AgentReport | null; failures: FailedTest[] }> {
+    const stored: Partial<StoredReport>[] = [];
+    const run = this.runs.get(bugId)?.result;
+    if (run) stored.push(run);
+    try {
+      const client = await this.auth.client();
+      const rows = this.history?.bugId === bugId && this.history.rows.length ? this.history.rows : client ? await client.bugCheckHistory(bugId) : [];
+      stored.push(...rows.map((r) => r.report as Partial<StoredReport>));
+    } catch (e) {
+      // The prompt is still worth having without earlier findings.
+      this.log.appendLine(`Couldn't load earlier checks for the prompt: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const investigation = stored.map((r) => r.agent).find((a): a is AgentReport => Boolean(a && (a.rootCause || a.summary || a.files?.length))) ?? null;
+    const failures = stored.map((r) => (r.runs ?? []).flatMap((x) => (x.failures ?? []).map((f) => ({ name: f.name, message: f.message, file: f.file, line: f.line })))).find((f) => f.length) ?? [];
+    return { investigation, failures };
+  }
+
+  // "Generate AI fix prompt": a prompt for the developer's own AI coding agent,
+  // filled in from the bug. Built on this machine; nothing is sent anywhere.
+  private async aiPrompt(bugId: string): Promise<void> {
+    const bug = this.bugs.find((b) => b.id === bugId);
+    if (!bug || !this.prompts) return;
+    const { investigation, failures } = await this.priorFindings(bugId);
+    await this.prompts.openWith(bugSource({ bug, investigation, failures }));
   }
 
   // From the command palette: pick an unresolved bug and mark it Fixed.

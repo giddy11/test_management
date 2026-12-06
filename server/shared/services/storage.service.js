@@ -3,9 +3,15 @@
 const { cloudinary } = require("../../infrastructure/storage/cloudinaryClient");
 const { AppError } = require("../errors/AppError");
 
+// Uploads are capped well below this (upload.middleware); it only stops a stray
+// huge object from being pulled into memory when the server reads a file.
+const MAX_READ_BYTES = 25 * 1024 * 1024;
+
 class StorageService {
   static Instance = new StorageService();
-  constructor() {}
+  constructor(fetchImpl = (url) => fetch(url)) {
+    this.fetchImpl = fetchImpl;
+  }
 
   // Streams a buffer to Cloudinary. Returns the CDN url + publicId (needed for deletes).
   async uploadImage(buffer, options) {
@@ -80,9 +86,32 @@ class StorageService {
 
   // A signed API URL for a stored file. It works even when the account blocks
   // public delivery of PDFs and zips — used when the server itself reads an
-  // attachment (the AI agents), never handed to a browser.
+  // attachment (the AI agents, readFile below), never handed to a browser.
   signedDownloadUrl(publicId, resourceType) {
     return cloudinary.utils.private_download_url(publicId, "", { resource_type: resourceType, type: "upload", expires_at: Math.floor(Date.now() / 1000) + 300 });
+  }
+
+  // The bytes of a stored file, for the API to hand to a signed-in user who has
+  // already passed the access check on the record it belongs to. The account can
+  // block public links to PDFs and zips (the browser gets a 401), so raw files
+  // are read through a signed API URL; images keep their public link, which is
+  // never blocked. `file`: { url, publicId, mimeType?, resourceType? }.
+  async readFile({ url, publicId, mimeType, resourceType }) {
+    const isImage = resourceType ? resourceType === "image" : Boolean(mimeType && mimeType.startsWith("image/"));
+    const source = isImage ? url : this.signedDownloadUrl(publicId, "raw");
+
+    let res;
+    try {
+      res = await this.fetchImpl(source);
+    } catch {
+      throw new AppError("Couldn't reach file storage", 502);
+    }
+    if (!res.ok) throw new AppError("Couldn't fetch the file from storage", 502);
+    if (Number(res.headers.get("content-length")) > MAX_READ_BYTES) throw new AppError("File is too large to open here", 413);
+
+    const buffer = Buffer.from(await res.arrayBuffer());
+    if (buffer.length > MAX_READ_BYTES) throw new AppError("File is too large to open here", 413);
+    return { buffer, mimeType: mimeType || "application/octet-stream" };
   }
 
   async deleteImage(publicId) {

@@ -10,8 +10,10 @@ import type { eventWithTime } from "@rrweb/types"
 import { AlertTriangle, MousePointerClick, WifiOff } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { InlineLoader } from "@/components/shared/PageLoader"
+import { BugAttachmentEndpoints } from "@/endpoints/bug.endpoints"
 import { readZipEntry } from "@/lib/zipReader"
 import { cn } from "@/lib/utils"
+import { ApiError } from "@/transport/http"
 
 interface PageLog {
   console: { t: number; level: string; message: string }[]
@@ -25,15 +27,22 @@ interface Moment {
   text: string
 }
 
+// Which attachment to play: it's downloaded through the API (signed in), not
+// from its storage link, which the storage can block for zip files.
+interface ReplayRef {
+  bugId: string
+  attachmentId: string
+}
+
 interface Props {
-  fileUrl: string | null
+  replay: ReplayRef | null
   title: string
   onOpenChange: (open: boolean) => void
 }
 
-export default function SessionReplayDialog({ fileUrl, title, onOpenChange }: Props) {
+export default function SessionReplayDialog({ replay, title, onOpenChange }: Props) {
   return (
-    <Dialog open={Boolean(fileUrl)} onOpenChange={onOpenChange}>
+    <Dialog open={Boolean(replay)} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-6xl">
         <DialogHeader>
           <DialogTitle>Session replay</DialogTitle>
@@ -41,13 +50,13 @@ export default function SessionReplayDialog({ fileUrl, title, onOpenChange }: Pr
             {title ? `${title} · ` : ""}What the reporter saw and did, recorded by the ServiceDesk4u browser extension. Typed text is hidden.
           </DialogDescription>
         </DialogHeader>
-        {fileUrl && <ReplayBody fileUrl={fileUrl} />}
+        {replay && <ReplayBody bugId={replay.bugId} attachmentId={replay.attachmentId} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function ReplayBody({ fileUrl }: { fileUrl: string }) {
+function ReplayBody({ bugId, attachmentId }: ReplayRef) {
   const [data, setData] = useState<{ events: eventWithTime[]; log: PageLog | null } | null>(null)
   const [error, setError] = useState("")
 
@@ -55,9 +64,9 @@ function ReplayBody({ fileUrl }: { fileUrl: string }) {
     let cancelled = false
     ;(async () => {
       try {
-        const res = await fetch(fileUrl)
-        if (!res.ok) throw new Error(`Couldn't download the replay (${res.status}).`)
-        const buffer = await res.arrayBuffer()
+        const buffer = await BugAttachmentEndpoints.bytes(bugId, attachmentId).catch((e: unknown) => {
+          throw new Error(`Couldn't download the replay (${e instanceof ApiError && e.statusCode ? e.statusCode : "no connection"}).`)
+        })
         const replay = await readZipEntry(buffer, (n) => n === "session-replay.json")
         if (!replay) throw new Error("That file has no session replay in it.")
         const logBytes = await readZipEntry(buffer, (n) => n === "page-log.json")
@@ -72,7 +81,7 @@ function ReplayBody({ fileUrl }: { fileUrl: string }) {
     return () => {
       cancelled = true
     }
-  }, [fileUrl])
+  }, [bugId, attachmentId])
 
   if (error) return <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
   if (!data) return <InlineLoader className="py-16" />

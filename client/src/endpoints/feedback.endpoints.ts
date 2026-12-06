@@ -120,6 +120,11 @@ export const FeedbackEndpoints = {
       "attachments"
     ),
 
+  // One file in a message of a ticket's thread (a message's files are numbered
+  // from 0), read by the API: storage can block public links to zips and PDFs.
+  commentFilePath: (id: string, commentId: string, index: number, support = false) =>
+    `/api/v1/${support ? "support/feedback" : "feedback"}/${id}/comments/${encodeURIComponent(commentId)}/attachments/${index}/file`,
+
   // Public (unauthenticated)
   publicForm: (token: string) =>
     wrapCall<PublicFeedbackForm>("GET", `/api/v1/public/feedback/${token}`),

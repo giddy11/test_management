@@ -30,6 +30,7 @@ function makeFeedbackRepo() {
 function makeCommentRepo() {
   return {
     findByFeedback: jest.fn().mockResolvedValue([]),
+    findById: jest.fn().mockResolvedValue(null),
     create: jest.fn().mockImplementation((data) => Promise.resolve({ id: "c-1", ...data })),
   };
 }
@@ -501,5 +502,75 @@ describe("FeedbackCommentService — SLA first response", () => {
     await service.addForStaff(admin, "fb-1", "Any update?");
 
     expect(feedbackRepo.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("FeedbackCommentService — opening a thread file through the API", () => {
+  const pdf = { url: "https://cdn/doc.pdf", publicId: "doc-pub-1", name: "quote.pdf", mimeType: "application/pdf", bytes: 10 };
+  const zip = { url: "https://cdn/logs.zip", publicId: "zip-pub-1", name: "logs.zip", mimeType: "application/zip", bytes: 20 };
+  const thread = { id: "c-1", feedbackId: "fb-1", attachments: [pdf, zip] };
+
+  function withFiles() {
+    const ctx = makeService();
+    const readFile = jest.fn().mockResolvedValue({ buffer: Buffer.from([7]), mimeType: "application/pdf" });
+    (ctx.storage as any).readFile = readFile;
+    ctx.projectService.canManageProject.mockResolvedValue(false);
+    ctx.feedbackRepo.findById.mockResolvedValue(directTicket);
+    ctx.commentRepo.findById.mockResolvedValue(thread);
+    return { ...ctx, readFile };
+  }
+
+  it("reads the n-th file of a message for a project member", async () => {
+    const { service, readFile } = withFiles();
+
+    const file = await service.readAttachmentForStaff(plainUser, "fb-1", "c-1", 1);
+
+    expect(readFile).toHaveBeenCalledWith({ url: zip.url, publicId: zip.publicId, mimeType: "application/zip" });
+    expect(file).toMatchObject({ fileName: "logs.zip", mimeType: "application/pdf" });
+    expect([...file.buffer]).toEqual([7]);
+  });
+
+  it("is a 404 for a file position that doesn't exist", async () => {
+    const { service, readFile } = withFiles();
+
+    await expect(service.readAttachmentForStaff(plainUser, "fb-1", "c-1", 2)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.readAttachmentForStaff(plainUser, "fb-1", "c-1", -1)).rejects.toMatchObject({ statusCode: 404 });
+    expect(readFile).not.toHaveBeenCalled();
+  });
+
+  it("won't read a message that belongs to another ticket", async () => {
+    const { service, commentRepo, readFile } = withFiles();
+    commentRepo.findById.mockResolvedValue({ ...thread, feedbackId: "fb-other" });
+
+    await expect(service.readAttachmentForStaff(plainUser, "fb-1", "c-1", 0)).rejects.toMatchObject({ statusCode: 404 });
+    expect(readFile).not.toHaveBeenCalled();
+  });
+
+  it("is a 404 for a message that doesn't exist", async () => {
+    const { service, commentRepo, readFile } = withFiles();
+    commentRepo.findById.mockResolvedValue(null);
+
+    await expect(service.readAttachmentForStaff(plainUser, "fb-1", "c-9", 0)).rejects.toMatchObject({ statusCode: 404 });
+    expect(readFile).not.toHaveBeenCalled();
+  });
+
+  it("keeps product-tier staff out of an IT-support-owned ticket", async () => {
+    const { service, feedbackRepo, readFile } = withFiles();
+    feedbackRepo.findById.mockResolvedValue(supportOwnedTicket);
+
+    await expect(service.readAttachmentForStaff(admin, "fb-2", "c-1", 0)).rejects.toMatchObject({ statusCode: 404 });
+    expect(readFile).not.toHaveBeenCalled();
+  });
+
+  it("lets the company's IT support read it, and no other company", async () => {
+    const { service, feedbackRepo, commentRepo, readFile } = withFiles();
+    feedbackRepo.findById.mockResolvedValue(supportOwnedTicket);
+    commentRepo.findById.mockResolvedValue({ ...thread, feedbackId: "fb-2" });
+
+    await expect(service.readAttachmentForStaff(otherSupporter, "fb-2", "c-1", 0)).resolves.toMatchObject({ fileName: "quote.pdf" });
+
+    const outsider = { id: "sup-9", role: UserRole.IT_SUPPORT, clientCompanyId: "company-2" };
+    await expect(service.readAttachmentForStaff(outsider, "fb-2", "c-1", 0)).rejects.toMatchObject({ statusCode: 404 });
+    expect(readFile).toHaveBeenCalledTimes(1);
   });
 });

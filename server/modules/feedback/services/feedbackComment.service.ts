@@ -280,6 +280,24 @@ export class FeedbackCommentService {
     return this.commentRepo.findByFeedback(feedbackId);
   }
 
+  // The bytes of one file in a ticket's thread, for staff to open in the web
+  // app: the storage account can block public links to PDFs and zips, so the
+  // server reads the file (StorageService.readFile) after the same access
+  // check as the thread itself. A thread file has no id of its own: it's the
+  // n-th attachment of its message.
+  async readAttachmentForStaff(actor: Actor, feedbackId: string, commentId: string, index: number) {
+    await this.loadForStaff(actor, feedbackId, { forWrite: false });
+    const comment = await this.commentRepo.findById(commentId);
+    const file = comment && comment.feedbackId === feedbackId ? comment.attachments[index] : undefined;
+    if (!file) throw new AppError("Attachment not found", 404);
+    const { buffer, mimeType } = await this.storage.readFile({
+      url: file.url,
+      publicId: file.publicId,
+      mimeType: file.mimeType,
+    });
+    return { buffer, mimeType, fileName: file.name };
+  }
+
   async addForStaff(
     actor: Actor,
     feedbackId: string,

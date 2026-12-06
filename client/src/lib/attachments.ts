@@ -32,6 +32,12 @@ export function isImageAttachment(a: { mimeType?: string | null; fileName?: stri
   return /\.(png|jpe?g|webp|gif)$/i.test(a.fileName ?? a.name ?? "")
 }
 
+// The storage account can block public links to PDFs and zips, so those are
+// opened through the API (lib/openAttachment) instead of their storage link.
+export function needsApiDownload(fileName: string | null | undefined): boolean {
+  return /\.(pdf|zip)$/i.test(fileName ?? "")
+}
+
 // A short label for a file tile: "ZIP", "PDF", "LOG", …
 export function fileBadge(name: string): string {
   const ext = /\.([a-z0-9]{1,5})$/i.exec(name)?.[1]

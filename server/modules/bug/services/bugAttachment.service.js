@@ -27,6 +27,24 @@ class BugAttachmentService {
     return this.attachmentRepo.findByBug(bugId);
   }
 
+  // The bytes of one attachment, for the web app to open itself (the session
+  // replay player, PDFs and zips): the storage account can block public links
+  // to those, so the server reads the file (StorageService.readFile) after the
+  // same access check as the list.
+  async readAttachment(actor, bugId, attachmentId) {
+    await this.bugService.getAccessible(actor, bugId);
+    const attachment = await this.attachmentRepo.findById(attachmentId);
+    if (!attachment || attachment.bugId !== bugId) {
+      throw new AppError("Attachment not found", 404);
+    }
+    const { buffer, mimeType } = await this.storage.readFile({
+      url: attachment.fileUrl,
+      publicId: attachment.filePublicId,
+      mimeType: attachment.mimeType,
+    });
+    return { buffer, mimeType, fileName: attachment.fileName };
+  }
+
   // files: array of { buffer, originalname, mimetype, size } (multer memory files)
   async uploadAttachments(actor, bugId, files) {
     const bug = await this.bugService.getAccessible(actor, bugId);

@@ -1,5 +1,5 @@
 // endpoints/bug.endpoints.ts
-import { wrapCall, uploadCall } from "@/transport/http"
+import { wrapCall, uploadCall, fetchBytes } from "@/transport/http"
 import type {
   Bug,
   BugAttachment,
@@ -44,6 +44,10 @@ export const BugAttachmentEndpoints = {
     uploadCall<BugAttachment[]>(`/api/v1/bugs/${bugId}/attachments`, files, "images"),
   remove: (bugId: string, attachmentId: string) =>
     wrapCall<null>("DELETE", `/api/v1/bugs/${bugId}/attachments/${attachmentId}`),
+  // The file itself, read by the API (storage can block public links to zips and PDFs).
+  filePath: (bugId: string, attachmentId: string) => `/api/v1/bugs/${bugId}/attachments/${attachmentId}/file`,
+  bytes: (bugId: string, attachmentId: string) =>
+    fetchBytes(`/api/v1/bugs/${bugId}/attachments/${attachmentId}/file`),
 }
 
 export const BugCommentEndpoints = {

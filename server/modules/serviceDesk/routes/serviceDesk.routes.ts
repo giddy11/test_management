@@ -121,6 +121,15 @@ router.post(
   validate(requestIdSchema),
   C.uploadAttachments
 );
+// The file itself, read by the server (public links to zips and PDFs can be
+// blocked by the storage account). Same people as may open the request.
+router.get(
+  "/requests/:id/attachments/:attachmentId/file",
+  authMiddleware,
+  requireAny(CREATE, WORK, MANAGE),
+  validate(attachmentParamsSchema),
+  C.downloadAttachment
+);
 router.delete(
   "/requests/:id/attachments/:attachmentId",
   authMiddleware,

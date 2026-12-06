@@ -7,7 +7,9 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
+import { FileLink } from "@/components/shared/FileLink"
 import { When } from "@/components/serviceDesk/RequestBits"
+import { ServiceDeskEndpoints } from "@/endpoints/serviceDesk.endpoints"
 import { useDeleteRequestFile, useUploadRequestFiles } from "@/hooks/useServiceDesk"
 import { ApiError } from "@/transport/http"
 import type { RequestAttachment } from "@/types/serviceDesk.types"
@@ -126,15 +128,15 @@ export function RequestAttachments({
           <ul className="grid gap-2 sm:grid-cols-2">
             {files.map((f) => (
               <li key={f.id} className="flex items-center gap-3 rounded-md border p-2">
-                <a href={f.fileUrl} target="_blank" rel="noreferrer" className="shrink-0">
+                <FileLink fileName={f.fileName} href={f.fileUrl} apiPath={ServiceDeskEndpoints.attachmentFilePath(requestId, f.id)} className="shrink-0">
                   {f.isImage ? (
                     <img src={f.fileUrl} alt={f.fileName} className="size-12 rounded object-cover" />
                   ) : (
                     <span className="flex size-12 items-center justify-center rounded bg-muted"><FileText className="size-5 text-muted-foreground" /></span>
                   )}
-                </a>
+                </FileLink>
                 <div className="min-w-0 flex-1">
-                  <a href={f.fileUrl} target="_blank" rel="noreferrer" className="block truncate text-sm hover:underline">{f.fileName}</a>
+                  <FileLink fileName={f.fileName} href={f.fileUrl} apiPath={ServiceDeskEndpoints.attachmentFilePath(requestId, f.id)} className="block max-w-full truncate text-sm hover:underline">{f.fileName}</FileLink>
                   <p className="truncate text-xs text-muted-foreground">
                     {f.uploadedBy?.name ?? "Someone"} · <When at={f.createdAt} /> {f.fileSizeBytes ? `· ${prettySize(f.fileSizeBytes)}` : ""}
                   </p>

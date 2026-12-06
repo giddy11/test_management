@@ -32,10 +32,11 @@ const pick = <T extends string>(value: string | null, allowed: readonly T[]): T 
   allowed.includes(value as T) ? (value as T) : undefined
 
 // What each state is called on each side: an assignee finishes work, a
-// reporter sees theirs resolved.
+// reporter sees theirs resolved. "Open" on both: it covers everything not yet
+// resolved, from a bug nobody has looked at to one being fixed right now.
 const STATE_LABEL: Record<WorkSide, Record<WorkState | "all", string>> = {
   assigned: { open: "Open", waiting: "Waiting on you", done: "Done", all: "All" },
-  reported: { open: "In progress", waiting: "Waiting on you", done: "Resolved", all: "All" },
+  reported: { open: "Open", waiting: "Waiting on you", done: "Resolved", all: "All" },
 }
 
 const EMPTY: Record<WorkSide, Record<WorkState | "all", string>> = {
@@ -46,7 +47,7 @@ const EMPTY: Record<WorkSide, Record<WorkState | "all", string>> = {
     all: "Nothing has been assigned to you yet.",
   },
   reported: {
-    open: "Nothing you reported is still being worked on.",
+    open: "Nothing you reported is still open.",
     waiting: "Nothing is waiting on you: no fixes to confirm, no questions to answer, no guides to refresh.",
     done: "Nothing you reported has been resolved yet.",
     all: "You haven't reported anything yet.",
@@ -65,8 +66,7 @@ const GUIDE_STATUS_META: Record<string, { label: string; badge: string }> = {
   not_started: { label: "Not started", badge: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
   in_progress: { label: "In progress", badge: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
   retest: { label: "Retest needed", badge: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300" },
-  // A guide you wrote that testers have started on. Not "In progress": that's
-  // already what the Reported tab calls every open item.
+  // A guide you wrote that testers have started on.
   testing: { label: "Testing", badge: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
   // The code changed since the guide was written (the guides list's badge).
   needs_update: { label: "Code changed", badge: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300" },

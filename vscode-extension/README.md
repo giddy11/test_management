@@ -45,7 +45,18 @@ Settings (**Settings → ServiceDesk4u**):
 | `servicedesk4u.test.appUrl` | `http://localhost:5173` | Test environment web app |
 | `servicedesk4u.maxSteps` | `40` | Most steps per guide (5–80) |
 
-Commands: *ServiceDesk4u: Generate testing guide*, *Stop generating*, *Sign in*, *Sign out*, *Switch environment*, *Show log* (every step is also written to the **ServiceDesk4u** output channel).
+Commands: *ServiceDesk4u: Open the prompt generator*, *Generate an AI prompt from the selection*, *ServiceDesk4u: Generate testing guide*, *Stop generating*, *Sign in*, *Sign out*, *Switch environment*, *Show log* (every step is also written to the **ServiceDesk4u** output channel).
+
+## Prompt generator: a prompt for your own AI agent
+
+The **Prompt generator** view builds a ready-to-paste prompt for the AI coding agent you already use (Claude Code, Cursor, GitHub Copilot, Windsurf, ChatGPT). It runs **on your machine**: no AI provider, no credits, no network, and it works without signing in.
+
+1. Pick what you need: **Bug Fix, New Feature, Code Refactoring, Code Review, Performance Optimization, Testing, Documentation, Code Explanation, Database Changes** or **Custom Task**. Each has its own few fields; the optional ones can stay empty.
+2. Choose what workspace context goes in. Nothing is added unless it is ticked: the **selected code**, the **active file**, **related files** you add, the **errors and warnings** VS Code shows for the active file, the **tech stack and commands** (read from `package.json`, `pyproject.toml`, `go.mod` and the like; nothing is run), and the **structure and project guidance** (folders, module layout, `CLAUDE.md`, `AGENTS.md`, `.cursorrules`…). Files are linked in the tool's own syntax (`@path` for Claude Code, Cursor and Windsurf, `#file:path` for Copilot), never pasted whole. Secret files (`.env`, keys…) are never included.
+3. Click **Generate prompt**. Every prompt has an Objective, Context, Instructions, Constraints and Deliverables, and tells the agent to understand the code first, follow its conventions, avoid unrelated changes, find the root cause, reuse what exists, implement rather than only explain, add and run tests, and report files changed, assumptions and open issues. A review or an explanation is read-only, and says so.
+4. **Copy prompt**, **Edit** it first, change the **Detail** (concise, standard, thorough) or **Regenerate** after changing the inputs. Prompts can be saved as templates per category.
+
+**Generate AI fix prompt** on a bug (and **AI prompt** on a feature request) opens the generator already filled in: the title, description, steps, expected and actual behaviour, the error found in the report, and, if the bug agent or Feature Fit has run, its findings, relevant files and failing tests. In the editor, right-click selected code and choose **Generate an AI prompt from the selection**.
 
 ## Using a test environment
 
@@ -177,6 +188,8 @@ Requirements:
 | `src/bugs/runners.ts` | Finds and runs the test runners (no shell), reads their reports |
 | `src/bugs/safety.ts`, `src/bugs/testTooling.ts` | What each mode may change; what Set up tests may install, and how |
 | `media/panel.js`, `media/panel.css` | The sidebar's UI (plain DOM, themed with VS Code's colours) |
+| `src/prompts/` | The prompt generator, free of VS Code APIs: `templates/*.ts` (one file per category), `template.ts` (the baseline rules), `build.ts` (assembly), `stack.ts` (what the folder says about itself), `sources.ts` (from a bug or feature request), `session.ts` (state and actions) |
+| `src/vscode/promptPanel.ts`, `media/prompts.js` | The prompt generator's view: the editor adapter and the UI |
 
 Server side: `server/modules/testGuide/domain/guideAgentPrompt.ts` (system prompt and step format), `services/guideAgent.service.ts`, route `POST /api/v1/test-guides/agent/step`.
 

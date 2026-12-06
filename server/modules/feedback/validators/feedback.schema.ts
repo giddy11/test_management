@@ -164,6 +164,15 @@ export const fetchFeedbackCommentsSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
 });
 
+// One file in a message: a message's attachments are numbered from 0.
+export const commentAttachmentFileSchema = z.object({
+  params: z.object({
+    id: z.string().uuid(),
+    commentId: z.string().min(1).max(128),
+    index: z.coerce.number().int().min(0).max(20),
+  }),
+});
+
 export const addFeedbackCommentSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
   body: z.object({

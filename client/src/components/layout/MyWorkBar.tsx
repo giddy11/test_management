@@ -1,7 +1,7 @@
 // components/layout/MyWorkBar.tsx — a slim strip under the app header, on every
 // page, showing the person's own work at a glance:
 //
-//   (ring) Assigned to you  5 open · 12 done   Tickets 2  Bugs 3  |  You reported  ● 2 waiting on you · 3 in progress · 9 resolved   My work ↗
+//   (ring) Assigned to you  5 open · 12 done   Tickets 2  Bugs 3  |  You reported  ● 2 waiting on you · 3 open · 9 resolved   My work ↗
 //
 // Every number is a link that opens the matching list (the My work page,
 // already filtered) in a new tab, so nobody loses their place. Hidden entirely
@@ -171,7 +171,7 @@ function ReportedSection({ rows }: { rows: KindCounts[] }) {
                 <span>{WORK_KIND_LABELS[r.kind].many}</span>
                 <span className="tabular-nums">
                   {r.waiting > 0 && `${r.waiting} waiting on you · `}
-                  {r.open} in progress · {r.done} resolved
+                  {r.open} open · {r.done} resolved
                 </span>
               </li>
             ))}
@@ -195,7 +195,7 @@ function ReportedSection({ rows }: { rows: KindCounts[] }) {
       )}
       {t.waiting > 0 && <span className="text-muted-foreground/60" aria-hidden>·</span>}
       <NewTabLink to={myWorkHref({ side: "reported", state: "open" })} cy="my-work-reported-open">
-        {t.open} in progress
+        {t.open} open
       </NewTabLink>
       <span className="text-muted-foreground/60" aria-hidden>·</span>
       <NewTabLink to={myWorkHref({ side: "reported", state: "done" })} cy="my-work-reported-done">
