@@ -23,7 +23,13 @@ New in v4:
 - **It picks the project for you, and warns about the wrong one.** On every page that files something, the project is picked by itself: first a project that lists the site (team leads add a project's websites on its page in the web app), then the one you last used on that site, then the project the site's recent bugs were filed in. If you pick a project that lists other websites, a warning says so, and **Create bug**, **File bugs** and **Save test case** ask before going ahead. See [Which project](#which-project).
 - **Run a test case with AI.** In the Runs tab, **🤖 Run with AI** has an AI agent carry out the case on the page in front of you, clicking, typing and choosing like a tester, and say whether it passed. You watch it work, it asks before anything that can't be undone, and you decide whether to save its verdict. See [Running a case with AI](#running-a-case-with-ai).
 
-**Status:** v0.4.2. v0.3.0 was submitted to the Chrome Web Store; 0.3.1 added Microsoft Edge (see [Microsoft Edge](#microsoft-edge)); 0.4.0 adds **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first; 0.4.1 waits up to 3 minutes for each Run with AI action and shows the wait; 0.4.2 keeps the session replay from the moment recording was turned on (surviving page loads, reset when the site is turned off) and can show response bodies in the browser log. It also records the screen during an exploratory session; sharing that video to a project needs the server's `/api/v1/flow-videos` and migration `1783870000000-AddFlowVideos`.
+**Status:** v0.3.1. v0.3.0 was submitted to the Chrome Web Store. 0.3.1 is the next upload, to both stores, and has everything since:
+- Microsoft Edge (see [Microsoft Edge](#microsoft-edge)).
+- **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first. It waits up to 3 minutes for each action and shows the wait.
+- The session replay from the moment recording was turned on (surviving page loads, reset when the site is turned off), and response bodies in the browser log.
+- **Record a flow video** (with your voice, if you like) and screen recording in exploratory sessions. Saving a video to a project needs the server's `/api/v1/flow-videos` and migration `1783870000000-AddFlowVideos`.
+
+(Versions 0.4.0–0.4.2 were built while this was in progress but never uploaded; the numbering went back to 0.3.1 so the stores get the next number after 0.3.0.)
 
 ## Using it
 

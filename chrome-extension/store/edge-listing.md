@@ -5,7 +5,7 @@ page by page. The images are in `store/out/edge/` (`node store/render.mjs edge` 
 
 ## Packages
 
-Upload `servicedesk4u-chrome-0.4.2.zip` (from `npm run package`). It's the same zip the Chrome Web Store takes:
+Upload `servicedesk4u-chrome-0.3.1.zip` (from `npm run package`). It's the same zip the Chrome Web Store takes:
 Edge runs Chrome extensions as they are.
 
 ## Availability
