@@ -11,6 +11,8 @@ import { GUEST_VIEW_KEY, getGuestEmailSession, getSavedGuestTickets, setGuestMod
 import { productBox } from "../shared/guestProduct";
 import { type GuestTicketsView, mountGuestTickets } from "../shared/guestTickets";
 import { PENDING_SITE_KEY, send, type SiteStatus } from "../shared/messages";
+import { recordEverySiteButton } from "../shared/recordEverywhere";
+import { EVERY_SITE } from "../shared/settings";
 
 type GuestTab = "report" | "tickets";
 
@@ -132,7 +134,7 @@ export async function mountGuest(root: HTMLElement, onTeamSignIn: () => void): P
           "div",
           { class: "card soft stack small" },
           h("strong", {}, "How it works"),
-          h("div", {}, "1. Turn on recording above to automatically capture network requests, responses, console errors and a session replay — or record a screen video on the report page."),
+          h("div", {}, "1. Failed requests on the page are attached for you. Turn recording on above to also catch console errors, responses and a replay — or record a screen video on the report page."),
           h("div", {}, "2. Say what it's about in your own words. The AI can write it up clearly for you."),
           h("div", {}, "3. See status updates and reply to the support team in the My tickets tab above.")
         ),
@@ -222,7 +224,7 @@ async function renderGuestSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise
         h(
           "div",
           { class: "grow" },
-          h("div", {}, h("span", { class: "badge ok" }, site.replay ? "● Recording + replay" : "● Recording"), " ", h("strong", {}, host)),
+          h("div", {}, h("span", { class: "badge ok" }, site.replay ? "● Recording + replay" : "● Recording"), " ", h("strong", {}, site.everywhere ? "every site" : host)),
           h("div", { class: "muted small" }, `${errors} error${errors === 1 ? "" : "s"} · ${failedRequests} failed request${failedRequests === 1 ? "" : "s"} · ${steps} step${steps === 1 ? "" : "s"}${replayLength}`)
         ),
         h(
@@ -230,11 +232,11 @@ async function renderGuestSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise
           {
             class: "small",
             onclick: async () => {
-              await send({ type: "site:disable", pattern });
+              await send({ type: "site:disable", pattern: site.everywhere ? EVERY_SITE : pattern });
               void renderGuestSite(card, tab);
             },
           },
-          "Turn off"
+          site.everywhere ? "Turn off everywhere" : "Turn off"
         )
       )
     );
@@ -271,6 +273,7 @@ async function renderGuestSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise
         h("div", { class: "muted small" }, "Captures network requests & responses, console errors and a session replay in your browser so you can attach them to reports.")
       ),
       turnOn
-    )
+    ),
+    h("div", { class: "row between small", style: "margin-top:6px" }, h("span", { class: "muted" }, "Or catch errors on every site you use:"), recordEverySiteButton({ tabId: tab.id, label: "Every site", onDone: () => void renderGuestSite(card, tab) }))
   );
 }

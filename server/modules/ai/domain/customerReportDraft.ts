@@ -16,7 +16,7 @@
 import { z } from "zod";
 import { fit, looseList, looseText } from "./lenient";
 import { inert, joinSections, section } from "./prompt";
-import { ANSWERS_RULE, answersSection, currentFormSection, projectSection, UNTRUSTED_RULE, type FollowUpAnswer } from "./draftContext";
+import { ANSWERS_RULE, answersSection, currentFormSection, NO_DEVTOOLS_RULE, projectSection, UNTRUSTED_RULE, type FollowUpAnswer } from "./draftContext";
 
 export const CUSTOMER_REPORT_TYPES = ["bug", "feature_request", "complaint"] as const;
 export type CustomerReportType = (typeof CUSTOMER_REPORT_TYPES)[number];
@@ -83,7 +83,11 @@ Refine, don't invent. Use only what the customer told you (in <user_words>, <cur
 
 ${SECTIONS[type]}
 
-${type === "bug" ? "The browser log is technical background for the team: mention only the errors that clearly relate to the problem, briefly, and never paste the whole log. " : ""}Keep the description under about 2,000 characters. Write plain text, shown exactly as typed: no Markdown (no #, ** or links); short \"- \" or numbered lists are fine.
+The browser log in <browser_log> is technical background for the team: mention only the errors that clearly relate to the problem, briefly, and never paste the whole log.
+
+${NO_DEVTOOLS_RULE}
+
+Keep the description under about 2,000 characters. Write plain text, shown exactly as typed: no Markdown (no #, ** or links); short \"- \" or numbered lists are fine.
 
 If <current_form> has content, the customer already wrote part of it: keep its facts and meaning, improve the wording, and organise it into the sections.
 

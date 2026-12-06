@@ -305,6 +305,9 @@ export interface Capture {
   page: PageInfo | null;
   log: PageLog;
   recording: boolean; // the site had recording turned on
+  // Recording was off, so the failed requests were read from the page's own
+  // timing records when the capture was taken (no console errors that way).
+  logFoundLater?: boolean;
   guide: GuideContext | null;
   selectionText: string | null; // text the tester right-clicked to report
   run: RunContext | null;

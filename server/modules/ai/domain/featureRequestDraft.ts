@@ -15,6 +15,7 @@ import { fit, looseList, looseText } from "./lenient";
 import { inert, joinSections, section } from "./prompt";
 import {
   ANSWERS_RULE,
+  NO_DEVTOOLS_RULE,
   answersSection,
   backgroundRules,
   currentFormSection,
@@ -134,6 +135,8 @@ Sections:
 - category: a short category, or empty.
 - evidenceSuggestion: what would help the team evaluate it (a mock-up, an example).
 - followUpQuestions: up to 5 questions, most important first, where the request is too vague to act on. Don't ask about things already answered.
+
+${NO_DEVTOOLS_RULE}
 
 Keep the whole write-up compact: together the sections must fit in about 2,500 characters. Write plain text — it is shown exactly as typed, so use no Markdown (no #, ** or links); short "- " lists are fine.
 

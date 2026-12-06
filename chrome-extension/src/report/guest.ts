@@ -30,7 +30,7 @@ import type { Capture } from "../shared/types";
 import type { Annotator } from "./annotate";
 import { blobToDataUrl } from "./annotate";
 import { replayZip } from "./attachments";
-import { environmentLine, hasLog, logCounts, logSummaryForAi, logText, pageAddress } from "./logText";
+import { browserLogForAi, environmentLine, hasLog, logCounts, logSummaryForAi, logText, pageAddress } from "./logText";
 
 const DESCRIPTION_MAX = 5000;
 const EXTRA_ACCEPT = "image/png,image/jpeg,image/webp,video/webm,video/mp4,video/quicktime,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.log,.har,.json,.zip";
@@ -126,9 +126,7 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
     : h(
         "div",
         { class: "muted small" },
-        c.recording
-          ? "No network requests or console errors were logged on this page yet."
-          : "Tip: turn on “Record on this site” in the extension popup to automatically capture network requests, API responses, console errors and a session replay."
+        c.recording ? "Nothing went wrong in the browser on this page: no console errors or failed requests." : "No failed requests found on this page. Turn on recording from the extension's icon to also catch console errors and a replay."
       );
 
   const replayRow = replayAvailable
@@ -216,7 +214,7 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
         form: { title: title.value.trim() || undefined, description: description.value.trim() || undefined },
         answers: answers.length ? answers : undefined,
         pageUrl: c.url ? pageAddress(c.url) : undefined,
-        browserLog: type === "bug" ? logSummaryForAi(c, 2500) || undefined : undefined,
+        browserLog: browserLogForAi(c, 2500) || undefined,
         images: images.length ? images : undefined,
       });
       title.value = d.title;

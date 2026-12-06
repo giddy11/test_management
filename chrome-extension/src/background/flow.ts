@@ -10,7 +10,7 @@
 import { putItem } from "../shared/captureStore";
 import { sitePattern } from "../shared/settings";
 import type { Flow, FlowAction, FlowActionEvent } from "../shared/types";
-import { activeSites } from "./sites";
+import { isRecording } from "./sites";
 
 export const FLOW_KEY = "flow:active";
 export const MAX_FLOW_ACTIONS = 150;
@@ -54,7 +54,7 @@ export function startFlow(tab: chrome.tabs.Tab): Promise<FlowStartReply> {
     const current = await activeFlow();
     if (current) return { ok: false, error: "A flow is already being recorded. Stop it or throw it away first." };
     const pattern = sitePattern(tab.url);
-    if (!pattern || !(await activeSites()).includes(pattern)) {
+    if (!pattern || !(await isRecording(tab.url))) {
       return { ok: false, error: "Turn recording on for this site to record a flow.", needsSite: pattern ?? undefined };
     }
     const now = Date.now();

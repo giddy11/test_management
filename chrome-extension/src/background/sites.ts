@@ -6,7 +6,7 @@
 // console errors and failed requests from page load onwards are there when a
 // bug is reported.
 import { BROWSER } from "../shared/browser";
-import { DEFAULT_SETTINGS, endpointsOf, getSettings, sitePattern } from "../shared/settings";
+import { DEFAULT_SETTINGS, EVERY_SITE, endpointsOf, getSettings, sitePattern } from "../shared/settings";
 import { forget } from "./logs";
 import { clearReplay } from "./replayStore";
 
@@ -29,9 +29,16 @@ export async function activeSites(): Promise<string[]> {
   return sites.filter((_, i) => ok[i]);
 }
 
+// On for this site, or for every site.
+const covers = (sites: string[], pattern: string) => sites.includes(pattern) || sites.includes(EVERY_SITE);
+
 export async function isRecording(url: string | undefined): Promise<boolean> {
   const pattern = url ? sitePattern(url) : null;
-  return pattern ? (await activeSites()).includes(pattern) : false;
+  return pattern ? covers(await activeSites(), pattern) : false;
+}
+
+export async function recordingEverywhere(): Promise<boolean> {
+  return (await activeSites()).includes(EVERY_SITE);
 }
 
 // The same, for what arrives many times a second from the pages. A page that
@@ -42,7 +49,7 @@ export async function isRecordingNow(url: string | undefined): Promise<boolean> 
   const pattern = url ? sitePattern(url) : null;
   if (!pattern) return false;
   if (!recent || Date.now() - recent.at > 3000) recent = { at: Date.now(), sites: await activeSites() };
-  return recent.sites.includes(pattern);
+  return covers(recent.sites, pattern);
 }
 
 export async function enableSite(pattern: string, tabId?: number): Promise<{ ok: boolean; error?: string }> {
@@ -81,14 +88,16 @@ export async function disableSite(pattern: string): Promise<void> {
   await chrome.storage.local.set({ [SITES_KEY]: sites.filter((s) => s !== pattern) });
   recent = null;
   // Give the permission back, unless the extension also needs that host to
-  // reach ServiceDesk4u itself (a test server on localhost, say).
+  // reach ServiceDesk4u itself (a test server on localhost, say). "All sites"
+  // stays: it also lets screenshots work on any page, which has its own switch
+  // in Settings.
   const settings = await getSettings();
   const apiHosts = new Set(
     [endpointsOf({ ...settings, environment: "production" }).apiUrl, endpointsOf({ ...settings, environment: "test" }).apiUrl, DEFAULT_SETTINGS.apiUrl]
       .map(sitePattern)
       .filter(Boolean)
   );
-  if (!apiHosts.has(pattern)) await chrome.permissions.remove({ origins: [pattern] }).catch(() => false);
+  if (pattern !== EVERY_SITE && !apiHosts.has(pattern)) await chrome.permissions.remove({ origins: [pattern] }).catch(() => false);
   await syncContentScripts();
 }
 
@@ -102,7 +111,8 @@ export function syncContentScripts(): Promise<void> {
 }
 
 async function syncNow(): Promise<void> {
-  const matches = await activeSites();
+  const sites = await activeSites();
+  const matches = sites.includes(EVERY_SITE) ? ["https://*/*", "http://*/*"] : sites;
   const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [HOOK_ID, RECORDER_ID] });
   if (registered.length) await chrome.scripting.unregisterContentScripts({ ids: registered.map((s) => s.id) });
   if (!matches.length) return;

@@ -8,6 +8,7 @@ import { createScreenRecordBox } from "../shared/screenRecord";
 import type { Capture } from "../shared/types";
 import { createZip } from "../shared/zip";
 import type { Annotator } from "./annotate";
+import { recordEverySiteButton } from "../shared/recordEverywhere";
 import { hasLog, logCounts, logText } from "./logText";
 
 const MAX_UPLOAD = 9_500_000; // the server takes 10 MB a file
@@ -52,14 +53,25 @@ export function attachBlock(capture: Capture, onChange: () => void): AttachBlock
           "span",
           { class: "grow" },
           `Browser log: ${plural(counts.errors, "error")}, ${plural(counts.failedRequests, "failed request")}, ${plural(counts.steps, "step")}`,
-          h("details", {}, h("summary", { class: "small" }, "See exactly what's in it"), h("pre", { class: "log" }, logText(capture)))
+          h("details", {}, h("summary", { class: "small" }, "See exactly what's in it"), h("pre", { class: "log" }, logText(capture))),
+          capture.logFoundLater
+            ? h(
+                "div",
+                { class: "stack small", style: "margin-top:4px" },
+                h("span", { class: "muted" }, "Found on the page when you reported it. Recording was off, so console errors weren't caught this time."),
+                recordEverySiteButton({ tabId: capture.tabId ?? undefined, label: "Catch errors on every site from now on" })
+              )
+            : null
         )
       )
-    : h(
-        "div",
-        { class: "muted small" },
-        capture.recording ? "Nothing was recorded on this page yet." : "No browser log: recording is off for this site. Turn it on from the toolbar icon to attach console errors, failed requests and a replay next time."
-      );
+    : capture.recording
+      ? h("div", { class: "muted small" }, "Nothing went wrong in the browser log on this page: no console errors or failed requests.")
+      : h(
+          "div",
+          { class: "stack small" },
+          h("span", { class: "muted" }, "No failed requests found on this page. Recording is off here, so console errors can't be caught."),
+          recordEverySiteButton({ tabId: capture.tabId ?? undefined, label: "Catch errors on every site from now on" })
+        );
 
   const replayRow = capture.replay
     ? h(

@@ -74,6 +74,10 @@ export function onSettingsChanged(fn: () => void): void {
 
 // "https://staging.example.com/*" — a match pattern for a page's or server's
 // site. Chrome's patterns don't carry a port, so this covers every port.
+// Recording turned on for every site at once (one switch, Chrome's "all
+// sites" access), kept in the site list like any other pattern.
+export const EVERY_SITE = "<all_urls>";
+
 export function sitePattern(url: string): string | null {
   try {
     const u = new URL(url);

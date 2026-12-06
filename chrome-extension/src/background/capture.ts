@@ -11,7 +11,7 @@
 import { BROWSER } from "../shared/browser";
 import type { CaptureReply, RetakeReply } from "../shared/messages";
 import { saveCapture, getCapture, updateCapture } from "../shared/captureStore";
-import type { Capture, EvidenceTarget, GuideContext, PageInfo, RunContext } from "../shared/types";
+import type { Capture, EvidenceTarget, GuideContext, NetworkEntry, PageInfo, RunContext } from "../shared/types";
 import type { ReplayChunk } from "../content/bridge";
 import { read } from "./logs";
 import { appendChunk, assemble } from "./replayStore";
@@ -34,13 +34,26 @@ export async function capture(tab: chrome.tabs.Tab, opts: CaptureOptions = {}): 
   const replayPromise = capturable ? replayFrom(tab.id, url) : Promise.resolve(null);
   const shot = capturable ? await screenshot(tab, Boolean(opts.fullPage)) : { dataUrl: null, fullPage: false, error: `${BROWSER} doesn't let extensions capture this kind of page.` };
 
-  const [page, browser, log, recording, replay] = await Promise.all([
+  const [page, browser, recordedLog, recording, replay] = await Promise.all([
     capturable ? pageInfo(tab.id) : Promise.resolve(null),
     browserDescription(),
     read(tab.id),
     isRecording(url),
     replayPromise,
   ]);
+  // Recording off for this site (or it found nothing yet): still attach what
+  // failed, read from the page itself. Nobody should have to open the console.
+  let log = recordedLog;
+  let logFoundLater = false;
+  if (capturable && !recordedLog.network.some((n) => n.status === 0 || n.status >= 400)) {
+    const found = await failedRequestsOnPage(tab.id);
+    if (found.length) {
+      const seen = new Set(recordedLog.network.map((n) => `${n.method} ${n.url} ${n.status}`));
+      const extra = found.filter((n) => !seen.has(`${n.method} ${n.url} ${n.status}`));
+      log = { ...recordedLog, network: [...recordedLog.network, ...extra].sort((a, b) => a.t - b.t) };
+      logFoundLater = !recording;
+    }
+  }
 
   const item: Capture = {
     id: crypto.randomUUID(),
@@ -55,6 +68,7 @@ export async function capture(tab: chrome.tabs.Tab, opts: CaptureOptions = {}): 
     page,
     log,
     recording,
+    logFoundLater,
     guide: opts.guide ?? null,
     run: opts.run ?? null,
     evidenceFor: opts.evidenceFor ?? null,
@@ -222,6 +236,43 @@ async function replayFrom(tabId: number, url: string): Promise<{ json: string; e
   }
   const kept = await assemble(tabId).catch(() => null);
   return kept && kept.events > 1 ? kept : null;
+}
+
+// The requests on the page that came back with an error (4xx/5xx), from the
+// browser's own timing records: works on any page the extension may touch
+// (activeTab after a click on the icon, the shortcut or the right-click menu),
+// with no recording set up beforehand. Only status codes the browser exposes
+// are seen (a cross-site request without Timing-Allow-Origin reports 0, so
+// those are skipped); response bodies and console errors aren't available.
+async function failedRequestsOnPage(tabId: number): Promise<NetworkEntry[]> {
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: () => {
+        type Timing = PerformanceResourceTiming & { responseStatus?: number };
+        const entries = [...performance.getEntriesByType("navigation"), ...performance.getEntriesByType("resource")] as Timing[];
+        // The timing records don't say the method: name the kind of request instead.
+        const kind = (e: Timing) => (e.initiatorType === "fetch" ? "FETCH" : e.initiatorType === "xmlhttprequest" ? "XHR" : "GET");
+        return entries
+          .filter((e) => (e.responseStatus ?? 0) >= 400)
+          .slice(-30)
+          .map((e) => {
+            let url = e.name;
+            try {
+              const u = new URL(e.name);
+              url = `${u.origin}${u.pathname}`;
+            } catch {
+              /* keep as is */
+            }
+            return { t: Math.round(performance.timeOrigin + e.startTime), method: kind(e), url, status: e.responseStatus ?? 0, ms: Math.round(e.duration) };
+          });
+      },
+    });
+    return (result?.result as NetworkEntry[] | undefined) ?? [];
+  } catch {
+    return [];
+  }
 }
 
 async function pageInfo(tabId: number): Promise<PageInfo | null> {

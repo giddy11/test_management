@@ -10,6 +10,7 @@ export const PENDING_SITE_KEY = "pendingSite";
 export interface SiteStatus {
   pattern: string | null; // null: a page the extension can't record (chrome://, the Web Store, a file)
   enabled: boolean; // recording is on for this site
+  everywhere: boolean; // ...because it's on for every site
   counts: { errors: number; failedRequests: number; steps: number };
   replay: boolean; // a session replay is being kept on this tab
   replaySeconds: number; // how much of it, from the first moment kept to the last (0: none yet)

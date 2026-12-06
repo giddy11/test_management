@@ -6,7 +6,7 @@ import { PENDING_SITE_KEY, type Message, type Replies, type SiteStatus } from ".
 import { onAuthChanged } from "../shared/api";
 import { STORE_PAGE } from "../shared/browser";
 import { saveDraft } from "../shared/captureStore";
-import { getSettings, onSettingsChanged, sitePattern } from "../shared/settings";
+import { EVERY_SITE, getSettings, onSettingsChanged, sitePattern } from "../shared/settings";
 import { scanAccessibility } from "./a11y";
 import { refreshBadge } from "./badge";
 import { capture, retake } from "./capture";
@@ -221,10 +221,11 @@ async function siteStatus(tabId: number): Promise<SiteStatus> {
   const tab = await chrome.tabs.get(tabId);
   const pattern = tab.url ? sitePattern(tab.url) : null;
   const restricted = !pattern || STORE_PAGE.test(tab.url ?? "");
-  if (restricted) return { pattern: null, enabled: false, counts: { errors: 0, failedRequests: 0, steps: 0 }, replay: false, replaySeconds: 0 };
+  if (restricted) return { pattern: null, enabled: false, everywhere: false, counts: { errors: 0, failedRequests: 0, steps: 0 }, replay: false, replaySeconds: 0 };
   const [sites, settings] = await Promise.all([activeSites(), getSettings()]);
-  const enabled = sites.includes(pattern);
+  const everywhere = sites.includes(EVERY_SITE);
+  const enabled = everywhere || sites.includes(pattern);
   const replay = enabled && settings.replay;
   const kept = replay ? await replayInfo(tabId).catch(() => null) : null;
-  return { pattern, enabled, counts: counts(await read(tabId)), replay, replaySeconds: kept?.seconds ?? 0 };
+  return { pattern, enabled, everywhere, counts: counts(await read(tabId)), replay, replaySeconds: kept?.seconds ?? 0 };
 }

@@ -20,7 +20,7 @@ import { Annotator, COLORS, blobToDataUrl, loadImage, screenshotByScreenShare, t
 import { attachBlock, type AttachBlock } from "./attachments";
 import { showDone } from "./done";
 import { buildEvidenceForm } from "./evidence";
-import { environmentLine, logSummaryForAi, pageAddress, recordedSteps } from "./logText";
+import { browserLogForAi, environmentLine, logSummaryForAi, pageAddress, recordedSteps } from "./logText";
 import { buildGuestForm } from "./guest";
 import { type GuestReportType, guestMode, setGuestMode } from "../shared/guest";
 
@@ -356,7 +356,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
   const draftButton = h("button", { class: "primary" }, "✨ Draft with AI");
   draftButton.addEventListener("click", async () => {
     if (!project.value) return showError("Choose a project first.");
-    const roughText = [rough.value.trim(), g ? `Found while testing "${g.guideTitle}", step "${g.checkTitle}". The tester noted: ${g.note}` : "", logSummaryForAi(capture)]
+    const roughText = [rough.value.trim(), g ? `Found while testing "${g.guideTitle}", step "${g.checkTitle}". The tester noted: ${g.note}` : "", browserLogForAi(capture)]
       .filter(Boolean)
       .join("\n\n")
       .slice(0, 3000);
@@ -369,7 +369,9 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
       actualBehavior: actual.value,
       environment: environment.value,
     });
-    if (!roughText && !images.length && !form.title && !form.description) return showError("Describe the problem first, in a sentence or two.");
+    // "Nothing failed" alone is not something to write a bug from.
+    const somethingSaid = Boolean(rough.value.trim() || g || logSummaryForAi(capture));
+    if (!somethingSaid && !images.length && !form.title && !form.description) return showError("Describe the problem first, in a sentence or two.");
     const answers = questions.filter((q) => q.input.value.trim()).map((q) => ({ question: q.question.slice(0, 300), answer: q.input.value.trim().slice(0, 1000) }));
 
     draftButton.disabled = true;

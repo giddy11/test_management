@@ -8,7 +8,8 @@ import { $, clear, h, openTab } from "../shared/dom";
 import { duration } from "../shared/duration";
 import { PENDING_SITE_KEY, send, type SiteStatus } from "../shared/messages";
 import { pageAware } from "../shared/pageAware";
-import { endpoints } from "../shared/settings";
+import { recordEverySiteButton } from "../shared/recordEverywhere";
+import { EVERY_SITE, endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
 import { getSavedGuestTickets, guestMode, openGuestTicketsPanel, setGuestMode } from "../shared/guest";
 import { productBox } from "../shared/guestProduct";
@@ -239,17 +240,17 @@ async function renderSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise<void
       h(
         "div",
         { class: "row between" },
-        h("div", { class: "grow" }, h("div", {}, h("span", { class: "badge ok" }, status.replay ? "● Recording + replay" : "● Recording"), " ", h("strong", {}, host)), h("div", { class: "muted small" }, `${errors} error${errors === 1 ? "" : "s"} · ${failedRequests} failed request${failedRequests === 1 ? "" : "s"} · ${steps} step${steps === 1 ? "" : "s"} so far${replayLength}`)),
+        h("div", { class: "grow" }, h("div", {}, h("span", { class: "badge ok" }, status.replay ? "● Recording + replay" : "● Recording"), " ", h("strong", {}, status.everywhere ? "every site" : host)), h("div", { class: "muted small" }, `${errors} error${errors === 1 ? "" : "s"} · ${failedRequests} failed request${failedRequests === 1 ? "" : "s"} · ${steps} step${steps === 1 ? "" : "s"} so far${replayLength}`)),
         h(
           "button",
           {
             class: "small",
             onclick: async () => {
-              await send({ type: "site:disable", pattern });
+              await send({ type: "site:disable", pattern: status.everywhere ? EVERY_SITE : pattern });
               void renderSite(card, tab);
             },
           },
-          "Turn off"
+          status.everywhere ? "Turn off everywhere" : "Turn off"
         )
       )
     );
@@ -285,7 +286,8 @@ async function renderSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise<void
       { class: "row between" },
       h("div", { class: "grow" }, h("div", {}, "Record on ", h("strong", {}, host), "?"), h("div", { class: "muted small" }, "Console errors, failed requests, your clicks and a short replay are kept in your browser and attached to bugs you report. Nothing you type is recorded.")),
       turnOn
-    )
+    ),
+    h("div", { class: "row between small", style: "margin-top:6px" }, h("span", { class: "muted" }, "Or catch errors everywhere, without turning it on per site:"), recordEverySiteButton({ tabId: tab.id, label: "Every site", onDone: () => void renderSite(card, tab) }))
   );
 }
 

@@ -12,6 +12,7 @@ import { fit, looseChoice, looseList, looseText } from "./lenient";
 import { inert, joinSections, section } from "./prompt";
 import {
   ANSWERS_RULE,
+  NO_DEVTOOLS_RULE,
   answersSection,
   backgroundRules,
   currentFormSection,
@@ -141,8 +142,10 @@ Field by field:
 - expectedBehavior / actualBehavior: only if the tester said or it's unmistakable from what they wrote. If you infer expected behaviour, list it in needsConfirmation.
 - environment: only what the tester mentioned.
 - severity and priority: a suggestion only, with severityReason. They will be checked against the project's own rules. Use "unknown" if you can't judge.
-- evidenceSuggestion: the screenshot, video or log that would help most.
-- followUpQuestions: up to 5 specific questions, most important first — for example whether an error message is shown, whether it happens every time, or whether it happens without a particular step. Don't ask about things already answered.
+- evidenceSuggestion: the screenshot or screen recording that would help most.
+- followUpQuestions: up to 5 specific questions, most important first — for example whether a message is shown on the screen, whether it happens every time, or whether it happens without a particular step. Don't ask about things already answered.
+
+${NO_DEVTOOLS_RULE} A "Browser log" paragraph in <user_words> is that log: use the errors in it that clearly relate to the problem in the description and actualBehavior, briefly.
 - needsConfirmation: every field whose content is your suggestion or inference rather than the tester's own statement.
 
 If <current_form> has content, the tester has already written part of the report: keep its facts and intent, improve the wording without changing the meaning, and fill in the gaps.

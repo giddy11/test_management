@@ -83,6 +83,20 @@ export function logSummaryForAi(c: Capture, max = 1400): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+// What the browser log says, for the AI, including when nothing failed: the
+// extension collects it by itself, so the AI never has to ask the reporter to
+// open the developer tools.
+export function browserLogForAi(c: Capture, max = 1400): string {
+  if (!/^https?:/i.test(c.url)) return "";
+  const how = c.recording ? "recorded automatically by the extension" : "read from the page automatically by the extension when the report was made; console errors weren't recorded";
+  const summary = logSummaryForAi(c, max);
+  if (summary) return `Browser log (${how}):
+${summary}`;
+  return c.recording
+    ? "Browser log (recorded automatically by the extension): no console errors and no failed requests."
+    : "Browser log (read from the page automatically by the extension): no failed requests. Console errors weren't recorded.";
+}
+
 // The recorded steps as "Steps to reproduce" lines: the last ones from the
 // page the bug was found on and just before it.
 export function recordedSteps(c: Capture, max = 15): string[] {

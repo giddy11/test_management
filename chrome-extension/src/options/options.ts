@@ -5,7 +5,7 @@
 import { SHORTCUTS_URL } from "../shared/browser";
 import { $, clear, h } from "../shared/dom";
 import { send } from "../shared/messages";
-import { DEFAULT_SETTINGS, cleanUrl, getSettings, saveSettings, sitePattern, type EnvironmentName, type Settings } from "../shared/settings";
+import { DEFAULT_SETTINGS, EVERY_SITE, cleanUrl, getSettings, saveSettings, sitePattern, type EnvironmentName, type Settings } from "../shared/settings";
 
 const form = $<HTMLFormElement>("#env-form");
 const status = $("#env-status");
@@ -114,7 +114,7 @@ async function renderSites(): Promise<void> {
       h(
         "div",
         { class: "site" },
-        h("span", {}, pattern.replace(/\/\*$/, "")),
+        h("span", {}, pattern === EVERY_SITE ? "Every site" : pattern.replace(/\/\*$/, "")),
         h(
           "button",
           {
