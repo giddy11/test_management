@@ -97,6 +97,8 @@ export function WhatsAppTicketLookup({ title, onClose, onBack, initialEmail }: P
   const [email, setEmail] = useState(() => initialEmail ?? loadSession()?.email ?? "")
   const [code, setCode] = useState("")
   const [busy, setBusy] = useState(false)
+  const [resending, setResending] = useState(false)
+  const [resentNotice, setResentNotice] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ticket, setTicket] = useState<MyTicket | null>(null)
   const [verifiedCode, setVerifiedCode] = useState("")
@@ -159,11 +161,27 @@ export function WhatsAppTicketLookup({ title, onClose, onBack, initialEmail }: P
       }
       await FeedbackEndpoints.requestMyTicketsCode(trimmedEmail)
       setCode("")
+      setResentNotice(false)
       setStep("code")
     } catch (e) {
       setError(errorMessage(e, "Couldn't send a code — try again shortly."))
     } finally {
       setBusy(false)
+    }
+  }
+
+  const handleResendCode = async () => {
+    if (resending || busy) return
+    setResending(true)
+    setError(null)
+    setResentNotice(false)
+    try {
+      await FeedbackEndpoints.requestMyTicketsCode(trimmedEmail)
+      setResentNotice(true)
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't resend the code — try again shortly."))
+    } finally {
+      setResending(false)
     }
   }
 
@@ -449,16 +467,31 @@ export function WhatsAppTicketLookup({ title, onClose, onBack, initialEmail }: P
               autoFocus
               className={cn(WHATSAPP_FIELD_CLASS, "tracking-[0.3em]")}
             />
-            <button
-              type="button"
-              onClick={() => {
-                setStep("find")
-                setError(null)
-              }}
-              className="text-[11px] text-[#075e54] underline-offset-2 hover:underline"
-            >
-              Use a different email or ticket
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setStep("find")
+                  setError(null)
+                  setResentNotice(false)
+                }}
+                className="text-[11px] text-[#075e54] underline-offset-2 hover:underline"
+              >
+                Use a different email or ticket
+              </button>
+              <button
+                type="button"
+                disabled={resending || busy}
+                onClick={() => void handleResendCode()}
+                data-cy="whatsapp-lookup-resend"
+                className="text-[11px] font-medium text-[#075e54] underline-offset-2 hover:underline disabled:opacity-50"
+              >
+                {resending ? "Sending…" : "Resend code"}
+              </button>
+            </div>
+            {resentNotice && !error && (
+              <p className="text-[11px] text-emerald-700">A new code has been sent to {trimmedEmail}.</p>
+            )}
           </div>
         )}
         {error && <p className="text-[11px] text-red-600">{error}</p>}

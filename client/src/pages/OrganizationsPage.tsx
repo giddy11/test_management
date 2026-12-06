@@ -4,7 +4,9 @@
 // entity — each row is a group of users sharing an organizationId, named
 // after the org owner's company name (best effort, see useOrganizations).
 import { useEffect, useState } from "react"
-import { Building2 } from "lucide-react"
+import { Building2, MailPlus } from "lucide-react"
+import { toast } from "sonner"
+import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import {
@@ -16,7 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { InlineLoader } from "@/components/shared/PageLoader"
-import { useOrganizations } from "@/hooks/useOrganizations"
+import { useOrganizations, useResendOrgOwnerVerification } from "@/hooks/useOrganizations"
 import { useDebounce } from "@/hooks/useDebounce"
 import { useAuth } from "@/contexts/AuthContext"
 import { can } from "@/lib/can"
@@ -31,8 +33,10 @@ export default function OrganizationsPage() {
   const debouncedSearch = useDebounce(search, 300)
   const [page, setPage] = useState(1)
   const [managing, setManaging] = useState<OrganizationSummary | null>(null)
+  const [resendingOrgId, setResendingOrgId] = useState<string | null>(null)
   const { user } = useAuth()
   const canManagePlans = can(user?.permissions, "subscription.manage")
+  const resendVerification = useResendOrgOwnerVerification()
 
   useEffect(() => setPage(1), [debouncedSearch])
 
@@ -43,6 +47,16 @@ export default function OrganizationsPage() {
   })
 
   const organizations = data?.data ?? []
+
+  const handleResendVerification = (org: OrganizationSummary) => {
+    setResendingOrgId(org.organizationId)
+    resendVerification.mutate(org.organizationId, {
+      onError: (e) =>
+        toast.error(e instanceof Error ? e.message : "Could not resend verification email"),
+      onSuccess: () => toast.success(`Verification email sent to ${org.ownerEmail}`),
+      onSettled: () => setResendingOrgId(null),
+    })
+  }
 
   return (
     <div className="space-y-6">
@@ -104,8 +118,33 @@ export default function OrganizationsPage() {
                   </span>
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  <div>{org.ownerName}</div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span>{org.ownerName}</span>
+                    {!org.ownerEmailVerified && (
+                      <Badge
+                        variant="outline"
+                        className="border-amber-500/40 text-[10px] text-amber-600 dark:text-amber-400"
+                        data-cy="org-owner-unverified"
+                      >
+                        Unverified
+                      </Badge>
+                    )}
+                  </div>
                   <div className="text-xs">{org.ownerEmail}</div>
+                  {!org.ownerEmailVerified && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="mt-1 -ml-2 h-6 px-2 text-xs text-primary"
+                      disabled={resendingOrgId === org.organizationId}
+                      onClick={() => handleResendVerification(org)}
+                      data-cy="org-resend-verification"
+                    >
+                      <MailPlus className="mr-1 size-3" />
+                      {resendingOrgId === org.organizationId ? "Sending…" : "Resend verification"}
+                    </Button>
+                  )}
                 </TableCell>
                 <TableCell className="text-right">{org.userCount}</TableCell>
                 <TableCell className="text-right">{org.projectCount}</TableCell>

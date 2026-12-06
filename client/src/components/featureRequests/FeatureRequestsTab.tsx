@@ -27,6 +27,7 @@ import { FeatureRequestRow } from "@/components/featureRequests/FeatureRequestRo
 import { FeatureRequestFormDialog } from "@/components/featureRequests/FeatureRequestFormDialog"
 import { useBulkAssignFeatureRequests, useFeatureRequests } from "@/hooks/useFeatureRequests"
 import { useProject } from "@/hooks/useProjects"
+import { useAccessSettings } from "@/hooks/useAccess"
 import { useTicketLinkSummary } from "@/hooks/useTicketLinks"
 import { useLatestFeatureAssessments } from "@/hooks/useFeatureAssessments"
 import { OpportunityMatrix } from "@/components/featureRequests/FeatureFit"
@@ -67,6 +68,7 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const { user, can } = useAuth()
   const { data: project } = useProject(projectId)
+  const { data: accessSettings } = useAccessSettings(!canManage)
   const bulkAssign = useBulkAssignFeatureRequests()
 
   useEffect(() => setSelectedIds(new Set()), [projectId])
@@ -279,6 +281,8 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
                   request={r}
                   links={linkSummary?.[r.id]}
                   canManage={canManage}
+                  currentUserId={user?.id}
+                  reportersChangeStatus={accessSettings?.reportersChangeStatus === true}
                   fit={fitByRequest?.[r.id]}
                   selected={selectedIds.has(r.id)}
                   onToggleSelect={toggleSelect}

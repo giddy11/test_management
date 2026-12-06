@@ -52,6 +52,13 @@ router.patch(
   validate(updateUserSchema),
   UserController.update
 );
+router.post(
+  "/:id/resend-verification",
+  authMiddleware,
+  requireAny("user.update", "user.create"),
+  validate(idParamSchema),
+  UserController.resendVerification
+);
 router.delete(
   "/:id",
   authMiddleware,

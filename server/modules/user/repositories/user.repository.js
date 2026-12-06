@@ -165,7 +165,7 @@ class UserRepository {
         GROUP BY organization_id
       ) org
       JOIN LATERAL (
-        SELECT id, email, first_name, last_name, company_name
+        SELECT id, email, first_name, last_name, company_name, is_email_verified
         FROM users u2
         WHERE u2.organization_id = org.organization_id
         ORDER BY u2.created_at ASC, u2.id ASC
@@ -192,7 +192,8 @@ class UserRepository {
         owner.email AS owner_email,
         owner.first_name AS owner_first_name,
         owner.last_name AS owner_last_name,
-        owner.company_name AS company_name
+        owner.company_name AS company_name,
+        owner.is_email_verified AS owner_email_verified
       ${fromClause}
       ORDER BY org.created_at DESC
       LIMIT $${limitIdx} OFFSET $${offsetIdx}

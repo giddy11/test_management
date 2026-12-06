@@ -4,7 +4,8 @@ import { TableCell, TableRow } from "@/components/ui/table"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { PresenceDot } from "@/components/shared/PresenceDot"
-import { BugSeverityBadge, BugPriorityBadge, BugStatusBadge } from "@/components/shared/StatusBadge"
+import { BugSeverityBadge, BugPriorityBadge } from "@/components/shared/StatusBadge"
+import { BugStatusSelect } from "@/components/bugs/BugStatusSelect"
 import { FixOrderInput } from "@/components/bugs/FixOrderInput"
 import { RepeatBadges } from "@/components/tickets/RepeatBadges"
 import { BugCodeBadge } from "@/components/bugs/BugCodeChecks"
@@ -21,6 +22,8 @@ export const BugRow = memo(function BugRow({
   links,
   codeChecks,
   canManage,
+  currentUserId,
+  reportersChangeStatus = false,
   selected = false,
   onToggleSelect,
 }: {
@@ -29,10 +32,13 @@ export const BugRow = memo(function BugRow({
   // What developers found when they ran the VS Code extension on it.
   codeChecks?: LatestBugCheck[]
   canManage: boolean
+  currentUserId?: string
+  reportersChangeStatus?: boolean
   selected?: boolean
   onToggleSelect?: (id: string) => void
 }) {
   const navigate = useNavigate()
+  const isReporter = Boolean(currentUserId) && bug.reportedBy?.id === currentUserId
 
   return (
     <TableRow
@@ -67,7 +73,14 @@ export const BugRow = memo(function BugRow({
           <BugCodeBadge checks={codeChecks} />
         </div>
       </TableCell>
-      <TableCell><BugStatusBadge value={bug.status} /></TableCell>
+      <TableCell onClick={(e) => e.stopPropagation()}>
+        <BugStatusSelect
+          bug={bug}
+          canManage={canManage}
+          reporterCanMoveStatus={isReporter && reportersChangeStatus}
+          currentUserId={currentUserId}
+        />
+      </TableCell>
       <TableCell><BugSeverityBadge value={bug.severity} /></TableCell>
       <TableCell><BugPriorityBadge value={bug.priority} /></TableCell>
       <TableCell className="text-sm text-muted-foreground">{bug.reportedBy?.name ?? "—"}</TableCell>

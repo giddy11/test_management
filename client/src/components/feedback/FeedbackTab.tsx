@@ -43,6 +43,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { ClearFiltersButton } from "@/components/shared/ClearFiltersButton"
 import { BulkAssignBar } from "@/components/shared/BulkAssignBar"
 import { FeedbackManageDialog } from "@/components/feedback/FeedbackManageDialog"
+import { FeedbackStatusSelect } from "@/components/feedback/FeedbackStatusSelect"
 import { ClientCompaniesCard } from "@/components/feedback/ClientCompaniesCard"
 import { RepeatBadges } from "@/components/tickets/RepeatBadges"
 import { TicketDiagnosisBadge } from "@/components/feedback/TicketDiagnosis"
@@ -63,15 +64,6 @@ import {
   type FeedbackSeverity,
   type FeedbackStatus,
 } from "@/types/feedback.types"
-
-const STATUS_VARIANT: Record<FeedbackStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  logged: "destructive",
-  acknowledged: "secondary",
-  assigned: "secondary",
-  investigating: "secondary",
-  resolved: "default",
-  closed: "outline",
-}
 
 const SEVERITY_VARIANT: Record<FeedbackSeverity, "default" | "secondary" | "outline" | "destructive"> = {
   low: "outline",
@@ -416,7 +408,7 @@ export function FeedbackTab({ projectId, canManage }: Props) {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={STATUS_VARIANT[fb.status]}>{FEEDBACK_STATUS_LABELS[fb.status]}</Badge>
+                    <FeedbackStatusSelect feedback={fb} canChangeStatus={canManageItem} />
                   </TableCell>
                   <TableCell className="max-w-40 text-sm">
                     <p className="truncate">{fb.submitterName}</p>

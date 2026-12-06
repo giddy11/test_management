@@ -1,10 +1,11 @@
 // pages/EmailLogPage.tsx — every email the system sent, tried to send or skipped,
 // and which mail provider was responsible. Platform admins only (emaillog.read).
 //
-// Read-only by construction: there is no delete, resend or export here, and no
-// endpoint behind one. The log never holds a message body.
+// Credential and verification emails never store their secret in the log;
+// instead, platform admins can re-issue a fresh code right from those rows.
 import { useEffect, useMemo, useState } from "react"
-import { AlertCircle, MailSearch, RefreshCw, Search, Lock } from "lucide-react"
+import { AlertCircle, MailSearch, RefreshCw, Search, Lock, Send } from "lucide-react"
+import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,7 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { ClearFiltersButton } from "@/components/shared/ClearFiltersButton"
 import { DateRangeFilter } from "@/components/shared/DateRangeFilter"
 import { useDebouncedSearch } from "@/hooks/useDebounce"
-import { useEmailLogs, useEmailLogSummary } from "@/hooks/useEmailLog"
+import { useEmailLogs, useEmailLogSummary, useResendEmailLog } from "@/hooks/useEmailLog"
 import {
   DEFAULT_EMAIL_LOG_PERIOD,
   EMAIL_LOG_PERIODS,
@@ -35,11 +36,37 @@ import {
   statusLabel,
 } from "@/lib/emailLogLabels"
 import { cn } from "@/lib/utils"
+import { ApiError } from "@/transport/http"
 import { NO_PROVIDER, type EmailLogEntry, type EmailLogStatus } from "@/types/emailLog.types"
 
 const PAGE_SIZES = [10, 25, 50, 100]
 const ALL = "all"
-const COLUMNS = 7
+const COLUMNS = 8
+
+// Credential/verification emails never store their secret in the log; instead,
+// platform admins can re-issue a fresh code right from the row.
+const RESENDABLE_META: Record<string, { label: string; hint: string }> = {
+  verification: {
+    label: "Resend",
+    hint: "Codes are never stored — issues and emails a fresh 6-digit verification code.",
+  },
+  password_reset: {
+    label: "Resend",
+    hint: "Codes are never stored — issues and emails a fresh 6-digit password reset code.",
+  },
+  ticket_lookup_code: {
+    label: "Resend",
+    hint: "Codes are never stored — issues and emails a fresh 6-digit ticket lookup code.",
+  },
+  welcome: {
+    label: "Send reset code",
+    hint: "Temporary passwords are never stored — emails a fresh password reset code so they can sign in.",
+  },
+  supporter_invite: {
+    label: "Send reset code",
+    hint: "Temporary passwords are never stored — emails a fresh password reset code so they can sign in.",
+  },
+}
 
 // "Wed 25 Nov 2026, 14:03:09" in the admin's own time zone — seconds included,
 // because two emails in the same minute are the whole point of a log.
@@ -141,6 +168,8 @@ export default function EmailLogPage() {
   const [provider, setProvider] = useState("")
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(25)
+  const [resendingId, setResendingId] = useState<string | null>(null)
+  const resendEmail = useResendEmailLog()
 
   // Typing waits out the delay; an emptied box applies at once.
   const search = useDebouncedSearch(searchInput.trim())
@@ -192,6 +221,15 @@ export default function EmailLogPage() {
   const retry = () => {
     void list.refetch()
     void summary.refetch()
+  }
+
+  const handleResend = (entry: EmailLogEntry) => {
+    setResendingId(entry.id)
+    resendEmail.mutate(entry.id, {
+      onSuccess: (res) => toast.success(res.message),
+      onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not resend email"),
+      onSettled: () => setResendingId(null),
+    })
   }
 
   const firstRow = total === 0 ? 0 : (page - 1) * limit + 1
@@ -348,6 +386,7 @@ export default function EmailLogPage() {
                 <TableHead className="min-w-[7rem]">Type</TableHead>
                 <TableHead className="min-w-[8.5rem]">Provider</TableHead>
                 <TableHead className="min-w-[9rem]">Status</TableHead>
+                <TableHead className="min-w-[8rem] text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -416,6 +455,31 @@ export default function EmailLogPage() {
                         </p>
                       )}
                     </TableCell>
+                    <TableCell className="text-right whitespace-nowrap">
+                      {e.kind && RESENDABLE_META[e.kind] ? (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-xs"
+                              disabled={resendingId === e.id}
+                              onClick={() => handleResend(e)}
+                              data-cy={`email-resend-${e.kind}`}
+                            >
+                              <Send className="mr-1 size-3" />
+                              {resendingId === e.id ? "Sending…" : RESENDABLE_META[e.kind].label}
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-xs">
+                            {RESENDABLE_META[e.kind].hint}
+                          </TooltipContent>
+                        </Tooltip>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
             </TableBody>
@@ -463,8 +527,9 @@ export default function EmailLogPage() {
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
         <Lock className="mt-0.5 size-3 shrink-0" />
         <span>
-          Read-only. "Sent" means the mail provider accepted the message; it does not prove the email reached an inbox. The list refreshes
-          every 30 seconds.
+          Verification codes and passwords are never stored here; use Resend to issue a fresh code when someone didn't receive theirs.
+          "Sent" means the mail provider accepted the message; it does not prove the email reached an inbox. The list refreshes every 30
+          seconds.
         </span>
       </p>
     </div>

@@ -169,3 +169,15 @@ export function buildPurge(retentionDays: number): BuiltQuery {
     params: [retentionDays],
   };
 }
+
+export function buildFindByIdQuery(id: string): BuiltQuery {
+  return {
+    sql: `SELECT e.id, e.created_at AS "createdAt", e.organization_id AS "organizationId",
+                 e.to_email AS "toEmail", e.subject, e.kind, e.status, e.provider, e.fallback,
+                 e.provider_message_id AS "providerMessageId", e.note
+            FROM email_logs e
+           WHERE e.id = $1
+           LIMIT 1`,
+    params: [id],
+  };
+}

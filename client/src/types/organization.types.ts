@@ -3,8 +3,10 @@ import type { EffectivePlan } from "@/types/subscription.types"
 export interface OrganizationSummary {
   organizationId: string
   name: string
+  ownerId: string
   ownerName: string
   ownerEmail: string
+  ownerEmailVerified: boolean
   userCount: number
   projectCount: number
   createdAt: string

@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button"
 import { FormField } from "@/components/shared/FormField"
 import { PasswordField } from "@/components/shared/PasswordField"
 import { AuthShell } from "@/components/auth/AuthShell"
-import { useResetPassword } from "@/hooks/useAuthFlows"
+import { useForgotPassword, useResetPassword } from "@/hooks/useAuthFlows"
 import { resetPasswordSchema, type ResetPasswordForm } from "@/lib/validation"
 import { ApiError } from "@/transport/http"
 
 export default function ResetPasswordPage() {
   const reset = useResetPassword()
+  const resend = useForgotPassword()
   const navigate = useNavigate()
   const location = useLocation()
   const presetEmail = (location.state as { email?: string } | null)?.email ?? ""
@@ -19,11 +20,25 @@ export default function ResetPasswordPage() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<ResetPasswordForm>({
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: { email: presetEmail },
   })
+
+  const currentEmail = watch("email")?.trim() ?? ""
+
+  const onResend = () => {
+    if (!currentEmail) {
+      toast.error("Enter your email address first")
+      return
+    }
+    resend.mutate(currentEmail, {
+      onError: (e) => toast.error(e instanceof ApiError ? e.message : "Could not resend"),
+      onSuccess: () => toast.success("If that email exists, a new reset code has been sent"),
+    })
+  }
 
   const onSubmit = (values: ResetPasswordForm) => {
     reset.mutate(
@@ -71,6 +86,18 @@ export default function ResetPasswordPage() {
         </Button>
       </form>
       <p className="mt-4 text-center text-sm text-muted-foreground">
+        Didn't get it?{" "}
+        <button
+          type="button"
+          onClick={onResend}
+          disabled={resend.isPending || !currentEmail}
+          data-cy="reset-resend"
+          className="font-medium text-primary hover:underline disabled:opacity-50"
+        >
+          {resend.isPending ? "Sending…" : "Resend code"}
+        </button>
+      </p>
+      <p className="mt-2 text-center text-sm text-muted-foreground">
         <Link to="/login" state={location.state} className="font-medium text-primary hover:underline">
           Back to sign in
         </Link>

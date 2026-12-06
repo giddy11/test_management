@@ -12,4 +12,16 @@ export class OrganizationController {
       next(err);
     }
   }
+
+  static async resendVerification(req: any, res: any, next: any) {
+    try {
+      await OrganizationService.Instance.resendOwnerVerification(
+        req.user,
+        req.validated.params.organizationId
+      );
+      res.status(200).json(ApiResponse.ok("Verification email sent", null));
+    } catch (err) {
+      next(err);
+    }
+  }
 }

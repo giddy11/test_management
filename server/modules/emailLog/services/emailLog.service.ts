@@ -7,8 +7,16 @@
 import { EmailLogRepository, type EmailLogListRow, type EmailLogSummary } from "../repositories/emailLog.repository";
 import type { EmailLogFilters, EmailLogSummaryFilters } from "../domain/emailLogQuery";
 import { EMAIL_LOG_RETENTION_DAYS, toLogRow, type EmailLogInput } from "../domain/emailLogRow";
+import type { Actor } from "../../../shared/types/actor";
 
 const { buildMetaFromTotal } = require("../../../shared/pagination/paginate");
+const { AppError } = require("../../../shared/errors/AppError");
+const { AuthProvider, OtpType } = require("../../../config/constants");
+
+function extractEmailAddress(raw: string): string {
+  const bracketed = /<([^>]+)>/.exec(raw);
+  return (bracketed ? bracketed[1] : raw).trim();
+}
 
 export class EmailLogService {
   static Instance = new EmailLogService();
@@ -17,7 +25,13 @@ export class EmailLogService {
   // succeeded since: one warning per outage, not one per email.
   private warned = false;
 
-  constructor(private readonly repo: Pick<EmailLogRepository, "insertMany" | "list" | "summary" | "purgeOlderThan"> = EmailLogRepository.Instance) {}
+  constructor(
+    private readonly repo: Pick<
+      EmailLogRepository,
+      "insertMany" | "list" | "summary" | "purgeOlderThan"
+    > &
+      Partial<Pick<EmailLogRepository, "findById">> = EmailLogRepository.Instance
+  ) {}
 
   // Writes one row per recipient. NEVER throws and is never awaited by the
   // sender: logging an email must not break or delay sending it. A database
@@ -57,5 +71,65 @@ export class EmailLogService {
       console.error("[emailLog] retention purge failed:", e instanceof Error ? e.message : e);
       return 0;
     }
+  }
+
+  // Re-issues a fresh verification, password-reset, or ticket-lookup code for a
+  // credential email row without ever storing or exposing raw secrets.
+  async resend(actor: Actor, id: string): Promise<{ kind: string; to: string; message: string }> {
+    if (!this.repo.findById) throw new AppError("Email log entry not found", 404);
+    const row = await this.repo.findById(id);
+    if (!row) throw new AppError("Email log entry not found", 404);
+
+    const email = extractEmailAddress(row.toEmail);
+    if (!email) throw new AppError("No valid recipient email on this log entry", 422);
+
+    const { AuthRepository } = require("../../auth/repositories/auth.repository");
+    const { AuthService } = require("../../auth/services/auth.service");
+    const { FeedbackService } = require("../../feedback/services/feedback.service");
+    const { ActivityService } = require("../../activity/services/activity.service");
+
+    let message: string;
+    if (row.kind === "verification") {
+      const user = await AuthRepository.Instance.findUserByEmail(email);
+      if (!user) throw new AppError("No active account found for this email address", 404);
+      if (user.isEmailVerified) {
+        throw new AppError("This account's email is already verified", 409);
+      }
+      await AuthService.Instance.issueOtp(user, OtpType.VERIFY_EMAIL, { awaitDelivery: true });
+      message = `Fresh verification email sent to ${email}`;
+    } else if (
+      row.kind === "password_reset" ||
+      row.kind === "welcome" ||
+      row.kind === "supporter_invite"
+    ) {
+      const user = await AuthRepository.Instance.findUserByEmail(email);
+      if (!user) throw new AppError("No active account found for this email address", 404);
+      if (user.provider !== AuthProvider.LOCAL) {
+        throw new AppError("This account signs in with Google and has no password to reset", 422);
+      }
+      await AuthService.Instance.issueOtp(user, OtpType.RESET_PASSWORD, { awaitDelivery: true });
+      message =
+        row.kind === "password_reset"
+          ? `Fresh password reset code sent to ${email}`
+          : `Password reset code sent to ${email} so they can sign in`;
+    } else if (row.kind === "ticket_lookup_code") {
+      await FeedbackService.Instance.requestMyTicketsCode(email, { awaitDelivery: true });
+      message = `Fresh ticket lookup code sent to ${email}`;
+    } else {
+      throw new AppError(
+        "Only verification, password reset, and ticket lookup code emails can be re-issued from the email log",
+        422
+      );
+    }
+
+    ActivityService.Instance.log(actor, {
+      action: "email_log.resent",
+      summary: `${message} (from email log)`,
+      entityType: "email_log",
+      entityId: row.id,
+      metadata: { kind: row.kind, to: email },
+    });
+
+    return { kind: row.kind, to: email, message };
   }
 }

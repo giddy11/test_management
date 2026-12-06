@@ -42,3 +42,9 @@ export const listEmailLogSchema = z.object({
 export const summaryEmailLogSchema = z.object({
   query: z.object(sharedFilters).refine(fromBeforeTo, fromBeforeToIssue),
 });
+
+export const resendEmailLogSchema = z.object({
+  params: z.object({
+    id: z.string().uuid(),
+  }),
+});

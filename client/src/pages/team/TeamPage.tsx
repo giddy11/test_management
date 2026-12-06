@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Plus, Pencil, UserX, Crown } from "lucide-react"
+import { Plus, Pencil, UserX, Crown, MailPlus } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -16,7 +16,7 @@ import { UserFormDialog } from "@/components/team/UserFormDialog"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { InlineLoader } from "@/components/shared/PageLoader"
 import { PresenceDot } from "@/components/shared/PresenceDot"
-import { useUsers, useDeactivateUser } from "@/hooks/useUsers"
+import { useUsers, useDeactivateUser, useResendUserVerification } from "@/hooks/useUsers"
 import { useDebounce } from "@/hooks/useDebounce"
 import { useAuth } from "@/contexts/AuthContext"
 import { usePresence } from "@/contexts/PresenceContext"
@@ -32,6 +32,7 @@ export default function TeamPage() {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<User | null>(null)
   const [deactivating, setDeactivating] = useState<User | null>(null)
+  const [resendingId, setResendingId] = useState<string | null>(null)
 
   useEffect(() => {
     setPage(1)
@@ -39,6 +40,7 @@ export default function TeamPage() {
 
   const { data, isLoading, isError, error } = useUsers({ page, limit: 20, search: debouncedSearch || undefined })
   const deactivate = useDeactivateUser()
+  const resendVerification = useResendUserVerification()
   const { isOnline } = usePresence()
 
   const openAdd = () => {
@@ -58,6 +60,15 @@ export default function TeamPage() {
         toast.success("User deactivated")
         setDeactivating(null)
       },
+    })
+  }
+
+  const handleResendVerification = (u: User) => {
+    setResendingId(u.id)
+    resendVerification.mutate(u.id, {
+      onError: (e) => toast.error(e instanceof Error ? e.message : "Could not resend verification email"),
+      onSuccess: () => toast.success(`Verification email sent to ${u.email}`),
+      onSettled: () => setResendingId(null),
     })
   }
 
@@ -124,7 +135,20 @@ export default function TeamPage() {
                     {u.name}
                   </span>
                 </TableCell>
-                <TableCell className="text-muted-foreground">{u.email}</TableCell>
+                <TableCell className="text-muted-foreground">
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    <span>{u.email}</span>
+                    {!u.isEmailVerified && (
+                      <Badge
+                        variant="outline"
+                        className="border-amber-500/40 text-[10px] text-amber-600 dark:text-amber-400"
+                        data-cy="user-unverified"
+                      >
+                        Unverified
+                      </Badge>
+                    )}
+                  </span>
+                </TableCell>
                 <TableCell>
                   <span className="inline-flex flex-wrap items-center gap-1.5">
                     {/* The assigned roles are what the server actually checks.
@@ -158,6 +182,19 @@ export default function TeamPage() {
                   )}
                 </TableCell>
                 <TableCell className="text-right">
+                  {!u.isEmailVerified && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      title={`Resend verification email to ${u.email}`}
+                      aria-label={`Resend verification email to ${u.name}`}
+                      disabled={resendingId === u.id}
+                      data-cy="user-resend-verification"
+                      onClick={() => handleResendVerification(u)}
+                    >
+                      <MailPlus className="size-4" />
+                    </Button>
+                  )}
                   {/* The org owner can only be edited by themselves — hide edit for others. */}
                   {(!u.isOrgOwner || u.id === me?.id) && (
                     <Button variant="ghost" size="sm" aria-label={`Edit ${u.name}`} data-cy="user-edit" onClick={() => openEdit(u)}>

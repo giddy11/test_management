@@ -818,7 +818,10 @@ export class FeedbackService {
   // Requesting another code doesn't cancel the recent ones (see
   // MAX_LIVE_LOOKUP_CODES) — a code already saved in the WhatsApp widget, or
   // sitting in an inbox, keeps working until its own expiry.
-  async requestMyTicketsCode(email: string): Promise<void> {
+  async requestMyTicketsCode(
+    email: string,
+    { awaitDelivery = false }: { awaitDelivery?: boolean } = {}
+  ): Promise<void> {
     const code = generateOtp(6);
     await this.lookupCodeRepo.invalidateAllButNewest(email, MAX_LIVE_LOOKUP_CODES - 1);
     await this.lookupCodeRepo.save({
@@ -826,10 +829,14 @@ export class FeedbackService {
       codeHash: hashToken(code),
       expiresAt: new Date(Date.now() + env.ticketLookupCodeTtlMinutes * 60 * 1000),
     });
+    if (!env.isProduction) console.info(`[otp] my-tickets code for ${email}: ${code}`);
+    if (awaitDelivery) {
+      await sendTicketLookupCodeEmail(email, code);
+      return;
+    }
     sendTicketLookupCodeEmail(email, code).catch((e: Error) =>
       console.error("[mailer] ticket lookup code failed:", e.message)
     );
-    if (!env.isProduction) console.info(`[otp] my-tickets code for ${email}: ${code}`);
   }
 
   // Read-only, so the code isn't single-use — it's valid for repeated

@@ -75,6 +75,15 @@ class UserController {
     }
   }
 
+  static async resendVerification(req, res, next) {
+    try {
+      await UserService.Instance.resendVerification(req.user, req.validated.params.id);
+      res.status(200).json(ApiResponse.ok("Verification email sent", null));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async setRoles(req, res, next) {
     try {
       const roles = await UserService.Instance.setRoles(

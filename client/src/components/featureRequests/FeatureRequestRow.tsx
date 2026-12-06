@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { PresenceDot } from "@/components/shared/PresenceDot"
-import { FeatureRequestStatusBadge } from "@/components/shared/StatusBadge"
+import { FeatureRequestStatusSelect } from "@/components/featureRequests/FeatureRequestStatusSelect"
 import { VoteButton } from "@/components/featureRequests/VoteButton"
 import { PriorityInput } from "@/components/featureRequests/PriorityInput"
 import { RepeatBadges } from "@/components/tickets/RepeatBadges"
@@ -23,6 +23,8 @@ export const FeatureRequestRow = memo(function FeatureRequestRow({
   request,
   links,
   canManage,
+  currentUserId,
+  reportersChangeStatus = false,
   fit,
   selected = false,
   onToggleSelect,
@@ -30,6 +32,8 @@ export const FeatureRequestRow = memo(function FeatureRequestRow({
   request: FeatureRequest
   links?: TicketLinkSummary
   canManage: boolean
+  currentUserId?: string
+  reportersChangeStatus?: boolean
   // The latest Feature Fit analysis from VS Code, if any.
   fit?: LatestFeatureAssessment
   selected?: boolean
@@ -37,6 +41,7 @@ export const FeatureRequestRow = memo(function FeatureRequestRow({
 }) {
   const navigate = useNavigate()
   const isRejected = request.status === "rejected"
+  const isSubmitter = Boolean(currentUserId) && request.submittedBy?.id === currentUserId
 
   return (
     <TableRow
@@ -84,7 +89,14 @@ export const FeatureRequestRow = memo(function FeatureRequestRow({
           <RepeatBadges summary={links} />
         </div>
       </TableCell>
-      <TableCell><FeatureRequestStatusBadge value={request.status} /></TableCell>
+      <TableCell onClick={(e) => e.stopPropagation()}>
+        <FeatureRequestStatusSelect
+          request={request}
+          canManage={canManage}
+          submitterCanMoveStatus={isSubmitter && reportersChangeStatus}
+          currentUserId={currentUserId}
+        />
+      </TableCell>
       <TableCell>
         {request.category || request.module ? (
           <div className="flex flex-wrap gap-1">

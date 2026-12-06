@@ -25,4 +25,14 @@ export class EmailLogController {
       next(err);
     }
   }
+
+  // POST /email-logs/:id/resend
+  static async resend(req: any, res: any, next: any) {
+    try {
+      const result = await EmailLogService.Instance.resend(req.user, req.validated.params.id);
+      res.status(200).json(ApiResponse.ok(result.message, result));
+    } catch (err) {
+      next(err);
+    }
+  }
 }

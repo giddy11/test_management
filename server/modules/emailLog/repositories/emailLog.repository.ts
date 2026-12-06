@@ -8,6 +8,7 @@
 import { AppDataSource } from "../../../infrastructure/database/dataSource";
 import {
   buildCountQuery,
+  buildFindByIdQuery,
   buildInsert,
   buildListQuery,
   buildPurge,
@@ -84,5 +85,11 @@ export class EmailLogRepository {
     const { sql, params } = buildPurge(days);
     const [{ count }] = await this.db.query(sql, params);
     return Number(count) || 0;
+  }
+
+  async findById(id: string): Promise<Omit<EmailLogListRow, "organizationName"> | null> {
+    const { sql, params } = buildFindByIdQuery(id);
+    const rows: Array<Omit<EmailLogListRow, "organizationName">> = await this.db.query(sql, params);
+    return rows[0] ?? null;
   }
 }

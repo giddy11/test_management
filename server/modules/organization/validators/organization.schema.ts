@@ -8,3 +8,9 @@ export const fetchOrganizationsSchema = z.object({
     search: z.string().optional(),
   }),
 });
+
+export const organizationIdParamSchema = z.object({
+  params: z.object({
+    organizationId: z.string().uuid(),
+  }),
+});

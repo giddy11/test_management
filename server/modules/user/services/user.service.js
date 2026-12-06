@@ -2,7 +2,7 @@
 const crypto = require("crypto");
 const { UserRepository } = require("../repositories/user.repository");
 const { AppError } = require("../../../shared/errors/AppError");
-const { UserRole, AuthProvider } = require("../../../config/constants");
+const { UserRole, AuthProvider, OtpType } = require("../../../config/constants");
 const { hashPassword } = require("../../../shared/utils/password");
 const { sendWelcomeEmail } = require("../../../shared/utils/mailer");
 const { ActivityService } = require("../../activity/services/activity.service");
@@ -213,6 +213,25 @@ class UserService {
     await this.accessService.assertUserRemovable(actor, target.id);
 
     await this.userRepo.softDelete(target.id);
+  }
+
+  // Issues and sends a fresh 6-digit verification email for an unverified user
+  // in the caller's organisation (or any organisation for a super administrator).
+  async resendVerification(actor, id) {
+    const stored = await this.loadActor(actor.id);
+    const target = await this.getUser(actor, id);
+    if (target.isEmailVerified) {
+      throw new AppError("This user's email is already verified", 409);
+    }
+    const { AuthService } = require("../../auth/services/auth.service");
+    await AuthService.Instance.issueOtp(target, OtpType.VERIFY_EMAIL, { awaitDelivery: true });
+
+    ActivityService.Instance.log(stored, {
+      action: "user.verification_resent",
+      summary: `Resent verification email to ${target.email}`,
+      entityType: "user",
+      entityId: target.id,
+    });
   }
 }
 

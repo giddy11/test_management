@@ -10,4 +10,8 @@ export const EmailLogEndpoints = {
   // The tiles: counts per status for the same filters, minus the status filter.
   summary: (query: Omit<EmailLogQuery, "status" | "page" | "limit">) =>
     wrapCall<EmailLogSummary>("GET", "/api/v1/email-logs/summary", query as Record<string, unknown>),
+
+  // Re-issues a fresh verification, password-reset, or ticket-lookup code.
+  resend: (id: string) =>
+    wrapCall<{ kind: string; to: string; message: string }>("POST", `/api/v1/email-logs/${id}/resend`),
 }

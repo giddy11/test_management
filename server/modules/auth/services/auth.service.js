@@ -89,7 +89,10 @@ class AuthService {
   }
 
   // Generates a fresh OTP, invalidates older ones of the same type, emails it.
-  async issueOtp(user, type) {
+  // Public flows leave awaitDelivery false (fire-and-forget); admin-triggered
+  // resends pass awaitDelivery: true so delivery errors surface immediately and
+  // the new email_logs entry is written before the response returns.
+  async issueOtp(user, type, { awaitDelivery = false } = {}) {
     const code = generateOtp(6);
     await this.authRepo.invalidateOtps(user.email, type);
     await this.authRepo.saveOtp({
@@ -101,11 +104,15 @@ class AuthService {
 
     const sender =
       type === OtpType.VERIFY_EMAIL ? sendVerificationEmail : sendPasswordResetEmail;
+    if (!env.isProduction) console.info(`[otp] ${type} for ${user.email}: ${code}`);
+    if (awaitDelivery) {
+      await sender(user.email, code, user.firstName, user.organizationId);
+      return;
+    }
     // Fire-and-forget — an email failure must never break the request.
     sender(user.email, code, user.firstName, user.organizationId).catch((err) =>
       console.error("[mailer] send failed:", err.message)
     );
-    if (!env.isProduction) console.info(`[otp] ${type} for ${user.email}: ${code}`);
   }
 
   // ── Register ─────────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 // hooks/useEmailLog.ts — React Query bridge for the email log page.
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { EmailLogEndpoints } from "@/endpoints/emailLog.endpoints"
 import { resolvePeriod, type PeriodSelection } from "@/lib/emailLogPeriods"
 import { ApiError } from "@/transport/http"
@@ -45,5 +45,17 @@ export function useEmailLogSummary(selection: PeriodSelection, filters: EmailLog
     },
     placeholderData: keepPreviousData,
     refetchInterval: EMAIL_LOG_POLL_MS,
+  })
+}
+
+export function useResendEmailLog() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await EmailLogEndpoints.resend(id)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
+      return res.data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["email-log"] }),
   })
 }

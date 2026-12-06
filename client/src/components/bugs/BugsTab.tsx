@@ -27,6 +27,7 @@ import { BugRow } from "@/components/bugs/BugRow"
 import { BugFormDialog } from "@/components/bugs/BugFormDialog"
 import { useBugs, useBulkAssignBugs } from "@/hooks/useBugs"
 import { useProject } from "@/hooks/useProjects"
+import { useAccessSettings } from "@/hooks/useAccess"
 import { useTicketLinkSummary } from "@/hooks/useTicketLinks"
 import { useLatestBugChecks } from "@/hooks/useBugChecks"
 import { useDebouncedSearch } from "@/hooks/useDebounce"
@@ -58,6 +59,7 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const { user, can } = useAuth()
   const { data: project } = useProject(projectId)
+  const { data: accessSettings } = useAccessSettings(!canManage)
   const bulkAssign = useBulkAssignBugs()
 
   useEffect(() => setPage(1), [search, searchBy, from, to])
@@ -240,6 +242,8 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
                   links={linkSummary?.[b.id]}
                   codeChecks={codeChecks?.[b.id]}
                   canManage={canManage}
+                  currentUserId={user?.id}
+                  reportersChangeStatus={accessSettings?.reportersChangeStatus === true}
                   selected={selectedIds.has(b.id)}
                   onToggleSelect={toggleSelect}
                 />

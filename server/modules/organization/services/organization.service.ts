@@ -4,15 +4,21 @@
 // which own the underlying organization_id column.
 import { ProjectRepository } from "../../project/repositories/project.repository";
 import { SubscriptionService, type EffectivePlan } from "../../subscription/services/subscription.service";
+import type { Actor } from "../../../shared/types/actor";
 
 const { UserRepository } = require("../../user/repositories/user.repository");
+const { ActivityService } = require("../../activity/services/activity.service");
+const { AppError } = require("../../../shared/errors/AppError");
+const { OtpType } = require("../../../config/constants");
 const { buildMeta } = require("../../../shared/pagination/paginate");
 
 export interface OrganizationSummary {
   organizationId: string;
   name: string;
+  ownerId: string;
   ownerName: string;
   ownerEmail: string;
+  ownerEmailVerified: boolean;
   userCount: number;
   projectCount: number;
   createdAt: string;
@@ -28,6 +34,7 @@ interface OrgRow {
   owner_first_name: string;
   owner_last_name: string;
   company_name: string | null;
+  owner_email_verified: boolean;
 }
 
 export class OrganizationService {
@@ -58,8 +65,10 @@ export class OrganizationService {
     const data: OrganizationSummary[] = (rows as OrgRow[]).map((r) => ({
       organizationId: r.organization_id,
       name: r.company_name || `Organization ${r.organization_id.slice(0, 8)}`,
+      ownerId: r.owner_id,
       ownerName: `${r.owner_first_name} ${r.owner_last_name}`.trim(),
       ownerEmail: r.owner_email,
+      ownerEmailVerified: Boolean(r.owner_email_verified),
       userCount: r.user_count,
       projectCount: projectCounts.get(r.organization_id) ?? 0,
       createdAt: new Date(r.created_at).toISOString(),
@@ -67,6 +76,26 @@ export class OrganizationService {
     }));
 
     return { data, meta: buildMeta(page, limit, total, rows.length) };
+  }
+
+  async resendOwnerVerification(actor: Actor, organizationId: string) {
+    const ownerInfo = await this.userRepo.findOrgOwner(organizationId);
+    if (!ownerInfo) throw new AppError("Organisation not found", 404);
+    const owner = await this.userRepo.findById(ownerInfo.id);
+    if (!owner || owner.deletedAt) throw new AppError("Organisation owner not found", 404);
+    if (owner.isEmailVerified) {
+      throw new AppError("This organisation owner's email is already verified", 409);
+    }
+    const { AuthService } = require("../../auth/services/auth.service");
+    await AuthService.Instance.issueOtp(owner, OtpType.VERIFY_EMAIL, { awaitDelivery: true });
+
+    ActivityService.Instance.log(actor, {
+      action: "user.verification_resent",
+      summary: `Resent verification email to ${owner.email}`,
+      entityType: "user",
+      entityId: owner.id,
+      metadata: { organizationId },
+    });
   }
 }
 

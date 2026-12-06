@@ -228,6 +228,23 @@ export default function MyTicketsPage() {
     }
   }
 
+  const resendLookupCode = async () => {
+    if (sending) return
+    setSending(true)
+    try {
+      const res = await FeedbackEndpoints.requestMyTicketsCode(email.trim())
+      if (res.success) {
+        toast.success("A new code is on its way")
+      } else {
+        toast.error(res.message || "Could not resend code")
+      }
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not resend code")
+    } finally {
+      setSending(false)
+    }
+  }
+
   return (
     <div className="flex min-h-svh items-center justify-center bg-muted/40 p-4">
       <Card className="w-full max-w-lg">
@@ -314,6 +331,18 @@ export default function MyTicketsPage() {
                     {verifying ? "Checking…" : "View my tickets"}
                   </Button>
                 </div>
+                <p className="text-center text-sm text-muted-foreground">
+                  Didn't get it?{" "}
+                  <button
+                    type="button"
+                    onClick={() => void resendLookupCode()}
+                    disabled={sending || verifying}
+                    data-cy="my-tickets-resend"
+                    className="font-medium text-primary hover:underline disabled:opacity-50"
+                  >
+                    {sending ? "Sending…" : "Resend code"}
+                  </button>
+                </p>
               </form>
             </CardContent>
           </>

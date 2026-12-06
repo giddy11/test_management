@@ -24,5 +24,8 @@ export const UserEndpoints = {
   update: (id: string, payload: UpdateUserPayload) =>
     wrapCall<User>("PATCH", `/api/v1/users/${id}`, payload as unknown as Record<string, unknown>),
 
+  resendVerification: (id: string) =>
+    wrapCall<null>("POST", `/api/v1/users/${id}/resend-verification`),
+
   remove: (id: string) => wrapCall<null>("DELETE", `/api/v1/users/${id}`),
 }

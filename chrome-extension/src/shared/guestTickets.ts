@@ -512,7 +512,7 @@ async function buildEmailLookupSection(onLinked: () => void): Promise<HTMLElemen
   const msg = h("div", { class: "notice bad small hidden" });
 
   const paintEmailStep = () => {
-    msg.classList.add("hidden");
+    msg.className = "notice bad small hidden";
     const sendBtn: HTMLButtonElement = h("button", { type: "button", class: "small" }, "Email me a code");
     sendBtn.addEventListener("click", async () => {
       const email = emailInput.value.trim();
@@ -546,12 +546,29 @@ async function buildEmailLookupSection(onLinked: () => void): Promise<HTMLElemen
   const paintCodeStep = (email: string) => {
     msg.classList.add("hidden");
     codeInput.value = "";
+    const resendBtn: HTMLButtonElement = h("button", { type: "button", class: "small" }, "Resend code");
+    resendBtn.addEventListener("click", async () => {
+      msg.classList.add("hidden");
+      resendBtn.disabled = true;
+      resendBtn.textContent = "Sending…";
+      try {
+        await requestGuestTicketsCode(email);
+        msg.className = "notice info small";
+        msg.textContent = `Sent a new code to ${email}.`;
+      } catch (e) {
+        msg.className = "notice bad small";
+        msg.textContent = errorText(e);
+      } finally {
+        resendBtn.disabled = false;
+        resendBtn.textContent = "Resend code";
+      }
+    });
     const verifyBtn: HTMLButtonElement = h("button", { type: "button", class: "primary small" }, "Load tickets");
     verifyBtn.addEventListener("click", async () => {
       const code = codeInput.value.replace(/\D/g, "");
       if (code.length !== 6) {
+        msg.className = "notice bad small";
         msg.textContent = "Enter the 6-digit code from your email.";
-        msg.classList.remove("hidden");
         return;
       }
       msg.classList.add("hidden");
@@ -564,8 +581,8 @@ async function buildEmailLookupSection(onLinked: () => void): Promise<HTMLElemen
       } catch (e) {
         verifyBtn.disabled = false;
         verifyBtn.textContent = "Load tickets";
+        msg.className = "notice bad small";
         msg.textContent = errorText(e);
-        msg.classList.remove("hidden");
       }
     });
     clear(
@@ -576,7 +593,7 @@ async function buildEmailLookupSection(onLinked: () => void): Promise<HTMLElemen
       h(
         "div",
         { class: "row between" },
-        h("button", { type: "button", class: "small", onclick: paintEmailStep }, "← Back"),
+        h("div", { class: "row" }, h("button", { type: "button", class: "small", onclick: paintEmailStep }, "← Back"), resendBtn),
         verifyBtn
       )
     );

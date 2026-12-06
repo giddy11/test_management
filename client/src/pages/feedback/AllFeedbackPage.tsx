@@ -34,6 +34,7 @@ import {
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { BulkAssignBar } from "@/components/shared/BulkAssignBar"
 import { FeedbackManageDialog } from "@/components/feedback/FeedbackManageDialog"
+import { FeedbackStatusSelect } from "@/components/feedback/FeedbackStatusSelect"
 import { useBulkAssignFeedback, useDeleteFeedback, useFeedback } from "@/hooks/useFeedback"
 import { useProject, useProjects } from "@/hooks/useProjects"
 import { useDebounce } from "@/hooks/useDebounce"
@@ -51,15 +52,6 @@ import {
   type FeedbackStatus,
   type FeedbackType,
 } from "@/types/feedback.types"
-
-const STATUS_VARIANT: Record<FeedbackStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  logged: "destructive",
-  acknowledged: "secondary",
-  assigned: "secondary",
-  investigating: "secondary",
-  resolved: "default",
-  closed: "outline",
-}
 
 const SEVERITY_VARIANT: Record<FeedbackSeverity, "default" | "secondary" | "outline" | "destructive"> = {
   low: "outline",
@@ -365,7 +357,7 @@ export default function AllFeedbackPage() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={STATUS_VARIANT[fb.status]}>{FEEDBACK_STATUS_LABELS[fb.status]}</Badge>
+                    <FeedbackStatusSelect feedback={fb} canChangeStatus={canManageItem} />
                   </TableCell>
                   <TableCell className="max-w-40 text-sm">
                     <p className="truncate">{fb.submitterName}</p>

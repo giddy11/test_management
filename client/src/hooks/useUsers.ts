@@ -80,3 +80,13 @@ export function useDeactivateUser() {
     onSuccess: () => qc.invalidateQueries({ queryKey: [USERS_KEY] }),
   })
 }
+
+export function useResendUserVerification() {
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await UserEndpoints.resendVerification(id)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      return res
+    },
+  })
+}
