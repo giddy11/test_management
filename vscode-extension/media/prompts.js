@@ -8,7 +8,7 @@
   let state = null;
 
   // Draft text the extension hasn't seen yet, and what only this view tracks.
-  const ui = { pending: {}, timer: null, editing: false, text: "", copied: false, copiedTimer: null, ctxOpen: true };
+  const ui = { pending: {}, timer: null, editing: false, text: "", copied: false, copiedTimer: null, ctxOpen: true, linkSearch: "" };
   let formKey = ""; // which form is drawn: category and revision
 
   const send = (msg) => vscode.postMessage(msg);
@@ -55,6 +55,75 @@
     later();
   }
   const act = (msg) => () => (flush(), send(msg));
+
+  // ── link a bug, feature or ticket ──────────────────────────────────────────
+
+  const MAX_LINKS_SHOWN = 100;
+
+  function linkItems() {
+    const l = state.link;
+    const q = ui.linkSearch.trim().toLowerCase();
+    const all = l.items.filter((i) => !q || [i.code, i.title, i.status, i.meta, i.findings || ""].some((t) => t.toLowerCase().includes(q)));
+    const rows = all.slice(0, MAX_LINKS_SHOWN).map((i) =>
+      h(
+        "button",
+        { className: "link-item", disabled: Boolean(l.picking), title: `${i.code}: ${i.title}`, onclick: () => (flush(), send({ type: "linkPick", kind: l.kind, id: i.id })) },
+        h("span", { className: "link-title" }, h("strong", null, i.code), " ", i.title),
+        h("span", { className: "row wrap link-meta" }, h("span", { className: "muted small" }, [i.status, i.meta].filter(Boolean).join(" · ")), i.findings ? pill(i.findings, "good", "An agent already looked at this: its findings go into the prompt") : null, l.picking === i.id ? pill("Getting the details…", "info") : null)
+      )
+    );
+    if (l.loading && !l.items.length) return [h("progress")];
+    if (!l.items.length) return [h("p", { className: "muted small" }, l.error ? "" : `No ${l.kinds.find((k) => k.id === l.kind).label.toLowerCase()} in this project.`)];
+    if (!rows.length) return [h("p", { className: "muted small" }, "Nothing matches.")];
+    if (all.length > rows.length) rows.push(h("p", { className: "muted small" }, `${all.length - rows.length} more. Type to narrow the list.`));
+    return rows;
+  }
+
+  function renderLinkList() {
+    const holder = document.getElementById("link-list");
+    if (holder && state.link) holder.replaceChildren(...linkItems());
+  }
+
+  function linker() {
+    const l = state.link;
+    if (!l) return null;
+    if (!l.open) {
+      ui.linkSearch = ""; // a new visit starts with the whole list
+      return h("button", { className: "secondary link-open", title: "Start from a bug, feature request or ticket in ServiceDesk4u, with what the agents found about it", onclick: act({ type: "linkOpen" }) }, state.source ? "🔗 Link a different bug, feature or ticket…" : "🔗 Link a bug, feature or ticket…");
+    }
+    const head = h(
+      "div",
+      { className: "row between" },
+      h("strong", null, "Link from ServiceDesk4u"),
+      h("span", { className: "row" }, l.signedIn ? h("button", { className: "secondary icon", title: "Load the lists again", disabled: l.loading, onclick: act({ type: "linkReload" }) }, "↻") : null, h("button", { className: "secondary icon", "aria-label": "Close", title: "Close", onclick: act({ type: "linkClose" }) }, "✕"))
+    );
+    if (!l.signedIn) {
+      return h(
+        "div",
+        { className: "card stack linkbox" },
+        head,
+        h("p", { className: "small muted" }, "Sign in to pick a bug, feature request or ticket and fill the prompt from it. Prompts you write by hand work signed out."),
+        h("div", null, h("button", { onclick: act({ type: "linkSignIn" }) }, "Sign in to ServiceDesk4u"))
+      );
+    }
+    return h(
+      "div",
+      { className: "card stack linkbox" },
+      head,
+      l.projects.length > 1
+        ? h("select", { "aria-label": "Project", onchange: (e) => ((ui.linkSearch = ""), send({ type: "linkProject", projectId: e.target.value })) }, ...l.projects.map((p) => h("option", { value: p.id, selected: p.id === l.projectId }, p.name)))
+        : null,
+      h(
+        "div",
+        { className: "seg", role: "group", "aria-label": "What to link" },
+        ...l.kinds.map((k) => h("button", { className: k.id === l.kind ? "on" : "", "aria-pressed": k.id === l.kind ? "true" : "false", onclick: () => ((ui.linkSearch = ""), send({ type: "linkKind", kind: k.id })) }, k.label))
+      ),
+      h("input", { id: "link-search", type: "search", placeholder: "Search by code, title or status…", value: ui.linkSearch, oninput: (e) => ((ui.linkSearch = e.target.value), renderLinkList()) }),
+      h("div", { className: "link-list", id: "link-list" }, ...linkItems()),
+      l.error ? h("p", { className: "error small", role: "alert" }, l.error) : null,
+      h("p", { className: "muted small" }, "The prompt gets the details and what the agents found in your code. It is built here; nothing is sent to an AI provider.")
+    );
+  }
 
   // ── the form ───────────────────────────────────────────────────────────────
 
@@ -194,8 +263,17 @@
   }
 
   function source() {
-    if (!state.source) return null;
-    return h("div", { className: "source row between" }, h("span", { className: "small" }, "Includes the details from ", h("strong", null, state.source.label)), link("Detach", act({ type: "detachSource" })));
+    const s = state.source;
+    if (!s) return null;
+    // "Earlier investigation (ServiceDesk4u bug agent)" → "Earlier investigation"
+    const parts = (s.includes || []).map((t) => t.replace(/\s*\(.*\)\s*$/, ""));
+    return h(
+      "div",
+      { className: "source stack tight" },
+      h("div", { className: "row between" }, h("span", { className: "small" }, "Includes the details from ", h("strong", null, s.label)), link("Detach", act({ type: "detachSource" }))),
+      parts.length ? h("div", { className: "small muted" }, parts.join(" · ")) : null,
+      ...(s.notes || []).map((n) => h("div", { className: "small warn-text" }, n))
+    );
   }
 
   // ── the prompt ─────────────────────────────────────────────────────────────
@@ -262,6 +340,7 @@
       h(
         "div",
         { className: "stack" },
+        linker(),
         picker(),
         source(),
         oldForm || form(),
@@ -273,6 +352,7 @@
       )
     );
     markMissing();
+    if (document.getElementById("link-list")) renderLinkList();
     if (focusId) {
       const el = document.getElementById(focusId);
       if (el) {

@@ -188,6 +188,29 @@ test("fix: approved edit, tests pass afterwards, the bug's test included: verifi
   assert.equal(r.outcome, "fix_verified");
 });
 
+test("fix with tests off: no runner is offered, run_tests is refused, the approved change stands as applied", async () => {
+  const client = fakeClient([
+    reply({ action: "run_tests", runner: "jest:server", path: "server/tests/login.spec.js" }),
+    reply({ action: "edit_file", path: "server/src/login.ts", payload: JSON.stringify({ edits: [{ find: "user.hash.check()", replace: "user.hash?.check() ?? false" }] }) }),
+    reply({ action: "report" }, reportPart()),
+  ]);
+  const opts = await base({
+    client,
+    mode: "fix",
+    runners: [],
+    testsOff: true,
+    run: async () => assert.fail("no test may run"),
+    approve: async () => true,
+  });
+  const r = await runBugAgent(opts);
+  assert.deepEqual(client.bodies[0].testRunners, []);
+  assert.match(client.bodies[1].history[0].observation, /no runner/);
+  assert.deepEqual(r.runs, []);
+  assert.match(await readFile(path.join(opts.root, "server/src/login.ts"), "utf8"), /user.hash?.check() ?? false/);
+  assert.equal(r.outcome, "fix_applied");
+  assert.deepEqual(r.warnings, []);
+});
+
 test("an edit whose text isn't in the file is refused before asking anyone", async () => {
   let asked = 0;
   const client = fakeClient([

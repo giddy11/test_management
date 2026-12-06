@@ -134,6 +134,9 @@ export interface PromptSource {
   values: Record<string, string>;
   extras: Extra[];
   relatedFiles: string[]; // paths in the repository
+  // Said to the person in the view, never put in the prompt: "No investigation
+  // yet", "Couldn't load the earlier findings".
+  notes?: string[];
 }
 
 export interface PromptRequest {

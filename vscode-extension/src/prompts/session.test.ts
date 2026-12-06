@@ -257,3 +257,159 @@ test("'generate from the selection' turns the selection on and marks the prompt 
   await c.session.handle({ type: "generate" });
   assert.match(c.last().prompt!, /const x = 1/);
 });
+
+// ── Link existing ────────────────────────────────────────────────────────────
+
+import type { LinksHost, LinksStatus } from "./session";
+import type { LinkItem } from "./links";
+import { bugSource } from "./sources";
+import { bug } from "./testData";
+
+const item = (code: string, over: Partial<LinkItem> = {}): LinkItem => ({ id: code.toLowerCase(), code, title: `${code} title`, status: "Open", meta: "Major severity", findings: null, open: true, ...over });
+
+function makeLinks(over: { status?: LinksStatus; items?: Record<string, LinkItem[]>; source?: () => Promise<PromptSource> } = {}) {
+  const calls: string[] = [];
+  const links: LinksHost = {
+    status: async () => (calls.push("status"), over.status ?? { signedIn: true, projects: [{ id: "p1", name: "Meetup" }, { id: "p2", name: "Shop" }], projectId: "p1" }),
+    setProject: (id) => void calls.push(`setProject:${id}`),
+    list: async (kind, projectId, force) => (calls.push(`list:${kind}:${projectId}${force ? ":force" : ""}`), (over.items ?? { bug: [item("BF-014")], feature: [item("FR-2")], ticket: [] })[kind] ?? []),
+    source: over.source ?? (async () => ({ ...bugSource({ bug }), notes: ["No investigation yet."] })),
+    signIn: async () => void calls.push("signIn"),
+    reset: () => void calls.push("reset"),
+  };
+  return { links, calls };
+}
+
+function makeLinked(over: Parameters<typeof makeLinks>[0] & Parameters<typeof make>[0] = {}) {
+  const { links, calls } = makeLinks(over);
+  const sent: ToView[] = [];
+  const asked: string[] = [];
+  const store: Record<string, unknown> = {};
+  const host: PromptHost = {
+    facts: async () => EMPTY_FACTS,
+    pickFiles: async () => [],
+    copy: async () => undefined,
+    askName: async () => undefined,
+    confirm: async (m) => (asked.push(m), over.confirm ?? true),
+    notify: () => undefined,
+    load: <T>(k: string, fallback: T) => (store[k] as T) ?? fallback,
+    save: async (k, v) => void (store[k] = v),
+    links,
+  };
+  const session = new PromptSession(host, (m) => sent.push(m));
+  const last = () => [...sent].reverse().find((m): m is SessionState => m.type === "state")!;
+  return { session, calls, asked, last };
+}
+
+test("where nothing can be linked, the view is told there is no picker", async () => {
+  const { session, last } = make();
+  await session.handle({ type: "ready" });
+  assert.equal(last().link, null);
+});
+
+test("opening the picker loads the project and the bugs, newest kind first", async () => {
+  const { session, calls, last } = makeLinked();
+  await session.handle({ type: "ready" });
+  assert.equal(last().link!.open, false);
+  await session.handle({ type: "linkOpen" });
+  const l = last().link!;
+  assert.deepEqual({ open: l.open, signedIn: l.signedIn, kind: l.kind, loading: l.loading, projectId: l.projectId }, { open: true, signedIn: true, kind: "bug", loading: false, projectId: "p1" });
+  assert.deepEqual(l.items.map((i) => i.code), ["BF-014"]);
+  assert.deepEqual(l.kinds.map((k) => k.id), ["bug", "feature", "ticket"]);
+  assert.deepEqual(calls, ["status", "list:bug:p1"]);
+});
+
+test("switching kind or project loads that list; reload asks for a fresh one", async () => {
+  const { session, calls, last } = makeLinked();
+  await session.handle({ type: "linkOpen" });
+  await session.handle({ type: "linkKind", kind: "feature" });
+  assert.deepEqual(last().link!.items.map((i) => i.code), ["FR-2"]);
+  await session.handle({ type: "linkProject", projectId: "p2" });
+  assert.equal(last().link!.projectId, "p2");
+  await session.handle({ type: "linkProject", projectId: "not-mine" });
+  assert.equal(last().link!.projectId, "p2");
+  await session.handle({ type: "linkReload" });
+  assert.deepEqual(calls.slice(2), ["list:feature:p1", "setProject:p2", "list:feature:p2", "status", "list:feature:p1:force"]);
+});
+
+test("signed out, the picker offers to sign in and loads nothing; signing in loads the list", async () => {
+  let signedIn = false;
+  const { links, calls } = makeLinks();
+  links.status = async () => (signedIn ? { signedIn: true, projects: [{ id: "p1", name: "Meetup" }], projectId: "p1" } : { signedIn: false, projects: [], projectId: "" });
+  links.signIn = async () => void (signedIn = true);
+  const sent: ToView[] = [];
+  const host = { facts: async () => EMPTY_FACTS, pickFiles: async () => [], copy: async () => undefined, askName: async () => undefined, confirm: async () => true, notify: () => undefined, load: <T>(_: string, f: T) => f, save: async () => undefined, links } as PromptHost;
+  const session = new PromptSession(host, (m) => sent.push(m));
+  const last = () => [...sent].reverse().find((m): m is SessionState => m.type === "state")!;
+  await session.handle({ type: "linkOpen" });
+  assert.equal(last().link!.signedIn, false);
+  assert.deepEqual(last().link!.items, []);
+  assert.deepEqual(calls, []);
+  await session.handle({ type: "linkSignIn" });
+  assert.equal(last().link!.signedIn, true);
+  assert.deepEqual(last().link!.items.map((i) => i.code), ["BF-014"]);
+});
+
+test("picking a bug fills the form, generates the prompt at once, closes the picker and shows what was included", async () => {
+  const { session, last } = makeLinked();
+  await session.handle({ type: "linkOpen" });
+  await session.handle({ type: "linkPick", kind: "bug", id: "bf-014" });
+  const s = last();
+  assert.equal(s.link!.open, false);
+  assert.equal(s.link!.picking, null);
+  assert.equal(s.category, "bug_fix");
+  assert.equal(s.values.title, "BF-014: Login returns 500 for users without a profile");
+  assert.match(s.prompt!, /# Fix bug: BF-014/);
+  assert.deepEqual(s.source, { label: "BF-014", includes: ["Bug report (ServiceDesk4u)"], notes: ["No investigation yet."] });
+});
+
+test("a pick that fails keeps the picker open and says why", async () => {
+  const { session, last } = makeLinked({ source: async () => Promise.reject(new Error("That bug isn't in the list any more.")) });
+  await session.handle({ type: "linkOpen" });
+  await session.handle({ type: "linkPick", kind: "bug", id: "bf-014" });
+  assert.equal(last().link!.open, true);
+  assert.equal(last().link!.picking, null);
+  assert.match(last().link!.error, /isn't in the list any more/);
+  assert.equal(last().prompt, null);
+});
+
+test("fields typed by hand, or an edited prompt, aren't replaced without asking", async () => {
+  const typed = makeLinked({ confirm: false });
+  await typed.session.handle({ type: "update", values: { title: "my own bug" } });
+  await typed.session.handle({ type: "linkOpen" });
+  await typed.session.handle({ type: "linkPick", kind: "bug", id: "bf-014" });
+  assert.equal(typed.asked.length, 1);
+  assert.match(typed.asked[0], /Replace what you've typed in Bug Fix with the details from BF-014/);
+  assert.equal(typed.last().values.title, "my own bug");
+  assert.equal(typed.last().prompt, null);
+
+  const edited = makeLinked({ confirm: false });
+  await edited.session.handle({ type: "update", values: { title: "t", description: "d" } });
+  await edited.session.handle({ type: "generate" });
+  await edited.session.handle({ type: "editPrompt", text: "my edited prompt" });
+  await edited.session.handle({ type: "linkOpen" });
+  await edited.session.handle({ type: "linkPick", kind: "bug", id: "bf-014" });
+  assert.match(edited.asked[0], /Replace the prompt you edited with one built from BF-014/);
+  assert.equal(edited.last().prompt, "my edited prompt");
+
+  // Replacing one linked item with another needs no question: nothing was typed by hand.
+  const again = makeLinked();
+  await again.session.handle({ type: "linkOpen" });
+  await again.session.handle({ type: "linkPick", kind: "bug", id: "bf-014" });
+  await again.session.handle({ type: "linkOpen" });
+  await again.session.handle({ type: "linkPick", kind: "bug", id: "bf-014" });
+  assert.deepEqual(again.asked, []);
+});
+
+test("signing in or out clears what was loaded, and reloads it if the picker is open", async () => {
+  const { session, calls, last } = makeLinked();
+  await session.handle({ type: "linkOpen" });
+  await session.linksChanged();
+  assert.equal(calls.filter((c) => c === "reset").length, 1);
+  assert.equal(calls.filter((c) => c === "status").length, 2);
+  assert.deepEqual(last().link!.items.map((i) => i.code), ["BF-014"]);
+  await session.handle({ type: "linkClose" });
+  const before = calls.length;
+  await session.linksChanged();
+  assert.deepEqual(calls.slice(before), ["reset"]);
+});

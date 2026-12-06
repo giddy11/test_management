@@ -1,7 +1,7 @@
 {
   "name": "servicedesk4u-vscode",
   "displayName": "ServiceDesk4u",
-  "description": "Generate step-by-step testing guides from your code, investigate, test, fix and verify bug reports, rate feature requests against your code, and diagnose customer tickets with the reply drafted, with ServiceDesk4u.",
+  "description": "Generate step-by-step testing guides from your code, investigate bug reports and propose fixes for you to review, rate feature requests against your code, and diagnose customer tickets with the reply drafted, with ServiceDesk4u.",
   "version": "0.1.8",
   "private": true,
   "license": "UNLICENSED",
@@ -204,17 +204,12 @@
       },
       {
         "command": "servicedesk4u.bugs.pick",
-        "title": "Investigate, test or fix a bug…",
+        "title": "Investigate or fix a bug…",
         "category": "ServiceDesk4u"
       },
       {
         "command": "servicedesk4u.bugs.markFixed",
         "title": "Mark a bug as fixed…",
-        "category": "ServiceDesk4u"
-      },
-      {
-        "command": "servicedesk4u.bugs.runAll",
-        "title": "Run all bug tests",
         "category": "ServiceDesk4u"
       },
       {

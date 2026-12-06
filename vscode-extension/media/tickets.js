@@ -516,6 +516,7 @@
         running ? "Diagnosing…" : d ? "Diagnose again" : "Diagnose with the code"
       ),
       state.busy && !running ? h("p", { className: "small muted" }, "Another diagnosis is in progress.") : null,
+      h("div", { className: "row between mark-fixed" }, h("span", { className: "small muted" }, "Hand it to your own AI coding agent (Claude Code, Cursor, Copilot…)."), h("button", { className: "secondary", title: "Builds the prompt on this machine, with the ticket's details and the diagnosis. The customer's name and contact details aren't included. Nothing is sent anywhere.", onclick: () => send({ type: "aiPrompt", ticketId: t.id }) }, "Generate AI prompt")),
       liveRun(run),
       d
         ? diagnosisView(t, d)

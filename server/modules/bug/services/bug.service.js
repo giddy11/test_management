@@ -292,7 +292,7 @@ class BugService {
       await this._assertLinksBelongToProject(bug.projectId, { testCaseId: data.testCaseId });
     }
     if (data.assignedToId) {
-      await this._assertAssigneeBelongsToProject(bug.projectId, data.assignedToId);
+      await this._assertAssigneeBelongsToProject(bug.projectId, data.assignedToId, actor);
     }
 
     if (data.status !== undefined) assertValidStatusTransition(bug.status, data.status);

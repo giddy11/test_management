@@ -56,7 +56,9 @@ The **Prompt generator** view builds a ready-to-paste prompt for the AI coding a
 3. Click **Generate prompt**. Every prompt has an Objective, Context, Instructions, Constraints and Deliverables, and tells the agent to understand the code first, follow its conventions, avoid unrelated changes, find the root cause, reuse what exists, implement rather than only explain, add and run tests, and report files changed, assumptions and open issues. A review or an explanation is read-only, and says so.
 4. **Copy prompt**, **Edit** it first, change the **Detail** (concise, standard, thorough) or **Regenerate** after changing the inputs. Prompts can be saved as templates per category.
 
-**Generate AI fix prompt** on a bug (and **AI prompt** on a feature request) opens the generator already filled in: the title, description, steps, expected and actual behaviour, the error found in the report, and, if the bug agent or Feature Fit has run, its findings, relevant files and failing tests. In the editor, right-click selected code and choose **Generate an AI prompt from the selection**.
+**Generate AI fix prompt** on a bug (and **AI prompt** on a feature request, **Generate AI prompt** on a ticket) opens the generator already filled in: the title, description, steps, expected and actual behaviour, the error found in the report, and, if the bug agent, Feature Fit or the ticket agent has run, its findings, relevant files and failing tests. In the editor, right-click selected code and choose **Generate an AI prompt from the selection**.
+
+**Link a bug, feature or ticket…** at the top of the generator does the same without leaving it. Signed in, it lists the project's bugs, feature requests and tickets (what is still open first; search by code, title or status; switch project if you have several). Pick one and the form is filled in and the prompt generated, with what the agents already found when they have run: the bug agent's investigation and failing tests, the Feature Fit analysis, the ticket diagnosis and the bugs or requests it matched. The banner above the form says what was included, and **Detach** removes it. If an item hasn't been investigated, analysed or diagnosed yet, it says so and which view to use. The lists and findings are read from ServiceDesk4u; nothing goes to an AI provider. A ticket's prompt never includes the customer's name, company or contact details, or the reply drafted for them. Signed out, the generator still works by hand.
 
 ## Using a test environment
 
@@ -105,7 +107,15 @@ npm run guide -- --project <projectId> --root ../my-app --extend <guideId> --req
 You need the right to edit the guide (project lead, or its author while it's
 a draft). Without it, the extended version is saved as a new draft.
 
-## When a bug has no tests: Set up tests
+## Bug reports: Investigate and Apply fix (for now)
+
+For now the bug agent has two modes, and neither runs a test, because test runs were what made it slow:
+- **Investigate** reads the code and reports the likely cause. It changes nothing.
+- **Apply fix** proposes the smallest change, one edit at a time. Each is shown as a diff and written only if you approve it. Nothing is committed. Review the change and run your own tests afterwards, then use **Mark as fixed**.
+
+No test runner is looked for or offered to the agent, and the consent prompt doesn't mention running tests. The other modes (**Run bug test**, **Regression test**, **Verify fix**, **Set up tests**, **Run all bug tests**) are still in the code, switched off in `src/bugs/modes.ts`. To bring them back, add them to `ENABLED_MODES`, set `TESTS_ENABLED` to `true`, and add the `servicedesk4u.bugs.runAll` command back to `package.json`. The next section describes them as they work when they are on.
+
+## When a bug has no tests: Set up tests (off for now)
 
 The bug agent (the **Bug reports** view) runs the test runners it finds in the folder:
 - Jest and Vitest
@@ -188,8 +198,8 @@ Requirements:
 | `src/bugs/runners.ts` | Finds and runs the test runners (no shell), reads their reports |
 | `src/bugs/safety.ts`, `src/bugs/testTooling.ts` | What each mode may change; what Set up tests may install, and how |
 | `media/panel.js`, `media/panel.css` | The sidebar's UI (plain DOM, themed with VS Code's colours) |
-| `src/prompts/` | The prompt generator, free of VS Code APIs: `templates/*.ts` (one file per category), `template.ts` (the baseline rules), `build.ts` (assembly), `stack.ts` (what the folder says about itself), `sources.ts` (from a bug or feature request), `session.ts` (state and actions) |
-| `src/vscode/promptPanel.ts`, `media/prompts.js` | The prompt generator's view: the editor adapter and the UI |
+| `src/prompts/` | The prompt generator, free of VS Code APIs: `templates/*.ts` (one file per category), `template.ts` (the baseline rules), `build.ts` (assembly), `stack.ts` (what the folder says about itself), `sources.ts` (from a bug, feature request or ticket, and reading their earlier findings), `links.ts` (the "Link existing" lists), `session.ts` (state and actions) |
+| `src/vscode/promptPanel.ts`, `src/vscode/promptLinks.ts`, `media/prompts.js` | The prompt generator's view: the editor adapter, the sign-in and project for "Link existing", and the UI |
 
 Server side: `server/modules/testGuide/domain/guideAgentPrompt.ts` (system prompt and step format), `services/guideAgent.service.ts`, route `POST /api/v1/test-guides/agent/step`.
 

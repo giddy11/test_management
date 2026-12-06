@@ -13,10 +13,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const log = vscode.window.createOutputChannel("ServiceDesk4u");
   const auth = new ServiceDesk4uAuth(context, version);
   const panel = new GuidePanel(context, auth, log, version);
-  const prompts = new PromptPanel(context);
+  const prompts = new PromptPanel(context, auth);
   const bugs = new BugPanel(context, auth, log, version, prompts);
   const features = new FeaturePanel(context, auth, log, version, prompts);
-  const tickets = new TicketPanel(context, auth, log, version);
+  const tickets = new TicketPanel(context, auth, log, version, prompts);
 
   context.subscriptions.push(
     log,

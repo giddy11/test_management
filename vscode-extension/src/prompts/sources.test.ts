@@ -163,3 +163,82 @@ test("a feature request fills in the New Feature form, with its analysis when it
   assert.match(text, /- Users can opt out/);
   assert.match(text, /### Feature Fit analysis \(ServiceDesk4u\)/);
 });
+
+// ── tickets, and reading earlier findings from the recorded rows ─────────────
+
+import { bugFindings, featureAnalysis, ticketDiagnosis, ticketSource } from "./sources";
+import { featureAgent, ticket, ticketAgent } from "./testData";
+
+test("a ticket the agent called a bug fills Bug Fix from the agent's draft, and keeps the customer's own words", () => {
+  const s = ticketSource({ ticket, diagnosis: { agent: ticketAgent, matched: [] } });
+  assert.equal(s.category, "bug_fix");
+  assert.equal(s.label, "TKT-20261205-042");
+  assert.equal(s.values.title, "TKT-20261205-042: Sign-in fails for accounts without a profile");
+  assert.equal(s.values.steps, "Create an account without a profile\nSign in");
+  assert.equal(s.values.area, "server/auth/login.ts");
+  assert.deepEqual(s.relatedFiles, ["server/auth/login.ts"]);
+  assert.match(s.extras[0].body, /What the customer wrote/);
+  assert.match(s.extras[0].body, /Every time I sign in it says something went wrong/);
+  assert.match(s.extras[0].body, /1 screenshot or file attached in ServiceDesk4u \(not included here\)/);
+  const diag = s.extras[1].body;
+  assert.match(diag, /Diagnosis:\*\* A bug in the code \(high confidence\)/);
+  assert.match(diag, /Evidence in the code:\*\*\n- `server\/auth\/login\.ts:42` — reads profile\.name/);
+  assert.match(diag, /Workaround for the customer/);
+  assert.deepEqual(missingInputs("bug_fix", s.values, false), []);
+});
+
+test("a ticket never carries the customer's name, company or the reply drafted for them", () => {
+  const s = ticketSource({ ticket, diagnosis: { agent: ticketAgent, matched: [] } });
+  assert.doesNotMatch(JSON.stringify(s), /Casey|Acme|thanks for letting us know/);
+});
+
+test("a ticket with no diagnosis follows what the customer filed it as", () => {
+  assert.equal(ticketSource({ ticket }).category, "bug_fix");
+  assert.equal(ticketSource({ ticket: { ...ticket, type: "feature_request" } }).category, "new_feature");
+  const c = ticketSource({ ticket: { ...ticket, type: "complaint" } });
+  assert.equal(c.category, "custom");
+  assert.match(c.values.instructions, /Every time I sign in/);
+  assert.match(c.values.instructions, /Work out whether this is a bug/);
+  assert.deepEqual(missingInputs("custom", c.values, false), []);
+  assert.equal(c.extras.length, 1);
+});
+
+test("the diagnosis decides when it is clear: a missing feature, or something that isn't a code bug", () => {
+  const gap = ticketSource({ ticket, diagnosis: { agent: { ...ticketAgent, diagnosis: "feature_gap", bugDraft: null, featureDraft: { title: "Sign in with a code", description: "Let people sign in with a one-time code." } }, matched: [] } });
+  assert.equal(gap.category, "new_feature");
+  assert.equal(gap.values.name, "TKT-20261205-042: Sign in with a code");
+  assert.equal(gap.values.description, "Let people sign in with a one-time code.");
+  const designed = ticketSource({ ticket, diagnosis: { agent: { ...ticketAgent, diagnosis: "works_as_designed", bugDraft: null }, matched: [] } });
+  assert.equal(designed.category, "bug_fix"); // filed as a bug, and the diagnosis is shown for the agent to weigh
+  assert.match(designed.extras[1].body, /Works as designed/);
+  const complaint = ticketSource({ ticket: { ...ticket, type: "complaint" }, diagnosis: { agent: { ...ticketAgent, diagnosis: "works_as_designed", bugDraft: null }, matched: [] } });
+  assert.equal(complaint.category, "custom");
+  assert.match(complaint.values.instructions, /works as designed here/);
+});
+
+test("a reopened ticket and the team's reply are passed on", () => {
+  const s = ticketSource({ ticket: { ...ticket, reopenReason: "Still broken on Safari", adminResponse: "We are looking at it." } });
+  assert.match(s.extras[0].body, /Reopened\.\*\* The customer said: Still broken on Safari/);
+  assert.match(s.extras[0].body, /The team's response so far:\*\* We are looking at it\./);
+});
+
+test("the newest report with something in it is the one used, and failing tests come from the newest run that has any", () => {
+  const stored = [
+    { agent: null, runs: [] },
+    { agent: { ...investigation, summary: "newer", rootCause: "newer cause" }, runs: [{ failures: [{ name: "a", message: "m", file: "f.ts", line: 1 }] }] },
+    { agent: investigation, runs: [{ failures: [{ name: "older", message: "x", file: null, line: null }] }] },
+  ];
+  const f = bugFindings(stored);
+  assert.equal(f.investigation!.rootCause, "newer cause");
+  assert.deepEqual(f.failures.map((x) => x.name), ["a"]);
+  assert.deepEqual(bugFindings([]), { investigation: null, failures: [] });
+  assert.equal(bugFindings([{ agent: { ...investigation, summary: "", rootCause: "", files: [] } }]).investigation, null);
+});
+
+test("the newest feature analysis and ticket diagnosis are used, and matches carry the agent's reason", () => {
+  assert.equal(featureAnalysis([{ report: {} }, { report: { agent: featureAgent } }])!.agent, featureAgent);
+  assert.equal(featureAnalysis([]), null);
+  const d = ticketDiagnosis([{ report: { agent: ticketAgent, matched: [{ type: "bug", id: "b", referenceCode: "bf-014", title: "Login 500", status: "Open" }] } }])!;
+  assert.equal(d.matched[0].why, "Same crash");
+  assert.equal(ticketDiagnosis([{ report: {} }]), null);
+});

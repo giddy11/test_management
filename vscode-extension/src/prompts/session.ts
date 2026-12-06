@@ -8,6 +8,7 @@
 // under their cursor.
 import { buildPrompt, hasCodeContext, missingInputs } from "./build";
 import { estimateTokens } from "./format";
+import { LINK_KINDS, type LinkItem, type LinkKind } from "./links";
 import { CATEGORIES, CATEGORY_INFO } from "./templates";
 import {
   DEFAULT_CHOICES,
@@ -43,6 +44,24 @@ export const DETAILS: { id: DetailLevel; label: string }[] = [
   { id: "thorough", label: "Thorough" },
 ];
 
+// "Link existing": the project's bugs, features and tickets, from ServiceDesk4u.
+// The host owns the sign-in and which project the lists are for.
+export interface LinksStatus {
+  signedIn: boolean;
+  projects: { id: string; name: string }[];
+  projectId: string;
+}
+
+export interface LinksHost {
+  status(): Promise<LinksStatus>;
+  setProject(projectId: string): void;
+  list(kind: LinkKind, projectId: string, force: boolean): Promise<LinkItem[]>;
+  source(kind: LinkKind, projectId: string, id: string): Promise<PromptSource>;
+  signIn(): Promise<void>;
+  // The sign-in or the server changed: forget what was loaded.
+  reset(): void;
+}
+
 // What the session needs from the editor.
 export interface PromptHost {
   facts(): Promise<WorkspaceFacts>;
@@ -53,6 +72,8 @@ export interface PromptHost {
   notify(message: string): void;
   load<T>(key: string, fallback: T): T;
   save(key: string, value: unknown): Promise<void>;
+  // Absent where nothing can be linked (unit tests, a plain browser page).
+  links?: LinksHost;
 }
 
 export interface SavedTemplate {
@@ -76,10 +97,30 @@ export type FromView =
   | { type: "addFiles" }
   | { type: "removeFile"; path: string }
   | { type: "detachSource" }
+  | { type: "linkOpen" }
+  | { type: "linkClose" }
+  | { type: "linkKind"; kind: LinkKind }
+  | { type: "linkProject"; projectId: string }
+  | { type: "linkReload" }
+  | { type: "linkPick"; kind: LinkKind; id: string }
+  | { type: "linkSignIn" }
   | { type: "refreshFacts" }
   | { type: "saveTemplate" }
   | { type: "applyTemplate"; id: string }
   | { type: "deleteTemplate"; id: string };
+
+export interface LinkView {
+  open: boolean;
+  signedIn: boolean;
+  projects: { id: string; name: string }[];
+  projectId: string;
+  kind: LinkKind;
+  kinds: typeof LINK_KINDS;
+  loading: boolean;
+  picking: string | null; // the id being fetched
+  error: string;
+  items: LinkItem[];
+}
 
 export interface SessionState {
   type: "state";
@@ -93,7 +134,10 @@ export interface SessionState {
   agents: typeof AGENTS;
   details: typeof DETAILS;
   related: string[];
-  source: { label: string } | null;
+  // Where the form was filled in from. `includes` are the parts of the prompt
+  // that came from it; `notes` are things to tell the person ("not investigated yet").
+  source: { label: string; includes: string[]; notes: string[] } | null;
+  link: LinkView | null; // null where nothing can be linked
   facts: {
     folder: string | null;
     activeFile: { path: string; language: string } | null;
@@ -125,7 +169,9 @@ export class PromptSession {
   private detail: DetailLevel;
   private choices: ContextChoices;
   private related: string[] = [];
-  private source: { label: string; extras: Extra[] } | null = null;
+  private source: { label: string; extras: Extra[]; notes: string[] } | null = null;
+  private link = { open: false, status: null as LinksStatus | null, kind: "bug" as LinkKind, items: [] as LinkItem[], loading: false, picking: null as string | null, error: "" };
+  private linkSeq = 0;
   private facts: WorkspaceFacts = EMPTY_FACTS;
   private prompt: string | null = null;
   private edited = false;
@@ -160,7 +206,8 @@ export class PromptSession {
       agents: AGENTS,
       details: DETAILS,
       related: this.related,
-      source: this.source ? { label: this.source.label } : null,
+      source: this.source ? { label: this.source.label, includes: this.source.extras.map((e) => e.heading), notes: this.source.notes } : null,
+      link: this.linkView(),
       facts: {
         folder: this.facts.folder,
         activeFile: this.facts.activeFile,
@@ -213,9 +260,112 @@ export class PromptSession {
     this.values[src.category] = { ...src.values };
     this.related = [...src.relatedFiles];
     this.choices = { ...this.choices, relatedFiles: true };
-    this.source = { label: src.label, extras: src.extras };
+    this.source = { label: src.label, extras: src.extras, notes: src.notes ?? [] };
     this.rev++;
     await this.generate(true);
+  }
+
+  // ── Link existing ──────────────────────────────────────────────────────────
+
+  private linkView(): LinkView | null {
+    if (!this.host.links) return null;
+    const st = this.link.status;
+    return {
+      open: this.link.open,
+      signedIn: st ? st.signedIn : true,
+      projects: st?.projects ?? [],
+      projectId: st?.projectId ?? "",
+      kind: this.link.kind,
+      kinds: LINK_KINDS,
+      loading: this.link.loading,
+      picking: this.link.picking,
+      error: this.link.error,
+      items: this.link.items,
+    };
+  }
+
+  private async loadLinkStatus(): Promise<void> {
+    try {
+      this.link.status = (await this.host.links?.status()) ?? null;
+    } catch (e) {
+      this.link.status = null;
+      this.link.error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  // The list for the current kind. A newer request makes an older answer void.
+  private async loadLinkItems(force: boolean): Promise<void> {
+    const links = this.host.links;
+    const st = this.link.status;
+    const seq = ++this.linkSeq;
+    if (!links || !st || !st.signedIn || !st.projectId) {
+      this.link.items = [];
+      this.link.loading = false;
+      this.send();
+      return;
+    }
+    this.link.loading = true;
+    this.link.error = "";
+    this.send();
+    try {
+      const items = await links.list(this.link.kind, st.projectId, force);
+      if (seq !== this.linkSeq) return;
+      this.link.items = items;
+    } catch (e) {
+      if (seq !== this.linkSeq) return;
+      this.link.items = [];
+      this.link.error = e instanceof Error ? e.message : String(e);
+    }
+    this.link.loading = false;
+    this.send();
+  }
+
+  private async openLinks(): Promise<void> {
+    if (!this.host.links) return;
+    this.link.open = true;
+    this.link.error = "";
+    this.link.loading = true;
+    this.send();
+    await this.loadLinkStatus();
+    await this.loadLinkItems(false);
+  }
+
+  // Starts the prompt from the picked bug, feature or ticket and what the agents
+  // found about it. Asks first when that would replace something the person made.
+  private async pickLink(kind: LinkKind, id: string): Promise<void> {
+    const links = this.host.links;
+    const st = this.link.status;
+    if (!links || !st || this.link.picking) return;
+    const code = this.link.items.find((i) => i.id === id)?.code ?? "this item";
+    if (this.prompt && this.edited && !(await this.host.confirm(`Replace the prompt you edited with one built from ${code}?`, "Replace"))) return;
+    this.link.picking = id;
+    this.link.error = "";
+    this.send();
+    let src: PromptSource | null = null;
+    try {
+      src = await links.source(kind, st.projectId, id);
+    } catch (e) {
+      this.link.error = e instanceof Error ? e.message : String(e);
+    }
+    this.link.picking = null;
+    if (!src) return this.send();
+    // Fields typed by hand in the form this will fill: don't lose them without asking.
+    const typed = !this.source && Object.values(this.values[src.category] ?? {}).some((v) => v.trim());
+    if (typed && !(await this.host.confirm(`Replace what you've typed in ${CATEGORIES[src.category].label} with the details from ${src.label}?`, "Replace"))) return this.send();
+    this.link.open = false;
+    await this.openWith(src);
+  }
+
+  // The sign-in or the server changed: what was loaded is no longer right.
+  async linksChanged(): Promise<void> {
+    if (!this.host.links) return;
+    this.host.links.reset();
+    this.link.status = null;
+    this.link.items = [];
+    if (this.link.open) {
+      await this.loadLinkStatus();
+      await this.loadLinkItems(false);
+    }
   }
 
   // "Generate a prompt from the selection" in the editor's menu.
@@ -312,6 +462,38 @@ export class PromptSession {
         this.source = null;
         if (this.prompt) this.stale = true;
         this.send();
+        return;
+      case "linkOpen":
+        await this.openLinks();
+        return;
+      case "linkClose":
+        this.link.open = false;
+        this.send();
+        return;
+      case "linkKind":
+        if (!LINK_KINDS.some((k) => k.id === m.kind)) return;
+        this.link.kind = m.kind;
+        this.link.items = [];
+        await this.loadLinkItems(false);
+        return;
+      case "linkProject":
+        if (!this.link.status?.projects.some((p) => p.id === m.projectId)) return;
+        this.host.links?.setProject(m.projectId);
+        this.link.status = { ...this.link.status, projectId: m.projectId };
+        this.link.items = [];
+        await this.loadLinkItems(false);
+        return;
+      case "linkReload":
+        await this.loadLinkStatus();
+        await this.loadLinkItems(true);
+        return;
+      case "linkSignIn":
+        await this.host.links?.signIn();
+        await this.loadLinkStatus();
+        await this.loadLinkItems(false);
+        return;
+      case "linkPick":
+        await this.pickLink(m.kind, m.id);
         return;
       case "refreshFacts":
         await this.refreshFacts();

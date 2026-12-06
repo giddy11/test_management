@@ -73,6 +73,9 @@ export interface BugAgentOptions {
   instructions?: string;
   // Batch runs: no changes at all, even in a mode that allows test files.
   readOnly?: boolean;
+  // No test is run in this run (none is offered to the agent). The outcome then
+  // doesn't warn that the fix wasn't checked by a test.
+  testsOff?: boolean;
   signal?: AbortSignal;
   onEvent?: (e: BugAgentEvent) => void;
   // Shows the change to the developer; true only if they approve it.
@@ -290,7 +293,7 @@ export async function runBugAgent(opts: BugAgentOptions): Promise<BugRunResult> 
   }
 
   if (!report && !stoppedBecause) stoppedBecause = `Ran out of steps (${maxSteps}) before the report.`;
-  const outcome = computeOutcome({ mode: opts.mode, runs, changes, installs, report, knownTests: opts.knownTests });
+  const outcome = computeOutcome({ mode: opts.mode, runs, changes, installs, report, knownTests: opts.knownTests, testsOff: opts.testsOff });
   if (stoppedBecause) outcome.warnings.unshift(`Stopped early: ${stoppedBecause}`);
   opts.onEvent?.({ type: "done", outcome: outcome.outcome });
   return {

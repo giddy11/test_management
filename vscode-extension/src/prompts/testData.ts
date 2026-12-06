@@ -1,0 +1,116 @@
+// Sample bugs, feature requests and tickets for the prompt tests. Not used by the extension.
+import type { BugItem, FeatureItem, FeatureReport, TicketItem, TicketReport } from "../api/servicedesk4uClient";
+import type { AgentReport } from "../bugs/outcome";
+
+export const bug: BugItem = {
+  id: "11111111-1111-4111-8111-111111111111",
+  referenceCode: "BF-014",
+  projectId: "p",
+  title: "Login returns 500 for users without a profile",
+  description: "Sign in as a new user.\nTypeError: Cannot read properties of undefined (reading 'name')\n    at login (server/auth/login.ts:42:18)\nThen the page shows a generic error.",
+  stepsToReproduce: ["Create a user with no profile", "Sign in"],
+  expectedBehavior: "The user is signed in",
+  actualBehavior: "A 500 page",
+  environment: "Production, Chrome",
+  severity: "Major",
+  priority: "High",
+  status: "Open",
+  assignedTo: null,
+  reportedBy: { id: "u", name: "Pat Tester" },
+  createdAt: "2026-12-01T00:00:00Z",
+};
+
+export const investigation: AgentReport = {
+  summary: "login() reads user.profile.name without a null check.",
+  reproduction: "confirmed",
+  reproductionDetail: "server/auth/login.spec.ts fails",
+  rootCause: "A user created through invite has no profile row.",
+  files: [{ path: "server/auth/login.ts", line: 42, why: "reads profile.name" }],
+  flow: ["POST /login", "login()", "profile lookup"],
+  coverage: "",
+  recommendedFix: "Treat a missing profile as an empty one.",
+  sideEffects: ["Invite flow also creates users without profiles"],
+  regressionTests: [{ runner: "jest:server", path: "server/auth/login.spec.ts", name: "signs in without a profile" }],
+  needsManual: false,
+  manualReason: "",
+};
+
+export const feature: FeatureItem = {
+  id: "22222222-2222-4222-8222-222222222222",
+  referenceCode: "FR-20261101-002",
+  projectId: "p",
+  title: "Daily digest email",
+  description: "Send me one email a day instead of one per ticket.",
+  status: "under_review",
+  category: "Notifications",
+  module: "server/modules/notifications",
+  referenceLinks: [],
+  submittedBy: { id: "u", name: "Sam Customer" },
+  assignedTo: null,
+  upvoteCount: 12,
+  commentCount: 3,
+  adminResponse: null,
+  createdAt: "2026-11-01T00:00:00Z",
+};
+
+export const featureAgent = {
+  headline: "Quick win: the mailer already batches",
+  size: "S",
+  estimate: "2–3 days",
+  userStory: "As a user, I want a daily digest, so that my inbox stays quiet.",
+  acceptanceCriteria: ["Users can opt out"],
+  existingSupport: [{ path: "server/mailer.ts", line: 3, what: "sends email" }],
+  plan: [{ step: "Add a digest job", files: ["server/jobs/digest.ts"] }],
+  files: [{ path: "server/jobs/digest.ts", change: "new", why: "the job" }],
+  risks: ["Time zones"],
+  openQuestions: [],
+  related: [],
+  alternatives: [],
+  wow: "",
+} as unknown as FeatureReport;
+
+export const ticket: TicketItem = {
+  id: "33333333-3333-4333-8333-333333333333",
+  ticketCode: "TKT-20261205-042",
+  projectId: "p",
+  type: "bug",
+  channel: "web_form",
+  title: "I can't sign in",
+  description: "Every time I sign in it says something went wrong.",
+  suiteName: null,
+  submitterName: "Casey Customer",
+  status: "assigned",
+  severity: "high",
+  clientCompanyName: "Acme Ltd",
+  escalatedAt: null,
+  assignees: [],
+  adminResponse: null,
+  reopenReason: null,
+  attachments: [{ id: "a1", url: "https://example.com/shot.png" }],
+  commentCount: 0,
+  createdAt: "2026-12-05T00:00:00Z",
+};
+
+export const ticketAgent: TicketReport = {
+  diagnosis: "bug",
+  confidence: "high",
+  headline: "Sign-in fails for accounts without a profile",
+  summary: "The login handler assumes every account has a profile.",
+  cause: "server/auth/login.ts reads profile.name with no null check.",
+  evidence: [{ path: "server/auth/login.ts", line: 42, what: "reads profile.name" }],
+  matches: [{ code: "BF-014", why: "Same crash" }],
+  customerReply: "Hi Casey, thanks for letting us know. We found the cause and a fix is on the way.",
+  workaround: "Ask an admin to complete your profile.",
+  missingInfo: [],
+  nextStep: "link_existing",
+  bugDraft: {
+    title: "Sign-in fails for accounts without a profile",
+    description: "Signing in with an account that has no profile row returns a server error.",
+    stepsToReproduce: ["Create an account without a profile", "Sign in"],
+    expectedBehavior: "The user is signed in",
+    actualBehavior: "A server error page",
+    severity: "Major",
+    priority: "High",
+  },
+  featureDraft: null,
+};

@@ -55,6 +55,9 @@ export interface OutcomeInput {
   report: AgentReport | null;
   // Regression tests from an earlier report on this bug (verify mode).
   knownTests?: { runner: string; path: string; name: string }[];
+  // Tests are switched off for this run: a fix is then "applied, to review",
+  // and not having run a test is expected, so it isn't a warning.
+  testsOff?: boolean;
 }
 
 export interface Outcome {
@@ -135,7 +138,7 @@ export function computeOutcome(input: OutcomeInput): Outcome {
       const lastChange = Math.max(...applied.map((c) => c.step));
       const after = latestPerTarget(executed.filter((r) => r.step > lastChange));
       if (!after.length) {
-        warnings.push("The change was made but no tests ran afterwards, so the fix isn't verified.");
+        if (!input.testsOff) warnings.push("The change was made but no tests ran afterwards, so the fix isn't verified.");
         return { outcome: "fix_applied", warnings };
       }
       if (after.some((r) => r.failed > 0)) return { outcome: "fix_failed", warnings };

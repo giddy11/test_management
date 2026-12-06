@@ -1,8 +1,9 @@
 // src/vscode/bugPanel.ts
 // The "Bug reports" view: the project's bugs from ServiceDesk4u, and for each
-// one, the bug agent working in the open folder — Investigate, Run bug test,
-// Generate regression test, Apply fix, Verify fix, Set up tests (for code with
-// no test runner yet) — plus Run all bug tests.
+// one, the bug agent working in the open folder: Investigate, and Apply fix
+// (the developer reviews each proposed change). No test is run for now; the
+// other modes (Run bug test, Regression test, Verify fix, Set up tests, Run all
+// bug tests) are still here, switched off in bugs/modes.ts.
 //
 // Runs live here, not in the webview, so hiding the view keeps them going.
 // One run at a time (a batch counts as one): two test runs at once in the
@@ -24,6 +25,7 @@ import {
 } from "../api/servicedesk4uClient";
 import { runBugAgent, type BugAgentEvent, type BugRunResult, type InstallRequest, type ProposedChange } from "../bugs/bugLoop";
 import { detectRunners, type TestRunner } from "../bugs/runners";
+import { ENABLED_MODES, TESTS_ENABLED, isEnabledMode } from "../bugs/modes";
 import { OUTCOME_LABEL, type AgentReport, type FileChange, type PackageInstall, type RecordedRun } from "../bugs/outcome";
 import { insideRoot } from "../bugs/safety";
 import { installArgs, packageManagerFor, runInstall, type InstallResult } from "../bugs/testTooling";
@@ -31,7 +33,7 @@ import { head } from "../agent/git";
 import { ServiceDesk4uAuth } from "./auth";
 import { endpoints } from "./environment";
 import { confirmRepo, pickProject, projectForFolder, type PlacedProject } from "./projectPlaces";
-import { bugSource, type FailedTest } from "../prompts/sources";
+import { bugFindings, bugSource, type FailedTest } from "../prompts/sources";
 import type { PromptLauncher } from "./promptPanel";
 
 const CONSENT_KEY = "servicedesk4u.consentedFolders"; // shared with the guide panel
@@ -249,6 +251,7 @@ export class BugPanel implements vscode.WebviewViewProvider {
   // From the command palette: every unresolved bug in the project.
   async runAllCommand(): Promise<void> {
     await this.focus();
+    if (!TESTS_ENABLED) return void vscode.window.showInformationMessage("Running bug tests is turned off for now. Use Investigate or Apply fix on a bug.");
     if (!this.bugs.length) await this.loadBugs();
     await this.runAll(this.bugs.filter((b) => UNRESOLVED.has(b.status)).map((b) => b.id));
   }
@@ -262,7 +265,7 @@ export class BugPanel implements vscode.WebviewViewProvider {
     );
     if (!bug) return;
     const mode = await vscode.window.showQuickPick(
-      (Object.keys(MODE_LABEL) as BugAgentMode[]).map((m) => ({ label: MODE_LABEL[m], mode: m })),
+      ENABLED_MODES.map((m) => ({ label: MODE_LABEL[m], mode: m })),
       { placeHolder: `What should the agent do with ${bug.bug.referenceCode}?` }
     );
     if (!mode) return;
@@ -318,7 +321,7 @@ export class BugPanel implements vscode.WebviewViewProvider {
         await this.run(m.bugId, m.mode, m.instructions);
         return;
       case "runAll":
-        await this.runAll(m.bugIds);
+        if (TESTS_ENABLED) await this.runAll(m.bugIds);
         return;
       case "cancel":
         this.cancel();
@@ -360,9 +363,7 @@ export class BugPanel implements vscode.WebviewViewProvider {
       // The prompt is still worth having without earlier findings.
       this.log.appendLine(`Couldn't load earlier checks for the prompt: ${e instanceof Error ? e.message : String(e)}`);
     }
-    const investigation = stored.map((r) => r.agent).find((a): a is AgentReport => Boolean(a && (a.rootCause || a.summary || a.files?.length))) ?? null;
-    const failures = stored.map((r) => (r.runs ?? []).flatMap((x) => (x.failures ?? []).map((f) => ({ name: f.name, message: f.message, file: f.file, line: f.line })))).find((f) => f.length) ?? [];
-    return { investigation, failures };
+    return bugFindings(stored);
   }
 
   // "Generate AI fix prompt": a prompt for the developer's own AI coding agent,
@@ -598,6 +599,8 @@ export class BugPanel implements vscode.WebviewViewProvider {
       loading: this.loading,
       checks: this.checks,
       runners: this.runners.map((r) => ({ id: r.id, label: r.label })),
+      modes: ENABLED_MODES,
+      testsEnabled: TESTS_ENABLED,
       runs: Object.fromEntries(this.runs),
       batch: this.batch,
       selectedBugId: this.selectedBugId,
@@ -615,7 +618,8 @@ export class BugPanel implements vscode.WebviewViewProvider {
     if (!(await confirmRepo(this.projects.find((p) => p.id === this.projectId), folder))) return false;
     const sent = this.context.globalState.get<string[]>(CONSENT_KEY) ?? [];
     const ran = this.context.globalState.get<string[]>(RUN_CONSENT_KEY) ?? [];
-    if (sent.includes(folder) && ran.includes(folder)) return true;
+    // Running tests is a separate consent, asked only while tests can run.
+    if (sent.includes(folder) && (!TESTS_ENABLED || ran.includes(folder))) return true;
     const always = "Continue, don't ask again for this folder";
     const choice = await vscode.window.showWarningMessage(
       "Let ServiceDesk4u's agent work on this bug in your code?",
@@ -625,16 +629,18 @@ export class BugPanel implements vscode.WebviewViewProvider {
           `The agent reads parts of ${folder} (folder listings, up to 300 lines of a file at a time, search results) and sends them to your ServiceDesk4u server and its AI provider. ` +
           "It can also open the files attached in ServiceDesk4u (screenshots, PDFs, documents, logs, zip archives); those go to the AI provider too. " +
           "Secrets (.env files, keys, certificates) are never read.\n\n" +
-          "It can run the test runners found in this folder (Jest, Vitest, Node's test runner, pytest, go test, dotnet test, cargo test) on this machine, with your environment. " +
-          "Set up tests can also install test tooling (Vitest, Jest, Testing Library…) as dev dependencies, only after you approve the exact command. It never runs other commands.\n\n" +
-          "It changes no file without showing you the change first. Investigate and Verify never change files.",
+          (TESTS_ENABLED
+            ? "It can run the test runners found in this folder (Jest, Vitest, Node's test runner, pytest, go test, dotnet test, cargo test) on this machine, with your environment. " +
+              "Set up tests can also install test tooling (Vitest, Jest, Testing Library…) as dev dependencies, only after you approve the exact command. It never runs other commands.\n\n" +
+              "It changes no file without showing you the change first. Investigate and Verify never change files."
+            : "It runs no tests and no commands on this machine. It changes no file without showing you the change first, and Investigate never changes files."),
       },
       "Continue",
       always
     );
     if (choice === always) {
       await this.context.globalState.update(CONSENT_KEY, [...new Set([...sent, folder])]);
-      await this.context.globalState.update(RUN_CONSENT_KEY, [...new Set([...ran, folder])]);
+      if (TESTS_ENABLED) await this.context.globalState.update(RUN_CONSENT_KEY, [...new Set([...ran, folder])]);
     }
     return choice === "Continue" || choice === always;
   }
@@ -672,6 +678,10 @@ export class BugPanel implements vscode.WebviewViewProvider {
 
   // One run of the agent on one bug, recorded on the bug afterwards.
   private async run(bugId: string, mode: BugAgentMode, instructions: string): Promise<void> {
+    if (!isEnabledMode(mode)) {
+      vscode.window.showInformationMessage(`${MODE_LABEL[mode]} is turned off for now. Use Investigate or Apply fix.`);
+      return;
+    }
     if (this.busy) {
       vscode.window.showInformationMessage("Another bug run is in progress. Wait for it, or stop it first.");
       return;
@@ -689,7 +699,12 @@ export class BugPanel implements vscode.WebviewViewProvider {
     if (mode === "fix") {
       const go = await vscode.window.showWarningMessage(
         `Ask the agent to fix ${bug.referenceCode}?`,
-        { modal: true, detail: "It will propose changes to your code and a regression test. You'll see each change as a diff and approve or reject it. Nothing is changed without your approval, and nothing is committed." },
+        {
+          modal: true,
+          detail: TESTS_ENABLED
+            ? "It will propose changes to your code and a regression test. You'll see each change as a diff and approve or reject it. Nothing is changed without your approval, and nothing is committed."
+            : "It will propose changes to your code. You'll see each change as a diff and approve or reject it. It runs no tests: run yours after you've reviewed the change. Nothing is changed without your approval, and nothing is committed.",
+        },
         "Start"
       );
       if (go !== "Start") return;
@@ -718,9 +733,10 @@ export class BugPanel implements vscode.WebviewViewProvider {
 
     try {
       await vscode.window.withProgress({ location: { viewId: BugPanel.viewId }, title: MODE_LABEL[mode] }, async () => {
-        // Look again each run: a runner may have been added since.
+        // Look again each run: a runner may have been added since. With tests
+        // off none is looked for or offered, so the agent can't run one.
         this.runnersFolder = "";
-        const runners = await this.ensureRunners(folder);
+        const runners = TESTS_ENABLED ? await this.ensureRunners(folder) : [];
         const prev = mode === "verify" || mode === "fix" || mode === "test" || mode === "setup" ? await this.previous(bugId) : { text: "", tests: [] };
         const s = this.settings();
         const signal = this.abort!.signal;
@@ -730,6 +746,7 @@ export class BugPanel implements vscode.WebviewViewProvider {
           bug,
           mode,
           runners,
+          testsOff: !TESTS_ENABLED,
           maxSteps: s.maxSteps,
           testTimeoutMs: s.testTimeoutMs,
           previousReport: prev.text,
@@ -741,8 +758,10 @@ export class BugPanel implements vscode.WebviewViewProvider {
           onEvent: (e) => this.onEvent(view, e),
         });
         // Setup may have added a runner: keep what the agent found last.
-        this.runners = result.runners;
-        this.runnersFolder = folder;
+        if (TESTS_ENABLED) {
+          this.runners = result.runners;
+          this.runnersFolder = folder;
+        }
         await this.finish(bug, view, result, folder);
       });
     } catch (e) {
@@ -833,7 +852,8 @@ export class BugPanel implements vscode.WebviewViewProvider {
     if (!this.batch || this.batch.status !== "running") {
       const show = "Show details";
       // A fix the bug's own test showed working: offer to mark it Fixed.
-      const proven = (result.outcome === "fix_verified" || result.outcome === "verified") && UNRESOLVED.has(this.bugs.find((b) => b.id === bug.id)?.status ?? "");
+      // With tests off, an applied fix (the developer approved its diff) is offered too.
+      const proven = (result.outcome === "fix_verified" || result.outcome === "verified" || (!TESTS_ENABLED && result.outcome === "fix_applied")) && UNRESOLVED.has(this.bugs.find((b) => b.id === bug.id)?.status ?? "");
       const mark = "Mark as fixed";
       void vscode.window
         .showInformationMessage(

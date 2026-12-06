@@ -81,6 +81,20 @@ test("fix: verified only when the bug's test ran after the change and passed", (
   assert.equal(computeOutcome({ mode: "fix", runs: [], changes: [], report: report() }).outcome, "no_change");
 });
 
+test("fix with tests off: applied for the developer to review, and no warning that no test ran", () => {
+  const changes = [{ path: "server/src/login.ts", kind: "edit" as const, applied: true, step: 5 }];
+  const off = computeOutcome({ mode: "fix", runs: [], changes, report: report(), testsOff: true });
+  assert.equal(off.outcome, "fix_applied");
+  assert.deepEqual(off.warnings, []);
+  // With tests on, the same run still says the fix wasn't checked.
+  const on = computeOutcome({ mode: "fix", runs: [], changes, report: report() });
+  assert.equal(on.outcome, "fix_applied");
+  assert.match(on.warnings[0], /no tests ran afterwards/);
+  // Rejected and no-change outcomes are unaffected.
+  assert.equal(computeOutcome({ mode: "fix", runs: [], changes: [{ ...changes[0], applied: false }], report: report(), testsOff: true }).outcome, "fix_rejected");
+  assert.equal(computeOutcome({ mode: "fix", runs: [], changes: [], report: report(), testsOff: true }).outcome, "no_change");
+});
+
 test("verify: needs the bug's regression test among passing runs", () => {
   assert.equal(computeOutcome({ mode: "verify", runs: [run()], changes: [], report: report(), knownTests: regression }).outcome, "verified");
   assert.equal(computeOutcome({ mode: "verify", runs: [run({ path: "" })], changes: [], report: report(), knownTests: regression }).outcome, "verified");

@@ -5,17 +5,20 @@
 //
 // It works locally and signed out: no AI provider, no network, no credits. This
 // file only adapts VS Code to the session in src/prompts/session.ts, which holds
-// the state and the logic; the bug and feature views start prompts through
-// `PromptLauncher`.
+// the state and the logic; the bug, feature and ticket views start prompts
+// through `PromptLauncher`. Signed in, "Link existing" can also start one from a
+// bug, feature request or ticket (src/vscode/promptLinks.ts).
 import * as vscode from "vscode";
 import * as path from "node:path";
 import { randomBytes } from "node:crypto";
 import { isSecretFile } from "../agent/tools";
 import { detectStack } from "../prompts/stack";
 import { PromptSession, type FromView, type PromptHost, type ToView } from "../prompts/session";
+import { PromptLinksHost } from "./promptLinks";
+import type { ServiceDesk4uAuth } from "./auth";
 import type { CodeSnippet, DiagnosticItem, PromptSource, StackFacts, WorkspaceFacts } from "../prompts/types";
 
-// What the bug and feature views use to hand a prompt over.
+// What the bug, feature and ticket views use to hand a prompt over.
 export interface PromptLauncher {
   openWith(source: PromptSource): Promise<void>;
 }
@@ -34,9 +37,16 @@ export class PromptPanel implements vscode.WebviewViewProvider, PromptLauncher {
   private readonly session: PromptSession;
   private readonly stacks = new Map<string, { at: number; facts: StackFacts | null }>();
   private timer?: NodeJS.Timeout;
+  private readonly links: PromptLinksHost;
 
-  constructor(private readonly context: vscode.ExtensionContext) {
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    auth: ServiceDesk4uAuth
+  ) {
+    this.links = new PromptLinksHost(context, auth);
     this.session = new PromptSession(this.host(), (m) => void this.post(m));
+    // Signing in or out, or switching the server, changes what can be linked.
+    context.subscriptions.push(auth.onDidChange(() => void this.session.linksChanged()));
     // Keep the "active file" and "selected code" lines current while the view is open.
     const refresh = () => {
       if (!this.view?.visible) return;
@@ -63,7 +73,7 @@ export class PromptPanel implements vscode.WebviewViewProvider, PromptLauncher {
     await vscode.commands.executeCommand(`${PromptPanel.viewId}.focus`);
   }
 
-  // From the bug and feature views: opens the generator filled in, and generates.
+  // From the bug, feature and ticket views: opens the generator filled in, and generates.
   async openWith(source: PromptSource): Promise<void> {
     await this.focus();
     await this.session.openWith(source);
@@ -174,6 +184,7 @@ export class PromptPanel implements vscode.WebviewViewProvider, PromptLauncher {
       notify: (message) => void vscode.window.showInformationMessage(message),
       load: <T>(key: string, fallback: T) => this.context.globalState.get<T>(key) ?? fallback,
       save: (key, value) => Promise.resolve(this.context.globalState.update(key, value)),
+      links: this.links,
     };
   }
 

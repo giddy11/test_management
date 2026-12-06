@@ -35,14 +35,18 @@
   const link = (text, onclick, attrs) => h("a", { href: "#", ...(attrs || {}), onclick: (e) => (e.preventDefault(), e.stopPropagation(), onclick()) }, text);
 
   const UNRESOLVED = ["Open", "In Progress", "Reopened"];
+  // Every mode the agent has. The host says which are on (state.modes): for
+  // now Investigate and Apply fix, with no test runs.
   const MODES = [
     { mode: "investigate", label: "Investigate", hint: "Find the cause. Changes nothing." },
     { mode: "test", label: "Run bug test", hint: "Run the tests that check it." },
     { mode: "regression", label: "Regression test", hint: "Write a test that reproduces it." },
-    { mode: "fix", label: "Apply fix", hint: "Propose a fix; you approve each change." },
+    { mode: "fix", label: "Apply fix", hint: "Propose a fix; you review and approve each change." },
     { mode: "verify", label: "Verify fix", hint: "Re-run its tests. Changes nothing." },
     { mode: "setup", label: "Set up tests", hint: "No test runner for this code? Add one and the bug's first test." },
   ];
+  const enabledModes = () => MODES.filter((m) => !state || !state.modes || state.modes.includes(m.mode));
+  const testsOn = () => Boolean(state && state.testsEnabled);
   const MODE_NAME = { investigate: "Investigate", test: "Bug test", regression: "Regression test", fix: "Fix", verify: "Verify", setup: "Test setup" };
   const ACTION = { list_dir: "Looking at", read_file: "Reading", grep: "Searching", run_tests: "Running tests", write_file: "Proposing a new file", edit_file: "Proposing a change", view_attachment: "Opening", install_packages: "Proposing to install", report: "Writing the report" };
 
@@ -106,7 +110,7 @@
     return h(
       "div",
       { className: "stack" },
-      h("p", null, "See your project's bug reports here, and let the agent investigate, test, fix and verify them in your code."),
+      h("p", null, "See your project's bug reports here, and let the agent investigate them and propose fixes in your code, for you to review."),
       h("button", { onclick: () => send({ type: "signIn" }) }, "Sign in to ServiceDesk4u"),
       h("p", { className: "muted small" }, "Server: ", envBadge(), h("code", null, state.apiUrl || ""), " · ", link("change", () => send({ type: "openSettings" })))
     );
@@ -142,15 +146,20 @@
     const unresolved = bugs.filter((b) => UNRESOLVED.includes(b.status)).length;
     const count = (fn) => bugs.filter((b) => fn(checksOf(b.id))).length;
     const testOutcome = (c) => (newest(c.test, c.regression) || {}).outcome;
+    // Without test runs, the test counts would only ever be zero: leave them out.
     const stats = [
       ["Total", bugs.length],
       ["Investigated", count((c) => c.investigate)],
       ["Reproduced", count((c) => (c.investigate && c.investigate.outcome === "reproduced") || (c.regression && c.regression.outcome === "test_failed"))],
-      ["With regression test", count((c) => c.regression && ["test_failed", "test_passed"].includes(c.regression.outcome))],
-      ["Tests passed", count((c) => testOutcome(c) === "test_passed")],
-      ["Tests failed", count((c) => testOutcome(c) === "test_failed")],
+      ...(testsOn()
+        ? [
+            ["With regression test", count((c) => c.regression && ["test_failed", "test_passed"].includes(c.regression.outcome))],
+            ["Tests passed", count((c) => testOutcome(c) === "test_passed")],
+            ["Tests failed", count((c) => testOutcome(c) === "test_failed")],
+          ]
+        : []),
       ["Fixed in code", count((c) => c.fix && ["fix_applied", "fix_verified"].includes(c.fix.outcome))],
-      ["Verified", count((c) => (c.verify && c.verify.outcome === "verified") || (c.fix && c.fix.outcome === "fix_verified"))],
+      ...(testsOn() ? [["Verified", count((c) => (c.verify && c.verify.outcome === "verified") || (c.fix && c.fix.outcome === "fix_verified"))]] : []),
       ["Needs a person", count((c) => Object.values(c).some((x) => ["error", "inconclusive", "no_tests"].includes(x.outcome)))],
     ];
     return h(
@@ -197,6 +206,7 @@
   }
 
   function batchCard() {
+    if (!testsOn()) return null;
     const b = state.batch;
     const list = filtered();
     if (b && b.status === "running") {
@@ -239,7 +249,7 @@
       h("div", { className: "row between" }, h("span", { className: "title" }, `${bug.referenceCode}: ${bug.title}`), pill(bug.severity, severityTone(bug.severity))),
       h("div", { className: "small muted" }, [bug.status, date(bug.createdAt), bug.assignedTo ? `assigned to ${bug.assignedTo.name}` : "unassigned"].join(" · ")),
       h("div", { className: "badges" }, ...bugBadges(bug)),
-      h("div", { className: "actions" }, quick("investigate", "Investigate"), quick("test", "Run test"), h("button", { className: "secondary", title: "Build a prompt from this bug for your own AI coding agent", onclick: (e) => (e.stopPropagation(), send({ type: "aiPrompt", bugId: bug.id })) }, "AI fix prompt"), h("button", { className: "secondary", onclick: (e) => (e.stopPropagation(), send({ type: "select", bugId: bug.id })) }, "More…"))
+      h("div", { className: "actions" }, quick("investigate", "Investigate"), testsOn() ? quick("test", "Run test") : quick("fix", "Apply fix"), h("button", { className: "secondary", title: "Build a prompt from this bug for your own AI coding agent", onclick: (e) => (e.stopPropagation(), send({ type: "aiPrompt", bugId: bug.id })) }, "AI fix prompt"), h("button", { className: "secondary", onclick: (e) => (e.stopPropagation(), send({ type: "select", bugId: bug.id })) }, "More…"))
     );
   }
 
@@ -352,7 +362,7 @@
   // A run where no test could check the bug (no runner for that code, or it
   // wouldn't start): offer to set one up.
   function setupOffer(run) {
-    if (run.mode === "setup" || !run.result) return null;
+    if (!testsOn() || run.mode === "setup" || !run.result) return null;
     const ranSomething = (run.result.runs || []).some((r) => r.started && r.executed > 0);
     if (ranSomething && run.result.outcome !== "no_tests" && run.result.outcome !== "error") return null;
     return h(
@@ -466,12 +476,13 @@
   }
 
   // "Mark as fixed" for an unresolved bug. It's the main button once a fix or
-  // verification showed the fix works; otherwise it says no test has yet.
+  // verification showed the fix works; with tests off, once a fix was applied
+  // (the developer approved its diff). Otherwise it says there's no fix yet.
   function markFixedRow(bug, run) {
     if (!UNRESOLVED.includes(bug.status)) return null;
     const c = checksOf(bug.id);
     const latest = newest(c.fix, c.verify);
-    const verified = latest && (latest.outcome === "fix_verified" || latest.outcome === "verified");
+    const verified = latest && (latest.outcome === "fix_verified" || latest.outcome === "verified" || (!testsOn() && latest.outcome === "fix_applied"));
     const marking = (state.marking || []).includes(bug.id);
     const running = run && run.status === "running";
     return h(
@@ -480,7 +491,7 @@
       h(
         "span",
         { className: "small muted" },
-        verified ? `${label(latest.outcome)} ${ago(latest.createdAt)}. Ready to mark as fixed.` : "No test has shown a fix works yet."
+        verified ? `${label(latest.outcome)} ${ago(latest.createdAt)}. Ready to mark as fixed.` : testsOn() ? "No test has shown a fix works yet." : "Apply a fix and review it, then mark the bug as fixed."
       ),
       h(
         "button",
@@ -525,10 +536,10 @@
       bug.stepsToReproduce && bug.stepsToReproduce.length ? h("div", null, h("strong", { className: "small" }, "Steps to reproduce"), h("ol", { className: "plain small" }, ...bug.stepsToReproduce.map((s) => h("li", null, s)))) : null,
       kv.length ? h("dl", { className: "kv" }, ...kv) : null,
       h("hr"),
-      h("div", { className: "modes" }, ...MODES.map((m) => h("button", { className: m.mode === "investigate" ? "" : "secondary", disabled: busy, title: m.hint, onclick: () => send({ type: "run", bugId: bug.id, mode: m.mode, instructions: ui.instructions[bug.id] || "" }) }, m.label, h("span", { className: "hint" }, m.hint)))),
+      h("div", { className: "modes" }, ...enabledModes().map((m) => h("button", { className: m.mode === "investigate" ? "" : "secondary", disabled: busy, title: m.hint, onclick: () => send({ type: "run", bugId: bug.id, mode: m.mode, instructions: ui.instructions[bug.id] || "" }) }, m.label, h("span", { className: "hint" }, m.hint)))),
       instructions,
       otherBusy ? h("p", { className: "small muted" }, "Another bug run is in progress.") : null,
-      state.runners && state.runners.length ? h("p", { className: "small muted" }, `Test runners: ${state.runners.map((r) => r.id).join(", ")}`) : null,
+      testsOn() && state.runners && state.runners.length ? h("p", { className: "small muted" }, `Test runners: ${state.runners.map((r) => r.id).join(", ")}`) : null,
       liveRun(run),
       historyView(bug.id)
     );

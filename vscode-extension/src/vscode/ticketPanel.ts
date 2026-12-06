@@ -33,6 +33,8 @@ import { head } from "../agent/git";
 import { ServiceDesk4uAuth } from "./auth";
 import { endpoints } from "./environment";
 import { confirmRepo, pickProject, projectForFolder, type PlacedProject } from "./projectPlaces";
+import { ticketSource } from "../prompts/sources";
+import type { PromptLauncher } from "./promptPanel";
 
 const CONSENT_KEY = "servicedesk4u.consentedFolders"; // shared with the other panels
 const LAST_PROJECT_KEY = "servicedesk4u.lastProject";
@@ -93,6 +95,7 @@ type FromWebview =
   | { type: "select"; ticketId: string | null }
   | { type: "diagnose"; ticketId: string; instructions: string }
   | { type: "diagnoseAll"; ticketIds: string[] }
+  | { type: "aiPrompt"; ticketId: string }
   | { type: "cancel" }
   | { type: "openFile"; path: string; line?: number | null }
   | { type: "openTicket"; ticketId: string }
@@ -131,7 +134,8 @@ export class TicketPanel implements vscode.WebviewViewProvider {
     private readonly context: vscode.ExtensionContext,
     private readonly auth: ServiceDesk4uAuth,
     private readonly log: vscode.OutputChannel,
-    private readonly version: string
+    private readonly version: string,
+    private readonly prompts?: PromptLauncher
   ) {
     auth.onDidChange(() => {
       this.projects = [];
@@ -227,6 +231,9 @@ export class TicketPanel implements vscode.WebviewViewProvider {
         return;
       case "diagnoseAll":
         await this.diagnoseAll(m.ticketIds);
+        return;
+      case "aiPrompt":
+        await this.aiPrompt(m.ticketId);
         return;
       case "cancel":
         this.cancel();
@@ -682,6 +689,17 @@ export class TicketPanel implements vscode.WebviewViewProvider {
         `${b.status === "cancelled" ? "Stopped after" : "Diagnosed"} ${b.done} of ${b.total} tickets.${parts.length ? ` ${parts.join(", ")}.` : ""}`
       );
     }
+  }
+
+  // "Generate AI prompt": a prompt for the developer's own AI coding agent, filled
+  // in from the ticket and, when there is one, the ticket agent's diagnosis. Built
+  // on this machine; nothing is sent anywhere, and the customer's name and contact
+  // details are not in it.
+  private async aiPrompt(ticketId: string): Promise<void> {
+    const ticket = this.ticket(ticketId);
+    if (!ticket || !this.prompts) return;
+    if (!this.diagnosisOf(ticketId)) await this.loadHistory(ticketId);
+    await this.prompts.openWith(ticketSource({ ticket, diagnosis: this.diagnosisOf(ticketId) }));
   }
 
   // What the panel shows for a ticket: this session's run, or the latest record.

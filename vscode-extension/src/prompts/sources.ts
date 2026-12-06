@@ -1,11 +1,14 @@
 // src/prompts/sources.ts — starts a prompt from what the extension already
 // knows: a bug report (with the bug agent's earlier findings and failing
-// tests, when there are any) or a feature request (with its Feature Fit
-// analysis), so nobody retypes it.
-import type { BugItem, FeatureItem, FeatureReport, FitResult } from "../api/servicedesk4uClient";
+// tests, when there are any), a feature request (with its Feature Fit
+// analysis) or a customer ticket (with the ticket agent's diagnosis), so nobody
+// retypes it. The helpers at the top pick those earlier findings out of the
+// rows ServiceDesk4u keeps, so the bug and feature views and the generator's own
+// "Link existing" picker read them the same way.
+import type { BugItem, FeatureItem, FeatureReport, FitResult, KnownTicket, TicketItem, TicketReport } from "../api/servicedesk4uClient";
 import type { AgentReport } from "../bugs/outcome";
 import { fence, plural, trimmed } from "./format";
-import type { Extra, PromptSource } from "./types";
+import type { CategoryId, Extra, PromptSource } from "./types";
 
 export interface FailedTest {
   name: string;
@@ -22,6 +25,43 @@ export interface BugSourceInput {
 
 const where = (path: string, line: number | null) => `${path}${line ? `:${line}` : ""}`;
 const dedupe = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+
+// ── Earlier findings, from the rows ServiceDesk4u keeps ──────────────────────
+
+// What a recorded bug check holds (src/vscode/bugPanel.ts writes it).
+export interface StoredBugReport {
+  agent?: AgentReport | null;
+  runs?: { failures?: { name: string; message: string; file: string | null; line: number | null }[] }[];
+}
+
+// The newest report with something to say, and the newest failing tests. The
+// reports come newest first.
+export function bugFindings(stored: StoredBugReport[]): { investigation: AgentReport | null; failures: FailedTest[] } {
+  const investigation = stored.map((r) => r.agent).find((a): a is AgentReport => Boolean(a && (a.rootCause || a.summary || a.files?.length))) ?? null;
+  const failures = stored.map((r) => (r.runs ?? []).flatMap((x) => (x.failures ?? []).map((f) => ({ name: f.name, message: f.message, file: f.file, line: f.line })))).find((f) => f.length) ?? [];
+  return { investigation, failures };
+}
+
+// The newest Feature Fit analysis (rows come newest first).
+export function featureAnalysis(rows: { report: { agent?: FeatureReport; fit?: FitResult } }[]): { agent: FeatureReport; fit: FitResult | null } | null {
+  const row = rows.find((r) => r.report?.agent);
+  return row ? { agent: row.report.agent!, fit: row.report.fit ?? null } : null;
+}
+
+export interface TicketDiagnosis {
+  agent: TicketReport;
+  matched: (KnownTicket & { why?: string })[];
+}
+
+// The newest ticket diagnosis (rows come newest first), with the bugs and
+// feature requests it matched and why.
+export function ticketDiagnosis(rows: { report: { agent?: TicketReport; matched?: KnownTicket[] } }[]): TicketDiagnosis | null {
+  const row = rows.find((r) => r.report?.agent);
+  if (!row) return null;
+  const agent = row.report.agent!;
+  const why = new Map((agent.matches ?? []).map((m) => [m.code.toUpperCase(), m.why]));
+  return { agent, matched: (row.report.matched ?? []).map((k) => ({ ...k, why: why.get(k.referenceCode.toUpperCase()) ?? "" })) };
+}
 
 // The first error or stack trace in a piece of text, if there is one.
 export function extractError(text: string): string {
@@ -130,4 +170,90 @@ export function featureSource({ feature, analysis }: FeatureSourceInput): Prompt
     extras,
     relatedFiles: dedupe(files),
   };
+}
+
+// ── A customer ticket ────────────────────────────────────────────────────────
+
+export interface TicketSourceInput {
+  ticket: TicketItem;
+  diagnosis?: TicketDiagnosis | null;
+}
+
+const TICKET_TYPE: Record<string, string> = { bug: "a bug", feature_request: "a feature request", complaint: "a complaint" };
+const DIAGNOSIS_TEXT: Record<string, string> = {
+  bug: "A bug in the code",
+  works_as_designed: "Works as designed",
+  configuration: "A setup or data problem",
+  feature_gap: "A missing feature",
+  needs_info: "Needs more information",
+};
+
+// What to do about a ticket that isn't clearly a bug or a feature: the task for
+// the Custom Task form, by what the ticket agent concluded (if it ran).
+const CUSTOM_TASK: Record<string, string> = {
+  works_as_designed: "The earlier diagnosis says the product works as designed here. Check that against the code. If it does, say so plainly and explain why; if the behaviour is confusing, propose the smallest change that makes it clear.",
+  configuration: "The earlier diagnosis says this is a setup or data problem, not a code bug. Check that against the code and say what would have to change in the setup or data. Change code only if it should handle this case better.",
+  needs_info: "The ticket doesn't say enough to act on. Find what the code does in this area and list exactly what is missing from the report. Don't change code until that is clear.",
+  none: "Work out whether this is a bug in the code, a setup or data problem, or the product working as designed, and say which. Change code only if it is a bug.",
+};
+
+// A customer's ticket, with what the ticket agent found in the code when it has
+// been diagnosed. The customer's name and contact details are never included
+// (the ticket agent doesn't get them either), and neither is the reply drafted
+// for the customer: it is no use for the code.
+export function ticketSource({ ticket, diagnosis }: TicketSourceInput): PromptSource {
+  const d = diagnosis?.agent ?? null;
+  const category: CategoryId =
+    d?.diagnosis === "bug" ? "bug_fix" : d?.diagnosis === "feature_gap" ? "new_feature" : ticket.type === "feature_request" ? "new_feature" : ticket.type === "bug" ? "bug_fix" : "custom";
+
+  const draft = category === "bug_fix" ? d?.bugDraft : category === "new_feature" ? d?.featureDraft : null;
+  const title = draft?.title || ticket.title;
+  const description = draft?.description || ticket.description;
+
+  const meta = [`Reference: ${ticket.ticketCode}`, `Filed by the customer as ${TICKET_TYPE[ticket.type] ?? ticket.type}`, `Status: ${ticket.status}`, ticket.severity ? `Severity: ${ticket.severity}` : ""].filter(Boolean);
+  let head = meta.map((m) => `- ${m}`).join("\n");
+  // The values hold the agent's cleaned-up wording when there is one: keep the customer's own words too.
+  if (description !== ticket.description) head += `\n\n**What the customer wrote:**\n\n${fence(ticket.description)}`;
+  if (ticket.reopenReason) head += `\n\n**Reopened.** The customer said: ${ticket.reopenReason}`;
+  if (ticket.adminResponse) head += `\n\n**The team's response so far:** ${ticket.adminResponse}`;
+  if (ticket.attachments.length) head += `\n\n${plural(ticket.attachments.length, "screenshot or file")} attached in ServiceDesk4u (not included here).`;
+  const extras: Extra[] = [{ heading: "Customer ticket (ServiceDesk4u)", body: head }];
+
+  const files: string[] = [];
+  if (d) {
+    files.push(...d.evidence.map((e) => e.path));
+    const body: string[] = [`> Worked out by the ServiceDesk4u ticket agent from this codebase. Check it against the current code before relying on it.`];
+    body.push(`**Diagnosis:** ${DIAGNOSIS_TEXT[d.diagnosis] ?? d.diagnosis} (${d.confidence} confidence)`);
+    if (d.headline) body.push(`**In short:** ${d.headline}`);
+    if (d.summary) body.push(d.summary);
+    if (d.cause) body.push(`**Cause:** ${d.cause}`);
+    if (d.evidence.length) body.push(`**Evidence in the code:**\n${d.evidence.map((e) => `- \`${where(e.path, e.line)}\`${e.what ? ` — ${e.what}` : ""}`).join("\n")}`);
+    if (d.workaround) body.push(`**Workaround for the customer:** ${d.workaround}`);
+    if (d.missingInfo.length) body.push(`**Missing from the ticket:**\n${d.missingInfo.map((m) => `- ${m}`).join("\n")}`);
+    const tracked = diagnosis?.matched ?? [];
+    if (tracked.length) body.push(`**Already tracked in ServiceDesk4u:**\n${tracked.map((k) => `- ${k.referenceCode} (${k.type === "bug" ? "bug" : "feature request"}, ${k.status}): ${k.title}${k.why ? ` — ${k.why}` : ""}`).join("\n")}`);
+    extras.push({ heading: "Ticket diagnosis (ServiceDesk4u ticket agent)", body: body.join("\n\n") });
+  }
+
+  const label = ticket.ticketCode;
+  const values: Record<string, string> =
+    category === "bug_fix"
+      ? {
+          title: `${label}: ${title}`,
+          description,
+          steps: (d?.bugDraft?.stepsToReproduce ?? []).join("\n"),
+          expected: d?.bugDraft?.expectedBehavior ?? "",
+          actual: d?.bugDraft?.actualBehavior ?? "",
+          error: extractError(ticket.description),
+          area: d?.evidence[0]?.path ?? "",
+        }
+      : category === "new_feature"
+        ? { name: `${label}: ${title}`, description, business: `A customer asked for this in ${label}.`, expected: "", module: "", criteria: "" }
+        : {
+            title: `${label}: ${title}`,
+            instructions: `${description}\n\n${CUSTOM_TASK[d?.diagnosis ?? "none"] ?? CUSTOM_TASK.none}`,
+            context: "",
+          };
+
+  return { label, category, values, extras, relatedFiles: dedupe(files) };
 }

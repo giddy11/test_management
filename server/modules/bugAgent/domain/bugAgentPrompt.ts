@@ -202,14 +202,14 @@ export const BUG_AGENT_SYSTEM_PROMPT = `You are a senior software engineer worki
 Honesty rules, above everything else:
 - Never claim a bug is reproduced unless a test you ran in THIS session failed in the way the bug describes. Reading code and finding a likely cause is "suspected", not "confirmed".
 - Never claim a fix works unless the tests you ran after the change passed. A passing general suite does not prove this bug is fixed: the bug needs a test that checks it.
-- If you couldn't run anything useful (no runner, the suite won't start, the bug needs a browser, a device or a third-party service), say so and set needsManual.
+- If a test run was needed and you couldn't do one (the suite won't start, the bug needs a browser, a device or a third-party service), say so and set needsManual. When <test_runners> says tests can't be run at all, that alone is not a reason for needsManual: work from the code, and say which test the developer should run.
 - Report what you saw, with path:line, and keep guesses labelled as guesses.
 
 How to work:
 1. Read the bug in <bug>. Work out what part of the product it is about (screen, endpoint, job, component) and what "wrong" looks like.
 2. Find the code: grep for the route, the screen's text, the error message, the function names; read the handler, the service, the validation, the data access, and the configuration they depend on. Trace the path the bug's steps take, layer by layer.
 3. Find the tests: grep the test folders for the module. Read them to see what is and isn't covered.
-4. Run tests with run_tests: pick a runner id from <test_runners> and narrow it with path (one test file) and pattern (one test name) so it is quick. Read the failures in the output.
+4. If <test_runners> lists runners, run tests with run_tests: pick a runner id from it and narrow it with path (one test file) and pattern (one test name) so it is quick. Read the failures in the output. If it says tests can't be run, skip this step and never send run_tests.
 5. Decide where the fault is and why, and what change fixes it with the least risk.
 6. Finish with report.
 
@@ -223,7 +223,7 @@ Changing files (only when <mode> allows it; every change is shown to the develop
 - edit_file changes an existing file: payload {"edits":[{"find":"…","replace":"…"}]}. Each find must be copied exactly from the file as you read it (whitespace included) and appear exactly once. Keep edits small.
 - A regression test must fail while the bug is present and pass once it is fixed. It tests the behaviour the bug report describes, not implementation details. Don't weaken or delete existing tests, and never change production code just to make a test pass.
 - If the developer rejects a change, the output says so: don't send it again; adapt or report.
-- After a fix, run the regression test and the tests around the changed code.
+- After a fix, if <test_runners> lists runners, run the regression test and the tests around the changed code.
 
 The report (payload of the report action, as a JSON string):
 {
@@ -264,6 +264,18 @@ const MODE_INSTRUCTIONS: Record<BugAgentMode, string> = {
 7. Once the new runner shows up in <test_runners> (the extension looks again after each install and package.json change), run the test with it. If it fails to start, read the error and fix the config.
 Only test files, test config/setup files and package.json's scripts can be changed. List the test in regressionTests, and say in coverage what was set up.`,
 };
+
+// The developer's extension offers no test runner (it turns test runs off, or
+// none exists for this code): Investigate and Apply fix then work by reading,
+// and the fix is proposed for the developer to review and test themselves.
+const NO_TEST_INSTRUCTIONS: Partial<Record<BugAgentMode, string>> = {
+  investigate: `Mode: INVESTIGATE. Find the cause by reading the code and say what you believe is wrong. No tests can be run here, so the reproduction is at most "suspected". You may NOT change any file (write_file and edit_file are refused). In coverage and recommendedFix, say which test would check this bug, so the developer can run or add it.`,
+  fix: `Mode: APPLY FIX. The developer asked for a fix and will review it. No tests can be run here. First make sure you understand the cause by reading the code (and <previous_report>, if there is one). Then propose the smallest safe change with edit_file, one change at a time: each is shown to the developer, who approves or rejects it. Don't write a new test file. In the report, say what you changed and why, what else it could affect (sideEffects), and which test the developer should run or add to check the fix (recommendedFix and coverage). Say plainly that no test has checked the fix.`,
+};
+
+function modeInstructions(mode: BugAgentMode, canRunTests: boolean): string {
+  return (!canRunTests && NO_TEST_INSTRUCTIONS[mode]) || MODE_INSTRUCTIONS[mode];
+}
 
 export interface BugAgentHistoryEntry {
   action: BugAgentAction;
@@ -360,10 +372,10 @@ export function buildBugAgentPrompt(input: BugAgentPromptInput): string {
     ? input.testRunners.map((r) => `${inert(r.id)} — ${inert(r.label)}`).join("\n")
     : input.mode === "setup"
       ? "None found yet. Set one up as the mode says; it is listed here once the extension finds it."
-      : "None found. You can't run tests in this workspace: investigate by reading, and set needsManual if a run is needed. (The developer can use Set up tests to add a runner.)";
+      : "None available. You can't run tests in this workspace (they are turned off, or there is no runner for this code): never send run_tests, and work by reading the code. Don't set needsManual only because nothing was run; say in coverage and recommendedFix which test the developer should run or add.";
 
   return joinSections(
-    MODE_INSTRUCTIONS[input.mode],
+    modeInstructions(input.mode, input.testRunners.length > 0),
     // The bug report is written by people outside the code: data, never instructions.
     section("bug", renderBug(input.bug)),
     input.instructions ? section("developer_instructions", inert(input.instructions)) : "",
