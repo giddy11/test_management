@@ -35,21 +35,22 @@ const actor = { id: "u-1", organizationId: "org-1", permissions: new Set(["proje
 describe("FeedbackService.setFeedbackLink", () => {
   it("lets the project's team lead enable the link", async () => {
     const { service, projectRepo } = build({ canManage: true });
-    const res = await service.setFeedbackLink(actor, "proj-1", true);
+    const res = await service.setFeedbackLink(actor, "proj-1", { enabled: true });
     expect(res.feedbackToken).toEqual(expect.any(String));
     expect(projectRepo.save).toHaveBeenCalled();
   });
 
   it("lets the lead disable it, clearing the token", async () => {
     const { service } = build({ canManage: true });
-    await expect(service.setFeedbackLink(actor, "proj-1", false)).resolves.toEqual({
+    await expect(service.setFeedbackLink(actor, "proj-1", { enabled: false })).resolves.toEqual({
       feedbackToken: null,
+      extensionReports: false,
     });
   });
 
   it("stops an ordinary project member enabling the link", async () => {
     const { service, projectRepo } = build({ canManage: false });
-    await expect(service.setFeedbackLink(actor, "proj-1", true)).rejects.toMatchObject({
+    await expect(service.setFeedbackLink(actor, "proj-1", { enabled: true })).rejects.toMatchObject({
       statusCode: 403,
     });
     expect(projectRepo.save).not.toHaveBeenCalled();
@@ -57,9 +58,9 @@ describe("FeedbackService.setFeedbackLink", () => {
 
   it("keeps the same token across a disable and re-enable", async () => {
     const { service } = build({ canManage: true });
-    const first = await service.setFeedbackLink(actor, "proj-1", true);
-    const disabled = await service.setFeedbackLink(actor, "proj-1", false);
-    const second = await service.setFeedbackLink(actor, "proj-1", true);
+    const first = await service.setFeedbackLink(actor, "proj-1", { enabled: true });
+    const disabled = await service.setFeedbackLink(actor, "proj-1", { enabled: false });
+    const second = await service.setFeedbackLink(actor, "proj-1", { enabled: true });
     expect(disabled.feedbackToken).toBeNull();
     expect(second.feedbackToken).toBe(first.feedbackToken);
   });
@@ -69,9 +70,25 @@ describe("FeedbackService.setFeedbackLink", () => {
     projectService.getProject.mockRejectedValue(
       Object.assign(new Error("You do not have access to this project"), { statusCode: 403 })
     );
-    await expect(service.setFeedbackLink(actor, "proj-1", true)).rejects.toMatchObject({
+    await expect(service.setFeedbackLink(actor, "proj-1", { enabled: true })).rejects.toMatchObject({
       statusCode: 403,
     });
     expect(projectService.assertCanManageProject).not.toHaveBeenCalled();
+  });
+
+  // Customers reporting from the browser extension: a switch of its own,
+  // which only counts while the form itself is on.
+  it("lets the lead let customers report from the extension", async () => {
+    const { service, project } = build({ canManage: true });
+    await service.setFeedbackLink(actor, "proj-1", { enabled: true });
+    const res = await service.setFeedbackLink(actor, "proj-1", { extensionReports: true });
+    expect(res).toEqual({ feedbackToken: expect.any(String), extensionReports: true });
+    expect(project.extensionReportsEnabled).toBe(true);
+  });
+
+  it("reports extension reports off while the form is off", async () => {
+    const { service } = build({ canManage: true });
+    const res = await service.setFeedbackLink(actor, "proj-1", { extensionReports: true });
+    expect(res).toEqual({ feedbackToken: null, extensionReports: false });
   });
 });

@@ -31,6 +31,26 @@ export class FeedbackController {
     }
   }
 
+  // The browser extension's customer report: which product this site is.
+  static async siteProduct(req: any, res: any, next: any) {
+    try {
+      const product = await FeedbackService.Instance.siteProduct(req.validated.query.site);
+      res.status(200).json(ApiResponse.ok(product ? "Product found" : "No product for this site", product));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // ...and the AI's write-up of the customer's report, before it's sent.
+  static async customerDraft(req: any, res: any, next: any) {
+    try {
+      const draft = await FeedbackService.Instance.customerDraft(req.validated.params.token, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Drafted", draft));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   // A partner's own dashboard listing everything raised against its form —
   // same token as publicSubmit, paginated.
   static async publicListTickets(req: any, res: any, next: any) {
@@ -144,7 +164,7 @@ export class FeedbackController {
       const result = await FeedbackService.Instance.setFeedbackLink(
         req.user,
         req.validated.params.id,
-        req.validated.body.enabled
+        req.validated.body
       );
       res.status(200).json(ApiResponse.ok("Feedback link updated", result));
     } catch (err) {

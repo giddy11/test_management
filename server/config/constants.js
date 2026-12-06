@@ -66,6 +66,8 @@ const FeedbackType = Object.freeze({
 const FeedbackChannel = Object.freeze({
   WEB_FORM: "web_form",
   WHATSAPP: "whatsapp",
+  // A customer's report from the ServiceDesk4u browser extension, no account.
+  EXTENSION: "extension",
 });
 
 // Lifecycle of external feedback — the submitter is emailed at every stage.

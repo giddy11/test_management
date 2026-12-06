@@ -30,7 +30,17 @@ import {
   testCaseJsonSchema,
   testCaseReplySchema,
 } from "../domain/testCaseDraft";
-import type { SuiteContext, TestCaseContext } from "../domain/draftContext";
+import {
+  buildCustomerReportPrompt,
+  customerReportJsonSchema,
+  customerReportReplySchema,
+  customerReportSystemPrompt,
+  finishCustomerReport,
+  type CustomerReportDraft,
+  type CustomerReportType,
+} from "../domain/customerReportDraft";
+import { AiRequestError } from "../domain/aiErrors";
+import type { FollowUpAnswer, SuiteContext, TestCaseContext } from "../domain/draftContext";
 import type { BugReportDraftDTO, FeatureRequestDraftDTO, TestCaseDraftDTO } from "../dto/ai.dto";
 import type { BugReportDraftBody, FeatureRequestDraftBody, TestCaseDraftBody } from "../validators/ai.schema";
 import type { Actor } from "../../../shared/types/actor";
@@ -134,6 +144,63 @@ export class TicketDraftService {
     });
 
     return { ...finishFeatureRequest(result.data), provider: result.provider, model: result.model, creditsCharged: result.creditsCharged };
+  }
+
+  // A customer's report from the browser extension, without an account. The
+  // caller (FeedbackService.customerDraft) has checked the project's form link
+  // and that it takes extension reports. There's no person to act as, so the
+  // request runs as the project with no permissions: the organisation's key
+  // only (never anyone's own key), logged and counted against the project's
+  // owner. No other ticket or person is sent.
+  async customerReport(
+    project: { id: string; ownerId: string; organizationId: string | null; description: string | null },
+    body: {
+      type: CustomerReportType;
+      roughDescription?: string;
+      form: { title?: string; description?: string };
+      answers?: FollowUpAnswer[];
+      pageUrl?: string;
+      browserLog?: string;
+      images?: { mimeType: "image/jpeg" | "image/png" | "image/webp"; data: string }[];
+    }
+  ): Promise<CustomerReportDraft & { imagesIgnored: boolean }> {
+    const actor: Actor = { id: project.ownerId, role: "customer", organizationId: project.organizationId };
+    try {
+      const result = await this.ai.generateJson(actor, {
+        feature: "customer_report_draft",
+        projectId: project.id,
+        system: customerReportSystemPrompt(body.type),
+        prompt: buildCustomerReportPrompt({
+          type: body.type,
+          roughDescription: body.roughDescription,
+          form: body.form,
+          answers: body.answers,
+          projectDescription: project.description,
+          pageUrl: body.pageUrl,
+          browserLog: body.browserLog,
+          screenshots: body.images?.length ?? 0,
+        }),
+        images: body.images,
+        schema: customerReportReplySchema,
+        schemaName: "customer_report",
+        jsonSchema: customerReportJsonSchema as unknown as Record<string, unknown>,
+        maxOutputTokens: 4000,
+        rejectionHints: [
+          {
+            includes: "was empty",
+            message: "The AI couldn't write it up from that. Add a sentence or two in your own words and try again.",
+          },
+        ],
+      });
+      return { ...finishCustomerReport(result.data), imagesIgnored: result.imagesIgnored };
+    } catch (err) {
+      // The customer can't fix the organisation's AI setup: say so plainly,
+      // without its details (no key, out of tokens, provider trouble).
+      if (err instanceof AiRequestError && err.reason !== "bad_output") {
+        throw new AiRequestError("AI help isn't available for this product right now. You can still write it yourself and send it.", 503, err.reason);
+      }
+      throw err;
+    }
   }
 
   // Test cases from the Chrome extension (a recorded flow or a testing

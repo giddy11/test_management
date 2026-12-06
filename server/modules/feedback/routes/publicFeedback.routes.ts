@@ -13,6 +13,8 @@ import {
   publicAddCommentSchema,
   publicEmailTranscriptSchema,
   submitRatingSchema,
+  siteProductSchema,
+  customerDraftSchema,
 } from "../validators/feedback.schema";
 
 const router = require("express").Router();
@@ -80,6 +82,32 @@ router.post(
   authRateLimiter,
   validate(listMyTicketsSchema),
   FeedbackController.listMyTickets
+);
+
+// The browser extension's customer report (no account): which product the
+// customer's site is, so their report goes there. Only the host is sent.
+router.get(
+  "/extension/site", publicRoute("Browser extension customer report — which product a site is"),
+  listTicketsLimiter,
+  validate(siteProductSchema),
+  FeedbackController.siteProduct
+);
+
+// The AI's write-up of a customer's report, on the organisation's AI key, so
+// tighter than a submission: a person drafts a few times, a script can't run up
+// the bill.
+const draftLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "Too many AI drafts — please try again later, or write it yourself", statusCode: 429 },
+});
+router.post(
+  "/:token/draft", publicRoute("Token-gated public form"),
+  draftLimiter,
+  validate(customerDraftSchema),
+  FeedbackController.customerDraft
 );
 
 router.get("/:token", publicRoute("Token-gated public form"), validate(publicFormParamSchema), FeedbackController.publicForm);

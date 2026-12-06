@@ -39,6 +39,10 @@ export const AI_FEATURES = [
   // carries out a test case in the tester's own browser tab and says whether it
   // passed. A run takes many actions, and each is one request. Priced per step.
   "browser_test_agent",
+  // A customer's report from the browser extension, no account: a bug, a
+  // feature request or a complaint about one of the organisation's products,
+  // written up for the team. Runs on the organisation's key only.
+  "customer_report_draft",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

@@ -13,6 +13,10 @@ export interface Project {
   // Whether the form actually resolves is feedbackEnabled, not this being set.
   feedbackToken: string | null;
   feedbackEnabled: boolean;
+  // Whether the project's customers may report from the ServiceDesk4u browser
+  // extension without an account (matched by its sites, or the form's link).
+  // Only counts while feedbackEnabled.
+  extensionReportsEnabled: boolean;
   // Same pair, for the embeddable live-chat widget.
   liveChatToken: string | null;
   liveChatEnabled: boolean;
@@ -77,6 +81,11 @@ const Project = new EntitySchema<Project>({
     },
     feedbackEnabled: {
       name: "feedback_enabled",
+      type: "boolean",
+      default: false,
+    },
+    extensionReportsEnabled: {
+      name: "extension_reports_enabled",
       type: "boolean",
       default: false,
     },

@@ -10,6 +10,8 @@ import { PENDING_SITE_KEY, send, type SiteStatus } from "../shared/messages";
 import { pageAware } from "../shared/pageAware";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
+import { guestMode, setGuestMode } from "../shared/guest";
+import { productBox } from "../shared/guestProduct";
 import type { WorkItem } from "../shared/types";
 import { KIND_ICON, KIND_LABEL, SHOW_TAB_KEY, openSidePanel, workItemPath } from "../shared/work";
 
@@ -26,7 +28,14 @@ async function render(): Promise<void> {
 
   const client = await getClient();
   if (!client) {
-    clear(main, await signInForm(() => void send({ type: "badge:refresh" })));
+    // Signed out: a customer of one of the products (no account), or a team
+    // member who chose to sign in here before.
+    if ((await guestMode()) === "customer") return renderGuest(appUrl);
+    clear(
+      main,
+      await signInForm(() => void send({ type: "badge:refresh" })),
+      h("p", { class: "muted small" }, "Not on the team? ", h("a", { onclick: async () => (await setGuestMode("customer"), void render()) }, "Report without an account"))
+    );
     return;
   }
 
@@ -114,6 +123,57 @@ async function render(): Promise<void> {
   if (tab?.id !== undefined) void renderSite(site, tab);
   void renderWork(work, appUrl, tab?.windowId);
   if (tab) void renderRetest(retest, tab.windowId);
+}
+
+// For a customer of one of the products, without an account: report a problem
+// on this page (screenshot and the page's errors), an idea or a complaint, to
+// the product's team (report/guest.ts does the rest).
+async function renderGuest(appUrl: string): Promise<void> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const capturable = Boolean(tab?.url && /^https?:/i.test(tab.url));
+  const site = h("div", { class: "card soft" }, h("div", { class: "loading" }, h("span", { class: "spinner" }), "Checking this page…"));
+  const status = h("div");
+  const report: HTMLButtonElement = h(
+    "button",
+    { class: "primary block", disabled: !capturable, title: capturable ? "Screenshot this page and tell the team what's wrong" : "Open the app you want to report first" },
+    "🐞 Something's broken on this page"
+  );
+  report.addEventListener("click", async () => {
+    clear(status);
+    report.disabled = true;
+    report.textContent = "Capturing…";
+    const reply = await send({ type: "capture", tabId: tab?.id, fullPage: false });
+    if (reply.ok) return window.close();
+    report.disabled = false;
+    report.textContent = "🐞 Something's broken on this page";
+    status.append(h("div", { class: "notice bad" }, reply.error));
+  });
+  const open = (type: "feature_request" | "complaint") => () => {
+    const page = capturable && tab?.url ? `&page=${encodeURIComponent(tab.url)}` : "";
+    void chrome.tabs.create({ url: chrome.runtime.getURL(`report.html?type=${type}${page}`), ...(tab ? { windowId: tab.windowId, index: tab.index + 1 } : {}) });
+    window.close();
+  };
+  clear(
+    main,
+    h(
+      "div",
+      { class: "stack" },
+      h("h2", { style: "margin:0" }, "Tell the app's team"),
+      h("p", { class: "muted small", style: "margin:0" }, "Report a problem, share an idea or make a complaint about an app you use. No account needed: the team replies by email."),
+      productBox(capturable ? tab?.url : undefined, () => undefined),
+      report,
+      h("div", { class: "row" }, h("button", { class: "grow", onclick: open("feature_request") }, "💡 An idea"), h("button", { class: "grow", onclick: open("complaint") }, "😟 A complaint")),
+      status,
+      capturable ? site : null,
+      h(
+        "div",
+        { class: "row between small" },
+        h("a", { onclick: () => (openTab(`${appUrl}/my-tickets`), window.close()) }, "📋 My tickets"),
+        h("a", { onclick: async () => (await setGuestMode("team"), void render()) }, "On the team? Sign in")
+      )
+    )
+  );
+  if (capturable && tab?.id !== undefined) void renderSite(site, tab);
 }
 
 // Fixes to the bugs you reported, waiting for you to check them.

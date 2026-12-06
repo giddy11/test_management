@@ -10,6 +10,7 @@ import { Copy, Link2, Link2Off, MessageSquareHeart, MoreHorizontal, Trash2 } fro
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Card,
   CardContent,
@@ -158,6 +159,21 @@ export function FeedbackTab({ projectId, canManage }: Props) {
     )
   }
 
+  const toggleExtension = (extensionReports: boolean) => {
+    setLink.mutate(
+      { projectId, extensionReports },
+      {
+        onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed"),
+        onSuccess: (res) =>
+          toast.success(
+            res.extensionReports
+              ? "Customers can now report from the browser extension"
+              : "Customers can no longer report from the browser extension"
+          ),
+      }
+    )
+  }
+
   const copyLink = () => {
     if (!publicUrl) return
     navigator.clipboard.writeText(publicUrl)
@@ -193,6 +209,27 @@ export function FeedbackTab({ projectId, canManage }: Props) {
               <Button size="sm" onClick={() => toggleLink(true)} disabled={setLink.isPending}>
                 <Link2 className="mr-1 size-3.5" /> Enable public form
               </Button>
+            )}
+            {publicUrl && (
+              <label className="flex w-full items-start gap-2 pt-2 text-sm">
+                <Checkbox
+                  className="mt-0.5"
+                  checked={Boolean(project?.extensionReports)}
+                  disabled={setLink.isPending}
+                  onCheckedChange={(v) => toggleExtension(v === true)}
+                />
+                <span>
+                  <span className="font-medium">Let customers report from the ServiceDesk4u browser extension</span>
+                  <span className="block text-xs text-muted-foreground">
+                    No account needed: they give their name, email and phone, report a bug (with a screenshot and the
+                    page's errors), a feature request or a complaint, and can write it up with AI on your
+                    organisation's AI key. It lands here.{" "}
+                    {project?.sites?.length
+                      ? `Customers on ${project.sites.join(", ")} are matched to this product automatically; anyone else pastes the link above.`
+                      : "Add the product's websites on the project page so customers are matched automatically; until then they paste the link above."}
+                  </span>
+                </span>
+              </label>
             )}
           </CardContent>
         </Card>
@@ -277,6 +314,9 @@ export function FeedbackTab({ projectId, canManage }: Props) {
                       )}
                       {fb.channel === "whatsapp" && (
                         <Badge variant="secondary" className="text-[10px]">via WhatsApp</Badge>
+                      )}
+                      {fb.channel === "extension" && (
+                        <Badge variant="secondary" className="text-[10px]">via browser extension</Badge>
                       )}
                       <RepeatBadges summary={linkSummary?.[fb.id]} />
                       <TicketDiagnosisBadge diagnosis={diagnoses?.[fb.id]} />

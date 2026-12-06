@@ -21,8 +21,16 @@ import { attachBlock, type AttachBlock } from "./attachments";
 import { showDone } from "./done";
 import { buildEvidenceForm } from "./evidence";
 import { environmentLine, logSummaryForAi, pageAddress, recordedSteps } from "./logText";
+import { buildGuestForm } from "./guest";
+import { type GuestReportType, guestMode, setGuestMode } from "../shared/guest";
 
 const captureId = location.hash.slice(1);
+// report.html?type=feature_request: a customer's idea or complaint, opened
+// without a capture from the popup or the side panel.
+const query = new URLSearchParams(location.search);
+const guestType: GuestReportType = ((t) => (t === "feature_request" || t === "complaint" ? t : "bug"))(query.get("type"));
+// ...and the page they were on, to find the product (&page=<address>).
+const guestPage = /^https?:/i.test(query.get("page") ?? "") ? (query.get("page") as string) : "";
 let capture: Capture;
 let annotator: Annotator | null = null;
 let signedIn: boolean | null = null;
@@ -38,7 +46,7 @@ async function init(): Promise<void> {
   $("#env").title = apiUrl;
 
   const stored = captureId ? await getCapture(captureId).catch(() => undefined) : undefined;
-  capture = stored ?? blankCapture();
+  capture = stored ?? blankCapture(Boolean(captureId));
   $("#page").textContent = capture.url ? `${capture.title ? `${capture.title} — ` : ""}${pageAddress(capture.url)}` : "";
 
   await setScreenshot(capture.screenshot);
@@ -55,15 +63,15 @@ async function init(): Promise<void> {
   });
 }
 
-function blankCapture(): Capture {
+function blankCapture(expired: boolean): Capture {
   return {
     id: "",
     createdAt: Date.now(),
     tabId: null,
-    url: "",
+    url: expired ? "" : guestPage,
     title: "",
     screenshot: null,
-    screenshotError: `This capture has expired (${BROWSER} was restarted or newer captures replaced it).`,
+    screenshotError: expired ? `This capture has expired (${BROWSER} was restarted or newer captures replaced it).` : null,
     browser: "",
     page: null,
     log: { console: [], network: [], steps: [] },
@@ -229,7 +237,36 @@ async function renderRight(): Promise<void> {
   const client = await getClient();
   signedIn = Boolean(client);
   if (!client) {
-    clear(right, await signInForm(() => void renderRight()));
+    // Signed out: a customer of one of the products, reporting without an
+    // account (report/guest.ts); team members sign in. Adding evidence to an
+    // existing bug is the team's.
+    if (!capture.evidenceFor && (await guestMode()) === "customer") {
+      document.title = "Tell the team · ServiceDesk4u";
+      await buildGuestForm(right, {
+        capture,
+        annotator: () => annotator,
+        type: guestType,
+        onDirty: () => (dirty = true),
+        onSent: () => {
+          submitted = true;
+          if (captureId) void deleteCapture(captureId).catch(() => undefined);
+        },
+        onTeamSignIn: () => void renderRight(),
+      });
+      return;
+    }
+    clear(
+      right,
+      await signInForm(() => void renderRight()),
+      capture.evidenceFor
+        ? null
+        : h(
+            "p",
+            { class: "muted small" },
+            "Not on the team? ",
+            h("a", { onclick: async () => (await setGuestMode("customer"), void renderRight()) }, "Report without an account")
+          )
+    );
     return;
   }
   if (capture.evidenceFor) {

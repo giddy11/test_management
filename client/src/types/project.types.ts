@@ -15,6 +15,9 @@ export interface Project {
   suiteCount: number
   members?: ProjectMember[]
   feedbackToken?: string | null
+  // Customers may report from the ServiceDesk4u browser extension without an
+  // account (only while the public form is on).
+  extensionReports?: boolean
   liveChatToken?: string | null
   // E.164 format. What this project's "Contact support" WhatsApp widget
   // messages — null until the team lead sets one.

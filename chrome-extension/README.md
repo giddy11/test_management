@@ -10,6 +10,7 @@ The browser side of ServiceDesk4u, for testers, support agents, approvers and an
 - **Ideas from anywhere.** Select text on any page, right-click, and turn it into a feature request (written up by the AI) or an IT request.
 - **Desktop notifications.** You get the same notifications as the bell in the web app (a fix to retest, an SLA about to breach, an approval waiting) even with no ServiceDesk4u tab open.
 - **Testing guides** in the side panel, as in v1.
+- **Customers can report without an account.** People who use a product that's in ServiceDesk4u (not its team) open the extension signed out and see **Tell the app's team**: report a problem on the page (screenshot to mark up, the page's address, browser and errors), an idea or a complaint. They give their name, email and phone once, and the AI can write it up from their own words. It goes to that product's **Feedback** in ServiceDesk4u, marked *via browser extension*, and they follow it in **My tickets** with an emailed code. See [Customers without an account](#customers-without-an-account).
 
 New in v3:
 
@@ -28,6 +29,7 @@ New in v4:
 - **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first. It waits up to 3 minutes for each action and shows the wait.
 - The session replay from the moment recording was turned on (surviving page loads, reset when the site is turned off), and response bodies in the browser log.
 - **Record a flow video** (with your voice, if you like) and screen recording in exploratory sessions. Saving a video to a project needs the server's `/api/v1/flow-videos` and migration `1783870000000-AddFlowVideos`.
+- **Customers reporting without an account.** Needs the server's `/api/v1/public/feedback/extension/site` and `/:token/draft`, and migration `1783880000000-AddProjectExtensionReports`.
 
 (Versions 0.4.0–0.4.2 were built while this was in progress but never uploaded; the numbering went back to 0.3.1 so the stores get the next number after 0.3.0.)
 
@@ -123,6 +125,17 @@ Each action is one quick choice, so the server asks the model to keep its thinki
 
 The request opens in a tab with the AI ready to help.
 
+## Customers without an account
+
+For people who use a product that's in ServiceDesk4u but aren't on its team. Signed out, the popup and the side panel open on **Tell the app's team** (team members press **On the team? Sign in**, and the extension remembers that choice).
+
+1. **Which product.** The product's team switches on **Let customers report from the ServiceDesk4u browser extension** under the project's **Feedback → Public ticket form** in the web app. Then the extension finds the product from the site the customer is on, when exactly one such product lists that site on its project page (only the host is sent, and local addresses like `localhost` are never matched). Otherwise the customer pastes the product's feedback link (`…/feedback/<code>`) once, and it's remembered for that site.
+2. **What and who.** *Something's broken*, *An idea or request* or *A complaint*; in their own words; name, email and phone (with the country code). These three are kept in this browser for next time.
+3. **✨ Write it up with AI** turns their words (and, for a problem, the screenshot and the page's errors) into a summary and details, with up to 3 questions. It runs on the product's organisation's AI key, sees nothing of the team's other tickets, and is limited to 15 drafts an hour per address.
+4. **Send** files it through the product's public ticket form: summary, details, the marked-up screenshot, and a *Technical details* block (page address, browser, errors) unless they untick it. It's marked *via browser extension* in the project's Feedback, and they get the usual confirmation email.
+
+The replay isn't sent with a customer report, and the team tabs (Guides, Runs, Retest, Tickets, IT, Explore) need an account. Where a product's team hasn't switched it on, a pasted link still sends the report, without AI help.
+
 ## Signing in with Google
 
 People who sign in to ServiceDesk4u with Google have no password to type into the extension. Instead, **Sign in with the ServiceDesk4u website** does this:
@@ -158,6 +171,7 @@ How each part is handled:
   - The replay is kept in the extension's IndexedDB for the last 30 minutes at most (40 MB per tab). It's wiped when you turn recording off for the site, close the tab or restart the browser.
   - A capture (screenshot, log, replay) waits in IndexedDB until you send or close the report. Only the last 8 are kept.
 - **When anything is sent:** nothing goes to ServiceDesk4u until you click **Create bug**, **Draft with AI** or a send button.
+- **Customers without an account:** finding the product sends the site's host only. **Send** sends their name, email, phone, what they wrote and, if left ticked, the screenshot and the page's address, browser and errors, to that product's team. **Write it up with AI** sends what they wrote, a smaller screenshot, the page's address and the errors, never their contact details.
 - **Checking it first:**
   - the report page shows the whole log under *See exactly what's in it*
   - **▶ Watch it first** plays the replay
@@ -316,6 +330,7 @@ To publish it:
   - `POST bugs/:id/comments`, `POST bugs/:id/review`
 - **Feature requests:** `GET feature-requests/:id`, `POST feature-requests`, `POST feature-requests/:id/review`
 - **AI drafts:** `ai/bug-report-draft`, `ai/feature-request-draft`, `ai/test-case-draft`
+- **Customers without an account (no token):** `GET public/feedback/extension/site?site=<host>`, `GET public/feedback/:token`, `POST public/feedback/:token/draft`, `POST public/feedback/:token`
 - **Test cases:** `GET test-suites?projectId`, `POST test-cases`
 - **Tickets:** `GET feedback/:id`, `PATCH feedback/:id`, `ticket-agent/tickets/:id/diagnoses`, `ticket-links`, `ticket-links/similar`
 - **Service desk:** `service-desk/counts`, `/catalog`, `/ai/intake`, `/requests`, `/approvals`; `requests/:id/approve`, `requests/:id/reject`

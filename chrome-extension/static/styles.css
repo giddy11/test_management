@@ -146,3 +146,7 @@ label.choice { display: flex; gap: 8px; align-items: flex-start; font-weight: 40
 .page-bugs { display: flex; flex-direction: column; gap: 3px; }
 .page-bug { display: flex; gap: 6px; align-items: baseline; color: var(--text); }
 .page-bug:hover { color: var(--brand); }
+
+/* Choices shown as pills (the customer report's "what kind of report"). */
+button.chip { border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+button.chip.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }

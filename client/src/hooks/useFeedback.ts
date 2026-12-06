@@ -229,8 +229,15 @@ export function useAddSupportComment(feedbackId: string) {
 export function useSetFeedbackLink() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ projectId, enabled }: { projectId: string; enabled: boolean }) => {
-      const res = await FeedbackEndpoints.setLink(projectId, enabled)
+    mutationFn: async ({
+      projectId,
+      ...change
+    }: {
+      projectId: string
+      enabled?: boolean
+      extensionReports?: boolean
+    }) => {
+      const res = await FeedbackEndpoints.setLink(projectId, change)
       if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
       return res.data
     },

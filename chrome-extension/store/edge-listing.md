@@ -27,7 +27,7 @@ Edge runs Chrome extensions as they are.
 **Description** (plain text, about 2,900 characters):
 
 ```text
-ServiceDesk4u for Edge brings your testing and support work to the page you're on. It needs a ServiceDesk4u account (servicedesk4u.com).
+ServiceDesk4u for Edge brings your testing and support work to the page you're on. Teams need a ServiceDesk4u account (servicedesk4u.com); their customers can report without one.
 
 REPORT BUGS THAT DEVELOPERS CAN ACT ON
 • Press Alt+Shift+B, click the icon or right-click the page to report a bug.
@@ -65,6 +65,11 @@ RETEST FIXES AND RUN TEST CASES
 • Work through test runs in the side panel: Pass, Fail, Blocked or Skip. A failed case becomes a bug with its steps filled in.
 • Or let AI run a case for you: it follows the steps on the page, clicking and typing like a tester, asks you before anything that can't be undone, and says whether the case passed. You watch, and you decide what's saved.
 
+FOR CUSTOMERS: TELL THE APP'S TEAM, NO ACCOUNT NEEDED
+• Using an app whose team works with ServiceDesk4u? Report a problem, share an idea or make a complaint straight from the page.
+• Give your name, email and phone, say what happened in your own words, and let the AI write it up clearly.
+• Problems go with a screenshot you can mark up and the page's error messages, so the team can find them fast. They reply by email, and you can follow your tickets any time.
+
 SUPPORT AND IT, TOO
 • Answer customer tickets with the AI's diagnosis and suggested reply.
 • Raise IT requests in plain words, and approve or reject requests without leaving the page you're on.
@@ -75,6 +80,7 @@ PRIVACY
 • The extension only sees a site after you click it or switch recording on for that site. Edge asks you one site at a time, and you can switch it off whenever you like.
 • What it records stays in your browser until you choose to send it. Typed text isn't recorded (except the data in a flow you choose to record, never passwords), form inputs are masked in replays, and you can hide all page text from replays.
 • Screen and voice recordings happen only when you start one, of what you pick in the browser's own prompt, and are uploaded only when you press Save to project.
+• Customer reports are sent only when you press Send, to that app's team.
 • Nothing is sold or used for advertising.
 Full details: https://www.servicedesk4u.com/privacy
 ```

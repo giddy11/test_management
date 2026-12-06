@@ -23,6 +23,8 @@ import { GUIDE_CHANGED_KEY, OPEN_GUIDE_KEY, SHOW_TAB_KEY, bugPath, guidePath, ty
 import { pageAware } from "../shared/pageAware";
 import { siteProject } from "../shared/siteProject";
 import { mountExplore } from "./explore";
+import { mountGuest } from "./guest";
+import { guestMode, setGuestMode } from "../shared/guest";
 import { mountIt } from "./it";
 import { mountRetest } from "./retest";
 import { mountRuns } from "./runs";
@@ -52,6 +54,8 @@ const counters = new Map<TabName, HTMLElement>();
 let currentTab: TabName = "guides";
 
 let signedIn: boolean | null = null;
+// The customer view (no account) stops following tabs when it's replaced.
+let stopGuest: (() => void) | null = null;
 let openGuideId: string | null = null;
 
 void start();
@@ -109,11 +113,23 @@ async function showTabRequest(show: { tab: TabName; at: number }): Promise<void>
 async function route(request?: OpenGuideRequest): Promise<void> {
   const client = await getClient();
   signedIn = Boolean(client);
+  stopGuest?.();
+  stopGuest = null;
   if (!client) {
     openGuideId = null;
     nav.classList.add("hidden");
     clear(here);
-    clear(root, await signInForm(() => void route(request)));
+    // A customer of one of the products (no account), or a team member who
+    // chose to sign in here before.
+    if ((await guestMode()) === "customer") {
+      stopGuest = await mountGuest(root, () => void route(request));
+      return;
+    }
+    clear(
+      root,
+      await signInForm(() => void route(request)),
+      h("p", { class: "muted small" }, "Not on the team? ", h("a", { onclick: async () => (await setGuestMode("customer"), void route(request)) }, "Report without an account"))
+    );
     return;
   }
   buildTabs(client);

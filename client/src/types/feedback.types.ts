@@ -4,7 +4,8 @@ export type FeedbackType = "feature_request" | "bug" | "complaint"
 
 // Where a ticket came in from — the public form, or a WhatsApp widget that
 // logged it just before handing the person off to WhatsApp.
-export type FeedbackChannel = "web_form" | "whatsapp"
+// "extension": a customer's report from the ServiceDesk4u browser extension.
+export type FeedbackChannel = "web_form" | "whatsapp" | "extension"
 
 // Logged by a WhatsApp widget just before its wa.me hand-off (see
 // WhatsAppTicketPanel). ServiceDesk4u's own in-app widget leaves out name and

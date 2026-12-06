@@ -67,8 +67,14 @@ export const FeedbackEndpoints = {
       "attachments"
     ),
 
-  setLink: (projectId: string, enabled: boolean) =>
-    wrapCall<{ feedbackToken: string | null }>("POST", `/api/v1/feedback/projects/${projectId}/link`, { enabled }),
+  // enabled: the public form; extensionReports: customers reporting from the
+  // browser extension (only while the form is on).
+  setLink: (projectId: string, change: { enabled?: boolean; extensionReports?: boolean }) =>
+    wrapCall<{ feedbackToken: string | null; extensionReports?: boolean }>(
+      "POST",
+      `/api/v1/feedback/projects/${projectId}/link`,
+      change
+    ),
 
   // IT support portal (it_support role) — the supporter's own company queue.
   supportQueue: (params: SupportQueueParams) =>

@@ -22,6 +22,14 @@ import {
 import type { Actor } from "../../../shared/types/actor";
 import type { Feedback } from "../entities/feedback.entity";
 import type { Project } from "../../project/entities/project.entity";
+import { siteMatches } from "../../project/domain/projectPlaces";
+import { TicketDraftService } from "../../ai/services/ticketDraft.service";
+import type { CustomerReportType } from "../../ai/domain/customerReportDraft";
+import type { FollowUpAnswer } from "../../ai/domain/draftContext";
+
+// Hosts that aren't one product's own: many people's computers and networks
+// use the same ones, so the public site lookup never answers for them.
+const SHARED_HOST = /^(localhost|127\.|0\.0\.0\.0|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.(localhost|test|local|internal)(:\d+)?$/i;
 
 const { AuthRepository } = require("../../auth/repositories/auth.repository");
 const { NotificationService } = require("../../notification/services/notification.service");
@@ -187,6 +195,8 @@ export class FeedbackService {
       projectName: project.name,
       // Present for company-token forms — the page can show who'll triage it.
       clientCompanyName: company?.name ?? null,
+      // Whether the browser extension may report here (and draft with AI).
+      extensionReports: Boolean(project.extensionReportsEnabled),
       suites: suites.map((s: { id: string; name: string }) => ({ id: s.id, name: s.name })),
     };
   }
@@ -285,13 +295,17 @@ export class FeedbackService {
       submitterName: string;
       submitterEmail: string;
       submitterPhone?: string;
+      // "extension": sent from the browser extension's customer report.
+      source?: "extension";
     },
     imageBuffers: Buffer[] = []
   ) {
     const { project, company } = await this.resolveFormToken(token);
+    const { source, ...fields } = data;
 
     const fb = await this.createFeedbackCore(project, {
-      ...data,
+      ...fields,
+      channel: source === "extension" && project.extensionReportsEnabled ? FeedbackChannel.EXTENSION : FeedbackChannel.WEB_FORM,
       clientCompanyId: company?.id ?? null,
       supportStatus: company ? SupportStatus.LOGGED : null,
     });
@@ -809,14 +823,70 @@ export class FeedbackService {
   // by a re-enable brings back the exact same form link instead of orphaning
   // whatever's already shared. Enabling/disabling is still the project's team
   // lead's call — this used to lean on the route guard alone.
-  async setFeedbackLink(actor: Actor, projectId: string, enabled: boolean) {
+  //
+  // extensionReports: whether the project's customers may also report from the
+  // browser extension (found by the project's sites, or the form's link, and
+  // drafting with the organisation's AI key). Only counts while the form is on.
+  async setFeedbackLink(actor: Actor, projectId: string, change: { enabled?: boolean; extensionReports?: boolean }) {
     const project = await this.projectService.getProject(actor, projectId);
     await this.projectService.assertCanManageProject(actor, projectId);
-    if (enabled && !project.feedbackToken) {
-      project.feedbackToken = randomUUID();
+    if (change.enabled !== undefined) {
+      if (change.enabled && !project.feedbackToken) {
+        project.feedbackToken = randomUUID();
+      }
+      project.feedbackEnabled = change.enabled;
     }
-    project.feedbackEnabled = enabled;
+    if (change.extensionReports !== undefined) {
+      project.extensionReportsEnabled = change.extensionReports;
+    }
     await this.projectRepo.save(project);
-    return { feedbackToken: enabled ? project.feedbackToken : null };
+    return {
+      feedbackToken: project.feedbackEnabled ? project.feedbackToken : null,
+      extensionReports: Boolean(project.feedbackEnabled && project.extensionReportsEnabled),
+    };
+  }
+
+  // ── Customer reports from the browser extension (public) ────────────────────
+
+  // Which product a site belongs to, for a customer reporting from the browser
+  // extension: only projects that take extension reports, and only when one
+  // product clearly owns the site (otherwise the customer pastes the form's
+  // link). Gives out the form's token, which is already public by design.
+  async siteProduct(site: string): Promise<{ token: string; projectName: string } | null> {
+    let host: string;
+    try {
+      host = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(site) ? site : `http://${site}`).host.toLowerCase();
+    } catch {
+      return null;
+    }
+    if (!host || SHARED_HOST.test(host)) return null;
+    const listed = ((await this.projectRepo.findTakingExtensionReports()) as Project[]).filter(
+      (p) => p.feedbackToken && siteMatches(p.sites ?? [], host)
+    );
+    const exact = listed.filter((p) => siteMatches((p.sites ?? []).filter((s: string) => !s.startsWith("*.")), host));
+    const pick = exact.length ? exact : listed;
+    if (pick.length !== 1) return null;
+    return { token: pick[0]!.feedbackToken as string, projectName: pick[0]!.name };
+  }
+
+  // The AI's write-up of a customer's report, before they send it. Only where
+  // the project takes extension reports; nothing is saved.
+  async customerDraft(
+    token: string,
+    body: {
+      type: CustomerReportType;
+      roughDescription?: string;
+      form: { title?: string; description?: string };
+      answers?: FollowUpAnswer[];
+      pageUrl?: string;
+      browserLog?: string;
+      images?: { mimeType: "image/jpeg" | "image/png" | "image/webp"; data: string }[];
+    }
+  ) {
+    const { project } = await this.resolveFormToken(token);
+    if (!project.extensionReportsEnabled) {
+      throw new AppError("This product doesn't take reports from the browser extension", 404);
+    }
+    return TicketDraftService.Instance.customerReport(project, body);
   }
 }

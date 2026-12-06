@@ -58,6 +58,8 @@ export const PROMPT_TAGS = [
   "recorded_flow",
   // Running a test case in the browser (the page as the agent sees it)
   "page",
+  // A customer's report from the browser extension: the page's errors
+  "browser_log",
 ] as const;
 
 const TAG_PATTERN = new RegExp(`<\\/?(${PROMPT_TAGS.join("|")})\\b`, "gi");

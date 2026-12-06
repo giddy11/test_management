@@ -198,6 +198,16 @@ export class ProjectRepository {
     return this.repo.findOne({ where: { feedbackToken: token, feedbackEnabled: true } });
   }
 
+  // Projects whose customers may report from the browser extension, for the
+  // public "which product is this site?" lookup (FeedbackService.siteProduct).
+  // Few rows (an opt-in per project), so the sites are matched by the caller.
+  async findTakingExtensionReports(): Promise<Project[]> {
+    return this.repo.find({
+      where: { feedbackEnabled: true, extensionReportsEnabled: true },
+      select: { id: true, name: true, sites: true, feedbackToken: true },
+    });
+  }
+
   // Embeddable live-chat widget lookup — same trust model as findByFeedbackToken.
   async findByLiveChatToken(token: string): Promise<Project | null> {
     return this.repo.findOne({ where: { liveChatToken: token, liveChatEnabled: true } });

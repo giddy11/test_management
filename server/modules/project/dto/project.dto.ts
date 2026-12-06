@@ -38,6 +38,8 @@ export function toProjectResponse(project: Project | null) {
     // setWidgetLink) — only surface it while its feature is actually enabled,
     // so the UI's enabled/disabled state still reads straight off this field.
     feedbackToken: project.feedbackEnabled ? (project.feedbackToken ?? null) : null,
+    // Customers may report from the browser extension (needs the form on).
+    extensionReports: Boolean(project.feedbackEnabled && project.extensionReportsEnabled),
     liveChatToken: project.liveChatEnabled ? (project.liveChatToken ?? null) : null,
     supportWhatsappNumber: project.supportWhatsappNumber ?? null,
     // Where the project lives; the extensions match the page or repo to these.

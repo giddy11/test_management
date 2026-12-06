@@ -364,6 +364,10 @@ export const PRIVACY_POLICY: LegalDocument = {
               your sign-in tokens, your settings, and which {PRODUCT_NAME} project goes with
               each site you work on
             </li>
+            <li>
+              if you report as a customer without an account: your name, email and phone
+              number, and the product feedback links you used, so you don&rsquo;t retype them
+            </li>
           </UL>
           <P>
             Removing the extension deletes all of it.
@@ -408,6 +412,25 @@ export const PRIVACY_POLICY: LegalDocument = {
               save it.
             </li>
           </UL>
+
+          <H3>Reporting as a customer, without an account</H3>
+          <P>
+            People who use a product made by one of our customers can report a problem, an
+            idea or a complaint about it from the extension without a {PRODUCT_NAME}
+            account, where that product&rsquo;s team has switched this on. To find the
+            product, the extension sends the name of the site you are on (such as{" "}
+            <code>app.example.com</code>, never the rest of the address) to {PRODUCT_NAME},
+            or uses the product&rsquo;s feedback link you paste. When you press{" "}
+            <Strong>Send</Strong>, your name, email, phone number, what you wrote and,
+            if you leave them ticked, the marked-up screenshot, the page&rsquo;s address,
+            your browser and the errors the page logged go to that product&rsquo;s team in{" "}
+            {PRODUCT_NAME}, who handle it as their customer ticket and email you about it.
+            When you press <Strong>Write it up with AI</Strong>, what you wrote, a smaller
+            copy of the screenshot, the page&rsquo;s address and the errors go to the AI
+            provider that product&rsquo;s organisation has set up, through {PRODUCT_NAME},
+            on that organisation&rsquo;s key. Never your name, email or phone number, and
+            never the replay.
+          </P>
 
           <H3>What it never does</H3>
           <UL>

@@ -74,6 +74,12 @@ export const AI_FEATURES = [
       "From the ServiceDesk4u browser extension for Chrome and Edge: turns a recorded flow, or the notes from an exploratory testing session, into test cases to review and save.",
   },
   {
+    id: "customer_report_draft",
+    label: "Customer reports from the browser (Chrome, Edge)",
+    description:
+      "For your customers, without an account: in the ServiceDesk4u browser extension, writes up their bug, feature request or complaint about your product from their own words, screenshot and the page's errors. Runs on the organisation's key only, where the project lets customers report from the extension.",
+  },
+  {
     id: "browser_test_agent",
     label: "Run test cases with AI (Chrome, Edge)",
     description:

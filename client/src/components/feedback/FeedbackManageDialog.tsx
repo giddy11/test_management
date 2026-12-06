@@ -143,6 +143,7 @@ export function FeedbackManageDialog({
             {feedback?.title} — from {feedback?.submitterName}
             {feedback?.submitterPhone && <> · {feedback.submitterPhone}</>}
             {feedback?.channel === "whatsapp" && <> · via WhatsApp</>}
+            {feedback?.channel === "extension" && <> · from the browser extension</>}
           </DialogDescription>
         </DialogHeader>
 

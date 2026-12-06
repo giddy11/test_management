@@ -1,5 +1,7 @@
 // modules/feedback/validators/feedback.schema.ts
 import { z } from "zod";
+import { CUSTOMER_REPORT_TYPES } from "../../ai/domain/customerReportDraft";
+import { draftImages } from "../../ai/validators/ai.schema";
 
 const { enums } = require("../../../config/constants");
 
@@ -22,6 +24,8 @@ export const submitFeedbackSchema = z.object({
     submitterEmail: z.string().email().max(255),
     // E.164 (e.g. "+2348012345678") — produced by the international phone input.
     submitterPhone: z.string().regex(/^\+[1-9]\d{6,14}$/, "Invalid phone number").optional(),
+    // Sent by the browser extension's customer report (FeedbackChannel.EXTENSION).
+    source: z.literal("extension").optional(),
   }),
 });
 
@@ -154,7 +158,38 @@ export const feedbackIdParamSchema = z.object({
 
 export const feedbackLinkSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
-  body: z.object({ enabled: z.boolean() }),
+  body: z
+    .object({ enabled: z.boolean().optional(), extensionReports: z.boolean().optional() })
+    .refine((b) => b.enabled !== undefined || b.extensionReports !== undefined, { message: "Nothing to change" }),
+});
+
+// ── Customer reports from the browser extension (public) ────────────────────
+
+export const siteProductSchema = z.object({
+  query: z.object({ site: z.string().trim().min(1).max(255) }),
+});
+
+export const customerDraftSchema = z.object({
+  params: z.object({ token: z.string().uuid() }),
+  body: z
+    .object({
+      type: z.enum(CUSTOMER_REPORT_TYPES),
+      roughDescription: z.string().trim().max(3000).optional(),
+      form: z
+        .object({ title: z.string().trim().max(200).optional(), description: z.string().trim().max(5000).optional() })
+        .default({}),
+      answers: z
+        .array(z.object({ question: z.string().trim().min(1).max(300), answer: z.string().trim().max(1000) }))
+        .max(10)
+        .optional(),
+      pageUrl: z.string().trim().max(500).optional(),
+      browserLog: z.string().trim().max(4000).optional(),
+      images: draftImages,
+    })
+    .refine((b) => Boolean(b.roughDescription || b.form.title || b.form.description), {
+      message: "Describe it in your own words first",
+      path: ["roughDescription"],
+    }),
 });
 
 // ── Ticket comment thread (staff side — product team and IT support both use
