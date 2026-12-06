@@ -47,6 +47,13 @@ const manageBugSchema = z.object({
     }),
 });
 
+const bulkAssignBugsSchema = z.object({
+  body: z.object({
+    ids: z.array(z.string().uuid()).min(1).max(100),
+    assignedToId: z.string().uuid(),
+  }),
+});
+
 const idParamSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
 });
@@ -119,6 +126,7 @@ const commentIdParamSchema = z.object({
 module.exports = {
   createBugSchema,
   manageBugSchema,
+  bulkAssignBugsSchema,
   idParamSchema,
   codeParamSchema,
   fetchBugsSchema,

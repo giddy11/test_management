@@ -41,15 +41,18 @@ import {
 } from "@/components/ui/select"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { ClearFiltersButton } from "@/components/shared/ClearFiltersButton"
+import { BulkAssignBar } from "@/components/shared/BulkAssignBar"
 import { FeedbackManageDialog } from "@/components/feedback/FeedbackManageDialog"
 import { ClientCompaniesCard } from "@/components/feedback/ClientCompaniesCard"
 import { RepeatBadges } from "@/components/tickets/RepeatBadges"
 import { TicketDiagnosisBadge } from "@/components/feedback/TicketDiagnosis"
-import { useDeleteFeedback, useFeedback, useSetFeedbackLink } from "@/hooks/useFeedback"
+import { useBulkAssignFeedback, useDeleteFeedback, useFeedback, useSetFeedbackLink } from "@/hooks/useFeedback"
 import { useProject } from "@/hooks/useProjects"
 import { useTicketLinkSummary } from "@/hooks/useTicketLinks"
 import { useLatestTicketDiagnoses } from "@/hooks/useTicketDiagnoses"
 import { useAuth } from "@/contexts/AuthContext"
+import { withSelfAssignable } from "@/lib/projectAssignees"
+import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
 import {
   FEEDBACK_SEVERITY_LABELS,
@@ -83,7 +86,7 @@ interface Props {
 }
 
 export function FeedbackTab({ projectId, canManage }: Props) {
-  const { user } = useAuth()
+  const { user, can } = useAuth()
   // Enabling or rotating the public form link is the project's team lead's call
   // (or a holder of project.manageall) -- exactly what canManage already says.
   const canConfigureForm = canManage
@@ -94,6 +97,9 @@ export function FeedbackTab({ projectId, canManage }: Props) {
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [managing, setManaging] = useState<Feedback | null>(null)
   const [deleting, setDeleting] = useState<Feedback | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+
+  useEffect(() => setSelectedIds(new Set()), [projectId])
 
   const { data: project } = useProject(projectId)
   const { data, isLoading } = useFeedback({
@@ -104,6 +110,7 @@ export function FeedbackTab({ projectId, canManage }: Props) {
   })
   const setLink = useSetFeedbackLink()
   const deleteFeedback = useDeleteFeedback()
+  const bulkAssign = useBulkAssignFeedback()
 
   const items = data?.data ?? []
   const meta = data?.meta
@@ -180,6 +187,56 @@ export function FeedbackTab({ projectId, canManage }: Props) {
     toast.success("Link copied — embed it in your application")
   }
 
+  const assignable = withSelfAssignable(project?.members ?? [], user, can("project.manageall"))
+  const toggleSelect = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+
+  const pageIds = items.map((fb) => fb.id)
+  const selectedOnPage = pageIds.filter((id) => selectedIds.has(id)).length
+  const allPageSelected = pageIds.length > 0 && selectedOnPage === pageIds.length
+  const somePageSelected = selectedOnPage > 0 && !allPageSelected
+  const toggleSelectPage = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (allPageSelected) {
+        for (const id of pageIds) next.delete(id)
+      } else {
+        for (const id of pageIds) next.add(id)
+      }
+      return next
+    })
+  }
+
+  const hasPreAssignedStage = items.some(
+    (fb) => selectedIds.has(fb.id) && (fb.status === "logged" || fb.status === "acknowledged")
+  )
+
+  const handleBulkAssign = (assignedToId: string, mode: "set" | "add") => {
+    const ids = Array.from(selectedIds)
+    const targetName = assignable.find((m) => m.id === assignedToId)?.name ?? "team member"
+    bulkAssign.mutate(
+      { ids, assignedToId, mode },
+      {
+        onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to assign tickets"),
+        onSuccess: () => {
+          toast.success(
+            ids.length === 1
+              ? `Assigned 1 ticket to ${targetName}`
+              : `Assigned ${ids.length} tickets to ${targetName}`
+          )
+          setSelectedIds(new Set())
+        },
+      }
+    )
+  }
+
+  const colSpan = canManage ? 8 : 7
+
   return (
     <div className="space-y-4">
       {canConfigureForm && (
@@ -239,7 +296,7 @@ export function FeedbackTab({ projectId, canManage }: Props) {
 
       <div className="flex flex-wrap items-center gap-2">
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1) }}>
-          <SelectTrigger className="w-full sm:w-56"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-56" aria-label="Status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {FEEDBACK_STATUSES.map((s) => (
@@ -253,10 +310,35 @@ export function FeedbackTab({ projectId, canManage }: Props) {
         />
       </div>
 
+      {canManage && (
+        <BulkAssignBar
+          selectedCount={selectedIds.size}
+          noun={{ singular: "ticket", plural: "tickets" }}
+          members={assignable}
+          loading={bulkAssign.isPending}
+          allowAddMode
+          hint={hasPreAssignedStage ? "Logged or acknowledged tickets will move to Assigned" : null}
+          onAssign={handleBulkAssign}
+          onClear={() => setSelectedIds(new Set())}
+          dataCyPrefix="tickets-bulk-assign"
+        />
+      )}
+
       <div className="rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
+              {canManage && (
+                <TableHead className="w-10">
+                  <Checkbox
+                    checked={allPageSelected ? true : somePageSelected ? "indeterminate" : false}
+                    disabled={items.length === 0}
+                    onCheckedChange={toggleSelectPage}
+                    aria-label="Select all tickets on this page"
+                    data-cy="ticket-select-all"
+                  />
+                </TableHead>
+              )}
               <TableHead className="w-28">Ref</TableHead>
               <TableHead>Ticket</TableHead>
               <TableHead>Status</TableHead>
@@ -269,22 +351,33 @@ export function FeedbackTab({ projectId, canManage }: Props) {
           <TableBody>
             {isLoading && (
               <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={colSpan} className="h-24 text-center text-sm text-muted-foreground">
                   Loading tickets…
                 </TableCell>
               </TableRow>
             )}
             {!isLoading && items.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={colSpan} className="h-24 text-center text-sm text-muted-foreground">
                   No tickets yet{statusFilter !== "all" ? " for this status" : ""}.
                 </TableCell>
               </TableRow>
             )}
             {items.map((fb) => {
               const canManageItem = canManage || fb.assignees.some((a) => a.id === user?.id)
+              const isSelected = selectedIds.has(fb.id)
               return (
-                <TableRow key={fb.id} data-cy="ticket-row">
+                <TableRow key={fb.id} data-cy="ticket-row" className={cn(isSelected && "bg-primary/5")}>
+                  {canManage && (
+                    <TableCell className="w-10">
+                      <Checkbox
+                        checked={isSelected}
+                        onCheckedChange={() => toggleSelect(fb.id)}
+                        aria-label={`Select ${fb.title}`}
+                        data-cy="ticket-select-row"
+                      />
+                    </TableCell>
+                  )}
                   <TableCell className="font-mono text-xs text-muted-foreground">{fb.ticketCode}</TableCell>
                   <TableCell className="max-w-xs whitespace-normal">
                     <div className="flex items-center gap-1.5">

@@ -311,6 +311,37 @@ class BugService {
     return this._applyUpdate(actor, bug, data);
   }
 
+  // Assigns several bugs to one member in a single validated batch. Every bug
+  // and its project membership are checked up front so the batch never stops
+  // halfway through.
+  async bulkAssign(actor, { ids, assignedToId }) {
+    const uniqueIds = [...new Set(ids)];
+    const bugs = [];
+    for (const id of uniqueIds) {
+      bugs.push(await this.getAccessible(actor, id));
+    }
+    const projectIds = [...new Set(bugs.map((b) => b.projectId))];
+    for (const projectId of projectIds) {
+      await this.projectService.assertCanContribute(actor, projectId);
+      await this.projectService.assertCanManageProject(actor, projectId);
+    }
+    const changingProjectIds = [
+      ...new Set(bugs.filter((b) => b.assignedToId !== assignedToId).map((b) => b.projectId)),
+    ];
+    for (const projectId of changingProjectIds) {
+      await this._assertAssigneeBelongsToProject(projectId, assignedToId, actor);
+    }
+    const results = [];
+    for (const bug of bugs) {
+      if (bug.assignedToId === assignedToId) {
+        results.push(bug);
+      } else {
+        results.push(await this._applyUpdate(actor, bug, { assignedToId }));
+      }
+    }
+    return results;
+  }
+
   // The assignee saying their work is done, from the reminder. Open to them
   // without leading the project: only on their own bug, and only to Fixed, which
   // hands it to the reporter to confirm.

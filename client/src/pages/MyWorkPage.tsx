@@ -309,7 +309,7 @@ export default function MyWorkPage() {
         </div>
         {sideRows.length > 1 && (
           <Select value={kind ?? "all"} onValueChange={(v) => setFilters({ kind: v === "all" ? null : (v as WorkKind), page: 1 })}>
-            <SelectTrigger className="w-full sm:w-48" size="sm">
+            <SelectTrigger aria-label="Kind of work" className="w-full sm:w-48" size="sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

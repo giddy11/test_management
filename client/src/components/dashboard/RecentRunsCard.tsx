@@ -67,7 +67,7 @@ export function RecentRunsCard() {
         <div className="flex flex-wrap items-center gap-2">
           <Filter className="size-4 text-muted-foreground" />
           <Select value={projectId || "all"} onValueChange={onProjectChange}>
-            <SelectTrigger className="h-8 w-40 text-xs">
+            <SelectTrigger aria-label="Project" className="h-8 w-40 text-xs">
               <SelectValue placeholder="All projects" />
             </SelectTrigger>
             <SelectContent>
@@ -79,7 +79,7 @@ export function RecentRunsCard() {
           </Select>
 
           <Select value={suiteId || "all"} onValueChange={onSuiteChange} disabled={!projectId}>
-            <SelectTrigger className="h-8 w-40 text-xs">
+            <SelectTrigger aria-label="Suite" className="h-8 w-40 text-xs">
               <SelectValue placeholder="All suites" />
             </SelectTrigger>
             <SelectContent>
@@ -91,7 +91,7 @@ export function RecentRunsCard() {
           </Select>
 
           <Select value={status || "all"} onValueChange={onStatusChange}>
-            <SelectTrigger className="h-8 w-36 text-xs">
+            <SelectTrigger aria-label="Status" className="h-8 w-36 text-xs">
               <SelectValue placeholder="Any status" />
             </SelectTrigger>
             <SelectContent>

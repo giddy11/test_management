@@ -39,6 +39,18 @@ export function useManageFeedback() {
   })
 }
 
+export function useBulkAssignFeedback() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: { ids: string[]; assignedToId: string; mode?: "set" | "add" }) => {
+      const res = await FeedbackEndpoints.bulkAssign(payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [FEEDBACK_KEY] }),
+  })
+}
+
 // ServiceDesk4u's own in-app WhatsApp widget logs a ticket just before its wa.me
 // hand-off (see WhatsAppTicketPanel).
 export function useCreateServiceDesk4uSupportTicket() {

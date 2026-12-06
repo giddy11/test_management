@@ -111,7 +111,7 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members, statu
           <div className="grid gap-1.5">
             <Label>Status</Label>
             <Select value={status} onValueChange={(v) => setStatus(v as FeatureRequestStatus)}>
-              <SelectTrigger data-cy="fr-status"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Status" data-cy="fr-status"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {FEATURE_REQUEST_STATUSES.map((s) => (
                   <SelectItem
@@ -142,7 +142,7 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members, statu
             <div className="grid gap-1.5">
               <Label>Assignee (project members only)</Label>
               <Select value={assignedToId} onValueChange={setAssignedToId} disabled={statusOnly}>
-                <SelectTrigger data-cy="fr-assignee"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Assignee (project members only)" data-cy="fr-assignee"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="unassigned">Unassigned</SelectItem>
                   {/* Carries over a previously valid assignee who has since left

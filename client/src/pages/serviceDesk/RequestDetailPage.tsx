@@ -349,7 +349,7 @@ function Actions({ detail }: { detail: RequestDetail }) {
                   assign.mutate({ id: r.id, assigneeId: v === "none" ? null : v }, { onSuccess: () => toast.success("Assigned"), onError: fail })
                 }
               >
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Handled by" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Not assigned</SelectItem>
                   {agents.map((a) => (

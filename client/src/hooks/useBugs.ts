@@ -110,6 +110,18 @@ export function useManageBug() {
   })
 }
 
+export function useBulkAssignBugs() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: { ids: string[]; assignedToId: string }) => {
+      const res = await BugEndpoints.bulkAssign(payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [BUGS_KEY] }),
+  })
+}
+
 export function useDeleteBug() {
   const qc = useQueryClient()
   return useMutation({

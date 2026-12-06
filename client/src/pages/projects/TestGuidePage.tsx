@@ -145,7 +145,7 @@ export default function TestGuidePage() {
                 <Button size="sm" variant="outline" onClick={() => replaceRef.current?.click()} disabled={update.isPending}>
                   <FileUp className="mr-1 size-4" /> Replace content
                 </Button>
-                <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setConfirmDelete(true)}>
+                <Button size="sm" variant="ghost" className="text-destructive" aria-label="Delete guide" onClick={() => setConfirmDelete(true)}>
                   <Trash2 className="size-4" />
                 </Button>
               </>

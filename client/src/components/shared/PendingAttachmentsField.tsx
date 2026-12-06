@@ -75,6 +75,7 @@ export function PendingAttachmentsField({ files, onChange, disabled }: Props) {
                   variant="ghost"
                   size="icon"
                   className="size-6"
+                  aria-label={`Remove ${f.name}`}
                   disabled={disabled}
                   onClick={() => removeAt(i)}
                 >

@@ -8,6 +8,7 @@ import { MessageSquareHeart, MoreHorizontal, Search, Trash2 } from "lucide-react
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
   Table,
@@ -31,11 +32,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
+import { BulkAssignBar } from "@/components/shared/BulkAssignBar"
 import { FeedbackManageDialog } from "@/components/feedback/FeedbackManageDialog"
-import { useDeleteFeedback, useFeedback } from "@/hooks/useFeedback"
+import { useBulkAssignFeedback, useDeleteFeedback, useFeedback } from "@/hooks/useFeedback"
 import { useProject, useProjects } from "@/hooks/useProjects"
 import { useDebounce } from "@/hooks/useDebounce"
 import { useAuth } from "@/contexts/AuthContext"
+import { withSelfAssignable } from "@/lib/projectAssignees"
+import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
 import {
   FEEDBACK_SEVERITY_LABELS,
@@ -65,7 +69,7 @@ const SEVERITY_VARIANT: Record<FeedbackSeverity, "default" | "secondary" | "outl
 }
 
 export default function AllFeedbackPage() {
-  const { user } = useAuth()
+  const { user, can } = useAuth()
   const [projectFilter, setProjectFilter] = useState<string>("all")
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [typeFilter, setTypeFilter] = useState<string>("all")
@@ -76,6 +80,8 @@ export default function AllFeedbackPage() {
   const [page, setPage] = useState(1)
   const [managing, setManaging] = useState<Feedback | null>(null)
   const [deleting, setDeleting] = useState<Feedback | null>(null)
+  // Maps selected ticket id -> its projectId so cross-product selections can be detected.
+  const [selectedProjects, setSelectedProjects] = useState<Map<string, string>>(new Map())
 
   // A second deep link while already on this page changes the URL but not the
   // state initialised from it — global search lands here repeatedly, so follow it.
@@ -99,6 +105,7 @@ export default function AllFeedbackPage() {
     search: debouncedSearch || undefined,
   })
   const deleteFeedback = useDeleteFeedback()
+  const bulkAssign = useBulkAssignFeedback()
 
   const items = data?.data ?? []
   const meta = data?.meta
@@ -106,6 +113,70 @@ export default function AllFeedbackPage() {
   // The manage dialog needs the item's project members for reassignment —
   // loaded lazily for the project of the item being managed.
   const { data: managingProject } = useProject(managing?.projectId ?? "")
+
+  const uniqueSelectedProjects = useMemo(
+    () => new Set(selectedProjects.values()),
+    [selectedProjects]
+  )
+  const singleBulkProjectId =
+    uniqueSelectedProjects.size === 1 ? [...uniqueSelectedProjects][0] : ""
+  const { data: bulkProject } = useProject(singleBulkProjectId)
+  const bulkAssignable = withSelfAssignable(
+    bulkProject?.members ?? [],
+    user,
+    can("project.manageall")
+  )
+
+  const canBulkSelect = items.some((fb) => Boolean(fb.canManage)) || selectedProjects.size > 0
+  const manageableOnPage = items.filter((fb) => Boolean(fb.canManage))
+  const selectedOnPage = manageableOnPage.filter((fb) => selectedProjects.has(fb.id)).length
+  const allPageSelected =
+    manageableOnPage.length > 0 && selectedOnPage === manageableOnPage.length
+  const somePageSelected = selectedOnPage > 0 && !allPageSelected
+
+  const toggleSelect = (fb: Feedback) =>
+    setSelectedProjects((prev) => {
+      const next = new Map(prev)
+      if (next.has(fb.id)) next.delete(fb.id)
+      else next.set(fb.id, fb.projectId)
+      return next
+    })
+
+  const toggleSelectPage = () =>
+    setSelectedProjects((prev) => {
+      const next = new Map(prev)
+      if (allPageSelected) {
+        for (const fb of manageableOnPage) next.delete(fb.id)
+      } else {
+        for (const fb of manageableOnPage) next.set(fb.id, fb.projectId)
+      }
+      return next
+    })
+
+  const hasPreAssignedStage = items.some(
+    (fb) => selectedProjects.has(fb.id) && (fb.status === "logged" || fb.status === "acknowledged")
+  )
+
+  const handleBulkAssign = (assignedToId: string, mode: "set" | "add") => {
+    const ids = Array.from(selectedProjects.keys())
+    const targetName = bulkAssignable.find((m) => m.id === assignedToId)?.name ?? "team member"
+    bulkAssign.mutate(
+      { ids, assignedToId, mode },
+      {
+        onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to assign tickets"),
+        onSuccess: () => {
+          toast.success(
+            ids.length === 1
+              ? `Assigned 1 ticket to ${targetName}`
+              : `Assigned ${ids.length} tickets to ${targetName}`
+          )
+          setSelectedProjects(new Map())
+        },
+      }
+    )
+  }
+
+  const colSpan = canBulkSelect ? 8 : 7
 
   const hasFilters =
     projectFilter !== "all" || statusFilter !== "all" || typeFilter !== "all" || search !== ""
@@ -137,7 +208,7 @@ export default function AllFeedbackPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Select value={projectFilter} onValueChange={(v) => { setProjectFilter(v); setPage(1) }}>
-          <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Project" className="w-52"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All products</SelectItem>
             {projects.map((p) => (
@@ -146,7 +217,7 @@ export default function AllFeedbackPage() {
           </SelectContent>
         </Select>
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1) }}>
-          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Status" className="w-48"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {FEEDBACK_STATUSES.map((s) => (
@@ -155,7 +226,7 @@ export default function AllFeedbackPage() {
           </SelectContent>
         </Select>
         <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); setPage(1) }}>
-          <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Type" className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All types</SelectItem>
             {Object.entries(FEEDBACK_TYPE_LABELS).map(([value, label]) => (
@@ -177,10 +248,40 @@ export default function AllFeedbackPage() {
         )}
       </div>
 
+      {canBulkSelect && (
+        <BulkAssignBar
+          selectedCount={selectedProjects.size}
+          noun={{ singular: "ticket", plural: "tickets" }}
+          members={bulkAssignable}
+          loading={bulkAssign.isPending}
+          allowAddMode
+          blockedReason={
+            uniqueSelectedProjects.size > 1
+              ? "Select tickets from one product at a time to assign them together."
+              : null
+          }
+          hint={hasPreAssignedStage ? "Logged or acknowledged tickets will move to Assigned" : null}
+          onAssign={handleBulkAssign}
+          onClear={() => setSelectedProjects(new Map())}
+          dataCyPrefix="all-tickets-bulk-assign"
+        />
+      )}
+
       <div className="rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
+              {canBulkSelect && (
+                <TableHead className="w-10">
+                  <Checkbox
+                    checked={allPageSelected ? true : somePageSelected ? "indeterminate" : false}
+                    disabled={manageableOnPage.length === 0}
+                    onCheckedChange={toggleSelectPage}
+                    aria-label="Select all manageable tickets on this page"
+                    data-cy="all-tickets-select-all"
+                  />
+                </TableHead>
+              )}
               <TableHead className="w-28">Ref</TableHead>
               <TableHead>Ticket</TableHead>
               <TableHead>Status</TableHead>
@@ -193,14 +294,14 @@ export default function AllFeedbackPage() {
           <TableBody>
             {isLoading && (
               <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={colSpan} className="h-24 text-center text-sm text-muted-foreground">
                   Loading tickets…
                 </TableCell>
               </TableRow>
             )}
             {!isLoading && items.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={colSpan} className="h-24 text-center text-sm text-muted-foreground">
                   No tickets found{hasFilters ? " for these filters" : ""}.
                 </TableCell>
               </TableRow>
@@ -212,8 +313,28 @@ export default function AllFeedbackPage() {
               // not reassign or delete — same split as the project Tickets tab.
               const canManageProject = Boolean(fb.canManage)
               const canManageItem = canManageProject || fb.assignees.some((a) => a.id === user?.id)
+              const isSelected = selectedProjects.has(fb.id)
               return (
-                <TableRow key={fb.id} data-cy="ticket-row">
+                <TableRow key={fb.id} data-cy="ticket-row" className={cn(isSelected && "bg-primary/5")}>
+                  {canBulkSelect && (
+                    <TableCell className="w-10">
+                      <span
+                        title={
+                          canManageProject
+                            ? undefined
+                            : "Only admins or this product's team lead can reassign tickets"
+                        }
+                      >
+                        <Checkbox
+                          checked={isSelected}
+                          disabled={!canManageProject}
+                          onCheckedChange={() => canManageProject && toggleSelect(fb)}
+                          aria-label={`Select ${fb.title}`}
+                          data-cy="all-tickets-select-row"
+                        />
+                      </span>
+                    </TableCell>
+                  )}
                   <TableCell className="font-mono text-xs text-muted-foreground">{fb.ticketCode}</TableCell>
                   <TableCell className="max-w-xs whitespace-normal">
                     <div className="flex items-center gap-1.5">

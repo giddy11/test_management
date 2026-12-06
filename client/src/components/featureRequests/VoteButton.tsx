@@ -29,7 +29,9 @@ export function VoteButton({
           variant="outline"
           size="sm"
           data-cy="vote-button"
-          aria-label={hasVoted ? "Remove upvote" : "Upvote this request"}
+          // The visible count has to be part of the name (WCAG 2.5.3), so it's
+          // spoken first rather than replaced by the action.
+          aria-label={`${upvoteCount} ${upvoteCount === 1 ? "upvote" : "upvotes"}, ${hasVoted ? "remove your upvote" : "upvote this request"}`}
           className={cn(
             compact
               ? "h-7 gap-1 px-2"

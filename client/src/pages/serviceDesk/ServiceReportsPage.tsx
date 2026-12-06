@@ -46,7 +46,7 @@ export default function ServiceReportsPage() {
         </div>
         {enabled && (
           <Select value={range} onValueChange={(v) => setRange(v as RangeKey)}>
-            <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Date range" className="w-44"><SelectValue /></SelectTrigger>
             <SelectContent>
               {Object.entries(RANGES).map(([k, label]) => (
                 <SelectItem key={k} value={k}>{label}</SelectItem>

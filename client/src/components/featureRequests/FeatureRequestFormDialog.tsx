@@ -284,7 +284,7 @@ export function FeatureRequestFormDialog({ open, onOpenChange, projectId, reques
                 value={moduleValue || "none"}
                 onValueChange={(v) => setValue("module", v === "none" ? "" : v)}
               >
-                <SelectTrigger><SelectValue placeholder="Pick a suite" /></SelectTrigger>
+                <SelectTrigger aria-label="Module (optional)"><SelectValue placeholder="Pick a suite" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">None</SelectItem>
                   {suites.map((s) => (

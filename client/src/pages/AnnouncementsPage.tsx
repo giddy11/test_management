@@ -199,7 +199,7 @@ function SiteBannerCard() {
                 value={String(durationMinutes)}
                 onValueChange={(v) => setDurationMinutes(Number(v))}
               >
-                <SelectTrigger className="w-48">
+                <SelectTrigger aria-label="Show for" className="w-48">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -396,6 +396,7 @@ export default function AnnouncementsPage() {
                       variant="ghost"
                       size="sm"
                       className="h-7 px-2 text-muted-foreground hover:text-destructive"
+                      aria-label={`Remove update ${i + 1}`}
                       onClick={() => removeDraft(draft.key)}
                     >
                       <Trash2 className="size-3.5" />

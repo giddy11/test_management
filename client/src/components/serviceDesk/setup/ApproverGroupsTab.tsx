@@ -132,7 +132,7 @@ function GroupDialog({ group, onClose }: { group: ApproverGroup | "new" | null; 
           <div className="grid gap-1.5">
             <Label>May approve up to</Label>
             <Select value={maxRiskLevel} onValueChange={(v) => setMaxRiskLevel(v as RiskLevel)}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="May approve up to" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {RISK_LEVELS.map((r) => (
                   <SelectItem key={r} value={r}>{RISK_META[r].label}</SelectItem>

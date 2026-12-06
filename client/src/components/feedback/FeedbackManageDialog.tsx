@@ -230,7 +230,7 @@ export function FeedbackManageDialog({
             <div className="grid gap-1.5">
               <Label>Status</Label>
               <Select value={status} onValueChange={(v) => setStatus(v as FeedbackStatus)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {FEEDBACK_STATUSES.map((s) => (
                     <SelectItem key={s} value={s} disabled={!isStatusSelectable(s)}>

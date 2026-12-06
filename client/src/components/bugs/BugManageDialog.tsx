@@ -110,7 +110,7 @@ export function BugManageDialog({ open, onOpenChange, bug, members, statusOnly =
           <div className="grid gap-1.5">
             <Label>Status</Label>
             <Select value={status} onValueChange={(v) => setStatus(v as BugStatus)}>
-              <SelectTrigger data-cy="bug-status"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Status" data-cy="bug-status"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {BUG_STATUSES.map((s) => (
                   <SelectItem
@@ -137,7 +137,7 @@ export function BugManageDialog({ open, onOpenChange, bug, members, statusOnly =
             <div className="grid gap-1.5">
               <Label>Severity</Label>
               <Select value={severity} onValueChange={(v) => setSeverity(v as BugSeverity)} disabled={statusOnly}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Severity"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {BUG_SEVERITIES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                 </SelectContent>
@@ -146,7 +146,7 @@ export function BugManageDialog({ open, onOpenChange, bug, members, statusOnly =
             <div className="grid gap-1.5">
               <Label>Priority</Label>
               <Select value={priority} onValueChange={(v) => setPriority(v as BugPriority)} disabled={statusOnly}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Priority"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {BUG_PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
                 </SelectContent>
@@ -156,7 +156,7 @@ export function BugManageDialog({ open, onOpenChange, bug, members, statusOnly =
           <div className="grid gap-1.5">
             <Label>Assignee (project members only)</Label>
             <Select value={assignedToId} onValueChange={setAssignedToId} disabled={statusOnly}>
-              <SelectTrigger data-cy="bug-assignee"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Assignee (project members only)" data-cy="bug-assignee"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="unassigned">Unassigned</SelectItem>
                 {/* Carries over a previously valid assignee who has since left the

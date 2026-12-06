@@ -92,7 +92,7 @@ export default function SupportQueuePage() {
           </TabsList>
         </Tabs>
         <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); setPage(1) }}>
-          <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Type" className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All types</SelectItem>
             {Object.entries(FEEDBACK_TYPE_LABELS).map(([value, label]) => (
@@ -101,7 +101,7 @@ export default function SupportQueuePage() {
           </SelectContent>
         </Select>
         <Select value={assignedFilter} onValueChange={(v) => { setAssignedFilter(v); setPage(1) }}>
-          <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Assignee" className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Everyone</SelectItem>
             <SelectItem value="unassigned">Unassigned</SelectItem>

@@ -160,13 +160,13 @@ export default function TeamPage() {
                 <TableCell className="text-right">
                   {/* The org owner can only be edited by themselves — hide edit for others. */}
                   {(!u.isOrgOwner || u.id === me?.id) && (
-                    <Button variant="ghost" size="sm" data-cy="user-edit" onClick={() => openEdit(u)}>
+                    <Button variant="ghost" size="sm" aria-label={`Edit ${u.name}`} data-cy="user-edit" onClick={() => openEdit(u)}>
                       <Pencil className="size-4" />
                     </Button>
                   )}
                   {/* The organisation owner can't be deactivated — hide the action. */}
                   {u.id !== me?.id && !u.isOrgOwner && (
-                    <Button variant="ghost" size="sm" data-cy="user-deactivate" onClick={() => setDeactivating(u)}>
+                    <Button variant="ghost" size="sm" aria-label={`Deactivate ${u.name}`} data-cy="user-deactivate" onClick={() => setDeactivating(u)}>
                       <UserX className="size-4 text-destructive" />
                     </Button>
                   )}

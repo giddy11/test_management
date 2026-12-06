@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Plus, Lightbulb } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Table,
   TableBody,
@@ -20,14 +22,19 @@ import { InlineLoader } from "@/components/shared/PageLoader"
 import { ClearFiltersButton } from "@/components/shared/ClearFiltersButton"
 import { DateRangeFilter } from "@/components/shared/DateRangeFilter"
 import { SearchByInput, type SearchByOption } from "@/components/shared/SearchByInput"
+import { BulkAssignBar } from "@/components/shared/BulkAssignBar"
 import { FeatureRequestRow } from "@/components/featureRequests/FeatureRequestRow"
 import { FeatureRequestFormDialog } from "@/components/featureRequests/FeatureRequestFormDialog"
-import { useFeatureRequests } from "@/hooks/useFeatureRequests"
+import { useBulkAssignFeatureRequests, useFeatureRequests } from "@/hooks/useFeatureRequests"
+import { useProject } from "@/hooks/useProjects"
 import { useTicketLinkSummary } from "@/hooks/useTicketLinks"
 import { useLatestFeatureAssessments } from "@/hooks/useFeatureAssessments"
 import { OpportunityMatrix } from "@/components/featureRequests/FeatureFit"
 import { useDebouncedSearch } from "@/hooks/useDebounce"
 import { usePersistedState } from "@/hooks/usePersistedState"
+import { useAuth } from "@/contexts/AuthContext"
+import { withSelfAssignable } from "@/lib/projectAssignees"
+import { ApiError } from "@/transport/http"
 import { FEATURE_REQUEST_STATUSES, FEATURE_REQUEST_STATUS_META, type FeatureRequestStatus } from "@/lib/enums"
 import type { FeatureRequestSearchField } from "@/types/featureRequest.types"
 
@@ -57,6 +64,12 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
   // Page persists too, so coming back from a request lands on the page you left.
   const [page, setPage] = usePersistedState(`feature-requests:page:${projectId}`, 1)
   const [formOpen, setFormOpen] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const { user, can } = useAuth()
+  const { data: project } = useProject(projectId)
+  const bulkAssign = useBulkAssignFeatureRequests()
+
+  useEffect(() => setSelectedIds(new Set()), [projectId])
 
   // Back to page 1 only when a filter actually changes — not on mount (that would
   // throw away the restored page) and not when switching projects.
@@ -105,6 +118,55 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
     setPage(1)
   }
 
+  const assignable = withSelfAssignable(project?.members ?? [], user, can("project.manageall"))
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  const selectablePageIds = requests.filter((r) => r.status !== "rejected").map((r) => r.id)
+  const selectedOnPage = selectablePageIds.filter((id) => selectedIds.has(id)).length
+  const allPageSelected = selectablePageIds.length > 0 && selectedOnPage === selectablePageIds.length
+  const somePageSelected = selectedOnPage > 0 && !allPageSelected
+  const toggleSelectPage = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (allPageSelected) {
+        for (const id of selectablePageIds) next.delete(id)
+      } else {
+        for (const id of selectablePageIds) next.add(id)
+      }
+      return next
+    })
+  }
+
+  const hasSelectedNew = requests.some((r) => selectedIds.has(r.id) && r.status === "new")
+  const handleBulkAssign = (assignedToId: string) => {
+    const ids = Array.from(selectedIds)
+    const targetName = assignable.find((m) => m.id === assignedToId)?.name ?? "team member"
+    bulkAssign.mutate(
+      { ids, assignedToId },
+      {
+        onError: (e) =>
+          toast.error(e instanceof ApiError ? e.message : "Failed to assign feature requests"),
+        onSuccess: () => {
+          toast.success(
+            ids.length === 1
+              ? `Assigned 1 feature request to ${targetName}`
+              : `Assigned ${ids.length} feature requests to ${targetName}`
+          )
+          setSelectedIds(new Set())
+        },
+      }
+    )
+  }
+
+  const colSpan = canManage ? 11 : 10
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
@@ -120,7 +182,7 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
           value={status ?? "all"}
           onValueChange={(v) => { setStatus(filterValue(v) as FeatureRequestStatus | null); setPage(1) }}
         >
-          <SelectTrigger className="sm:w-[160px]"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectTrigger className="sm:w-[160px]" aria-label="Status"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {FEATURE_REQUEST_STATUSES.map((s) => (
@@ -129,7 +191,7 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
           </SelectContent>
         </Select>
         <Select value={sort} onValueChange={(v) => { setSort(v as "top" | "newest"); setPage(1) }}>
-          <SelectTrigger className="sm:w-[140px]"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="sm:w-[140px]" aria-label="Sort by"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="top">Top</SelectItem>
             <SelectItem value="newest">Newest</SelectItem>
@@ -150,11 +212,35 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
         </p>
       )}
 
+      {canManage && (
+        <BulkAssignBar
+          selectedCount={selectedIds.size}
+          noun={{ singular: "feature request", plural: "feature requests" }}
+          members={assignable}
+          loading={bulkAssign.isPending}
+          hint={hasSelectedNew ? "New requests will move to Under Review" : null}
+          onAssign={(assignedToId) => handleBulkAssign(assignedToId)}
+          onClear={() => setSelectedIds(new Set())}
+          dataCyPrefix="fr-bulk-assign"
+        />
+      )}
+
       {!isError && (
         <div className="rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>
+                {canManage && (
+                  <TableHead className="w-10">
+                    <Checkbox
+                      checked={allPageSelected ? true : somePageSelected ? "indeterminate" : false}
+                      disabled={selectablePageIds.length === 0}
+                      onCheckedChange={toggleSelectPage}
+                      aria-label="Select all feature requests on this page"
+                      data-cy="fr-select-all"
+                    />
+                  </TableHead>
+                )}
                 <TableHead className="w-24">
                   <div className="flex flex-col leading-tight">
                     <span>Priority</span>
@@ -174,11 +260,11 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
             </TableHeader>
             <TableBody>
               {isLoading && (
-                <TableRow><TableCell colSpan={10} className="h-24"><InlineLoader /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={colSpan} className="h-24"><InlineLoader /></TableCell></TableRow>
               )}
               {!isLoading && requests.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={10} className="h-32">
+                  <TableCell colSpan={colSpan} className="h-32">
                     <div className="flex flex-col items-center gap-2 text-center">
                       <Lightbulb className="size-7 text-muted-foreground" />
                       <p className="text-sm text-muted-foreground">No feature requests yet.</p>
@@ -188,7 +274,15 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
                 </TableRow>
               )}
               {requests.map((r) => (
-                <FeatureRequestRow key={r.id} request={r} links={linkSummary?.[r.id]} canManage={canManage} fit={fitByRequest?.[r.id]} />
+                <FeatureRequestRow
+                  key={r.id}
+                  request={r}
+                  links={linkSummary?.[r.id]}
+                  canManage={canManage}
+                  fit={fitByRequest?.[r.id]}
+                  selected={selectedIds.has(r.id)}
+                  onToggleSelect={toggleSelect}
+                />
               ))}
             </TableBody>
           </Table>

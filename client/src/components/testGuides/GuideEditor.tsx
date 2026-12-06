@@ -477,7 +477,7 @@ export function GuideEditor({ guide, onClose }: { guide: TestGuide; onClose: () 
                               value={ch.persona && personaOptions.some((p) => p.key === ch.persona) ? ch.persona : NONE}
                               onValueChange={(v) => edit((d) => void (d.sections[si].checks[ci].persona = v === NONE ? undefined : v))}
                             >
-                              <SelectTrigger>
+                              <SelectTrigger aria-label="Who does it">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -530,7 +530,7 @@ export function GuideEditor({ guide, onClose }: { guide: TestGuide; onClose: () 
                                 value={it.kind}
                                 onValueChange={(v) => edit((d) => void (d.sections[si].checks[ci].items[ii].kind = v as GuideItemKind))}
                               >
-                                <SelectTrigger>
+                                <SelectTrigger aria-label="Kind of check">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>

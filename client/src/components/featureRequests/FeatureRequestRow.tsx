@@ -2,6 +2,7 @@ import { memo } from "react"
 import { useNavigate } from "react-router-dom"
 import { MessageSquare } from "lucide-react"
 import { TableCell, TableRow } from "@/components/ui/table"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { PresenceDot } from "@/components/shared/PresenceDot"
@@ -23,24 +24,49 @@ export const FeatureRequestRow = memo(function FeatureRequestRow({
   links,
   canManage,
   fit,
+  selected = false,
+  onToggleSelect,
 }: {
   request: FeatureRequest
   links?: TicketLinkSummary
   canManage: boolean
   // The latest Feature Fit analysis from VS Code, if any.
   fit?: LatestFeatureAssessment
+  selected?: boolean
+  onToggleSelect?: (id: string) => void
 }) {
   const navigate = useNavigate()
+  const isRejected = request.status === "rejected"
 
   return (
     <TableRow
       data-cy="feature-request-card"
       className={cn(
         "cursor-pointer border-l-2 border-l-transparent",
-        request.priority != null && "border-l-primary bg-primary/5 hover:bg-primary/10"
+        request.priority != null && "border-l-primary bg-primary/5 hover:bg-primary/10",
+        selected && "bg-primary/5"
       )}
       onClick={() => navigate(`/projects/${request.projectId}/feature-requests/${request.id}`)}
     >
+      {canManage && (
+        <TableCell className="w-10" onClick={(e) => e.stopPropagation()}>
+          <span
+            title={
+              isRejected
+                ? "Rejected requests must be reopened before assigning someone"
+                : undefined
+            }
+          >
+            <Checkbox
+              checked={selected}
+              disabled={isRejected}
+              onCheckedChange={() => !isRejected && onToggleSelect?.(request.id)}
+              aria-label={`Select ${request.title}`}
+              data-cy="fr-select-row"
+            />
+          </span>
+        </TableCell>
+      )}
       {/* The priority input owns its own click/typing, so the cell must not navigate. */}
       <TableCell onClick={(e) => e.stopPropagation()}>
         <PriorityInput requestId={request.id} priority={request.priority} canManage={canManage} />

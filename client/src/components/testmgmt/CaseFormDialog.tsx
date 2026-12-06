@@ -144,7 +144,7 @@ export function CaseFormDialog({ open, onOpenChange, suiteId, editing }: Props) 
             <div className="grid gap-1.5">
               <Label>Priority</Label>
               <Select value={priority} onValueChange={(v) => setValue("priority", v as TcPriority)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Priority"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {TC_PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
                 </SelectContent>
@@ -153,7 +153,7 @@ export function CaseFormDialog({ open, onOpenChange, suiteId, editing }: Props) 
             <div className="grid gap-1.5">
               <Label>Status</Label>
               <Select value={status} onValueChange={(v) => setValue("status", v as TcStatus)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {TC_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                 </SelectContent>

@@ -98,6 +98,18 @@ export function useUpdateFeatureRequestStatus() {
   })
 }
 
+export function useBulkAssignFeatureRequests() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: { ids: string[]; assignedToId: string }) => {
+      const res = await FeatureRequestEndpoints.bulkAssign(payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [FEATURE_REQUESTS_KEY] }),
+  })
+}
+
 export function useDeleteFeatureRequest() {
   const qc = useQueryClient()
   return useMutation({

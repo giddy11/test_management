@@ -255,7 +255,13 @@ export function SupportChatWidget() {
         )}
         onPointerDown={handleButtonPointerDown}
         onClick={handleButtonClick}
-        aria-label={open ? "Close support chat" : "Open support chat"}
+        aria-label={
+          open
+            ? "Close support chat"
+            : unread > 0
+              ? `Open support chat, ${unread > 9 ? "9+" : unread} unread`
+              : "Open support chat"
+        }
       >
         {open ? <X className="size-6" /> : <Headset className="size-6" />}
         {!open && unread > 0 && (

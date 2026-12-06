@@ -404,7 +404,7 @@ export default function ActivityPage() {
           value={severity || "all"}
           onValueChange={onFilterChange((v: string) => setSeverity(pickValue(v) as AuditSeverity | ""))}
         >
-          <SelectTrigger className="sm:w-[150px]"><SelectValue placeholder="Severity" /></SelectTrigger>
+          <SelectTrigger aria-label="Severity" className="sm:w-[150px]"><SelectValue placeholder="Severity" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All severities</SelectItem>
             {AUDIT_SEVERITIES.map((s) => (
@@ -417,7 +417,7 @@ export default function ActivityPage() {
           value={entityType || "all"}
           onValueChange={onFilterChange((v: string) => setEntityType(pickValue(v)))}
         >
-          <SelectTrigger className="sm:w-[170px]"><SelectValue placeholder="Record type" /></SelectTrigger>
+          <SelectTrigger aria-label="Record type" className="sm:w-[170px]"><SelectValue placeholder="Record type" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All record types</SelectItem>
             {AUDIT_RECORD_TYPES.map((t) => (
@@ -430,7 +430,7 @@ export default function ActivityPage() {
           value={action || "all"}
           onValueChange={onFilterChange((v: string) => setAction(pickValue(v)))}
         >
-          <SelectTrigger className="sm:w-[190px]"><SelectValue placeholder="Action" /></SelectTrigger>
+          <SelectTrigger aria-label="Action" className="sm:w-[190px]"><SelectValue placeholder="Action" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All actions</SelectItem>
             {ACTION_PREFIXES.map((a) => (
@@ -443,7 +443,7 @@ export default function ActivityPage() {
           value={actorId || "all"}
           onValueChange={onFilterChange((v: string) => setActorId(pickValue(v)))}
         >
-          <SelectTrigger className="sm:w-[170px]"><SelectValue placeholder="Who" /></SelectTrigger>
+          <SelectTrigger aria-label="Who" className="sm:w-[170px]"><SelectValue placeholder="Who" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Everyone</SelectItem>
             {users.map((u) => (
@@ -598,7 +598,7 @@ export default function ActivityPage() {
               setPage(1)
             }}
           >
-            <SelectTrigger className="h-8 w-[110px] text-xs"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Rows per page" className="h-8 w-[110px] text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
               {PAGE_SIZES.map((n) => (
                 <SelectItem key={n} value={String(n)}>{n} per page</SelectItem>

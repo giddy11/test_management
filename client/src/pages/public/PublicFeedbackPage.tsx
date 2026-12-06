@@ -164,7 +164,7 @@ export default function PublicFeedbackPage() {
                 <div className="grid gap-1.5">
                   <Label>What kind of ticket?</Label>
                   <Select value={type} onValueChange={(v) => setType(v as FeedbackType)}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label="What kind of ticket?"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {(Object.keys(FEEDBACK_TYPE_LABELS) as FeedbackType[]).map((t) => (
                         <SelectItem key={t} value={t}>{FEEDBACK_TYPE_LABELS[t]}</SelectItem>
@@ -180,7 +180,7 @@ export default function PublicFeedbackPage() {
                       value={suiteName || "none"}
                       onValueChange={(v) => setSuiteName(v === "none" ? "" : v)}
                     >
-                      <SelectTrigger><SelectValue placeholder="Not sure" /></SelectTrigger>
+                      <SelectTrigger aria-label="Which part of the application? (optional)"><SelectValue placeholder="Not sure" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">Not sure</SelectItem>
                         {form.suites.map((s) => (

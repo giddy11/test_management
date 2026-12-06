@@ -269,7 +269,7 @@ function PolicyDialog({
                 <Badge variant="secondary">Step {i + 1}</Badge>
                 <Input className="h-8 flex-1" placeholder={`Step ${i + 1} name (e.g. Line manager)`} value={s.name} maxLength={80} onChange={(e) => patch(i, { name: e.target.value })} />
                 <Select value={s.mode} onValueChange={(v) => patch(i, { mode: v as StepMode })}>
-                  <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-label="How this step is approved" className="h-8 w-44"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="any">Any one approves</SelectItem>
                     <SelectItem value="all">Each one approves</SelectItem>
@@ -363,7 +363,7 @@ function AddApprover({
         else if (v.startsWith("u:")) onAdd({ type: "user", userId: v.slice(2) })
       }}
     >
-      <SelectTrigger className="h-8 w-full sm:w-72"><SelectValue placeholder="+ Add an approver" /></SelectTrigger>
+      <SelectTrigger aria-label="Add an approver" className="h-8 w-full sm:w-72"><SelectValue placeholder="+ Add an approver" /></SelectTrigger>
       <SelectContent>
         {!taken.has("lm") && <SelectItem value="lm">The requester's line manager</SelectItem>}
         {groups.filter((g) => !taken.has(`g:${g.id}`)).map((g) => (

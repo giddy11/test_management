@@ -134,7 +134,7 @@ export default function FeatureRequestDetailPage() {
             </Button>
           )}
           {canManage && (
-            <Button variant="outline" onClick={() => setDeleteOpen(true)} data-cy="fr-delete">
+            <Button variant="outline" aria-label="Delete feature request" onClick={() => setDeleteOpen(true)} data-cy="fr-delete">
               <Trash2 className="mr-1 size-4 text-destructive" />
             </Button>
           )}

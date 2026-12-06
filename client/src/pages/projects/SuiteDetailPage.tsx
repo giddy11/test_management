@@ -141,21 +141,21 @@ export default function SuiteDetailPage() {
           className="sm:max-w-xs"
         />
         <Select value={priority ?? "all"} onValueChange={(v) => { setPriority(filterValue(v) as TcPriority | undefined); setPage(1) }}>
-          <SelectTrigger className="sm:w-[160px]"><SelectValue placeholder="Priority" /></SelectTrigger>
+          <SelectTrigger aria-label="Priority" className="sm:w-[160px]"><SelectValue placeholder="Priority" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All priorities</SelectItem>
             {TC_PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={status ?? "all"} onValueChange={(v) => { setStatus(filterValue(v) as TcStatus | undefined); setPage(1) }}>
-          <SelectTrigger className="sm:w-[160px]"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectTrigger aria-label="Status" className="sm:w-[160px]"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {TC_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={runStatus ?? "all"} onValueChange={(v) => { setRunStatus(filterValue(v)); setPage(1) }}>
-          <SelectTrigger className="sm:w-[175px]"><SelectValue placeholder="Run result" /></SelectTrigger>
+          <SelectTrigger aria-label="Run result" className="sm:w-[175px]"><SelectValue placeholder="Run result" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All run results</SelectItem>
             <SelectItem value="not_run">Not run</SelectItem>
@@ -295,13 +295,13 @@ export default function SuiteDetailPage() {
                 <TableCell className="text-right">
                   {canManage && (
                     <>
-                      <Button variant="ghost" size="sm" data-cy="case-assign" onClick={(e) => { e.stopPropagation(); setAssigning(tc) }}>
+                      <Button variant="ghost" size="sm" aria-label={`Assign ${tc.title}`} data-cy="case-assign" onClick={(e) => { e.stopPropagation(); setAssigning(tc) }}>
                         <UserPlus className="size-4" />
                       </Button>
-                      <Button variant="ghost" size="sm" data-cy="case-edit" onClick={(e) => { e.stopPropagation(); setEditing(tc); setFormOpen(true) }}>
+                      <Button variant="ghost" size="sm" aria-label={`Edit ${tc.title}`} data-cy="case-edit" onClick={(e) => { e.stopPropagation(); setEditing(tc); setFormOpen(true) }}>
                         <Pencil className="size-4" />
                       </Button>
-                      <Button variant="ghost" size="sm" data-cy="case-delete" onClick={(e) => { e.stopPropagation(); setDeleting(tc) }}>
+                      <Button variant="ghost" size="sm" aria-label={`Delete ${tc.title}`} data-cy="case-delete" onClick={(e) => { e.stopPropagation(); setDeleting(tc) }}>
                         <Trash2 className="size-4 text-destructive" />
                       </Button>
                     </>

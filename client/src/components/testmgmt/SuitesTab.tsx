@@ -144,10 +144,10 @@ export function SuitesTab({
                   </TableCell>
                   {canManage && (
                     <TableCell className="text-right">
-                      <Button variant="ghost" size="sm" data-cy="suite-edit" onClick={(e) => { e.stopPropagation(); setEditing(s); setFormOpen(true) }}>
+                      <Button variant="ghost" size="sm" aria-label={`Edit ${s.name}`} data-cy="suite-edit" onClick={(e) => { e.stopPropagation(); setEditing(s); setFormOpen(true) }}>
                         <Pencil className="size-4" />
                       </Button>
-                      <Button variant="ghost" size="sm" data-cy="suite-delete" onClick={(e) => { e.stopPropagation(); setDeleting(s) }}>
+                      <Button variant="ghost" size="sm" aria-label={`Delete ${s.name}`} data-cy="suite-delete" onClick={(e) => { e.stopPropagation(); setDeleting(s) }}>
                         <Trash2 className="size-4 text-destructive" />
                       </Button>
                     </TableCell>

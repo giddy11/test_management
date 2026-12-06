@@ -149,7 +149,7 @@ export function DatePicker({
           id={id}
           type="button"
           disabled={disabled}
-          aria-label={ariaLabel}
+          aria-label={ariaLabel ? `${ariaLabel}: ${display || placeholder}` : undefined}
           data-cy={dataCy}
           data-slot="input"
           className={cn(

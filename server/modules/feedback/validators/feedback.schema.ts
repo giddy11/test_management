@@ -152,6 +152,14 @@ export const manageFeedbackSchema = z.object({
     }),
 });
 
+export const bulkAssignFeedbackSchema = z.object({
+  body: z.object({
+    ids: z.array(z.string().uuid()).min(1).max(100),
+    assignedToId: z.string().uuid(),
+    mode: z.enum(["set", "add"]).default("set"),
+  }),
+});
+
 export const feedbackIdParamSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
 });

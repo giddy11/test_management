@@ -245,7 +245,7 @@ export function SupportItemDialog({ feedback, onOpenChange }: Props) {
                   onValueChange={onAssign}
                   disabled={assign.isPending}
                 >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-label="Assigned to"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="unassigned">Unassigned</SelectItem>
                     {/* A removed supporter can still hold a ticket; without an
@@ -387,7 +387,7 @@ export function SupportItemDialog({ feedback, onOpenChange }: Props) {
                       onValueChange={(v) => setStage(v as SupportStatus)}
                       disabled={!canAct}
                     >
-                      <SelectTrigger className="flex-1"><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label="Stage" className="flex-1"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {SUPPORT_PROGRESSION.map((s) => (
                           <SelectItem key={s} value={s} disabled={!isStageSelectable(s)}>
@@ -429,7 +429,7 @@ export function SupportItemDialog({ feedback, onOpenChange }: Props) {
                       onValueChange={(v) => setSeverity(v as FeedbackSeverity)}
                       disabled={!canAct}
                     >
-                      <SelectTrigger><SelectValue placeholder="Pick a severity" /></SelectTrigger>
+                      <SelectTrigger aria-label="Severity (required to escalate)"><SelectValue placeholder="Pick a severity" /></SelectTrigger>
                       <SelectContent>
                         {FEEDBACK_SEVERITIES.map((s) => (
                           <SelectItem key={s} value={s}>{FEEDBACK_SEVERITY_LABELS[s]}</SelectItem>

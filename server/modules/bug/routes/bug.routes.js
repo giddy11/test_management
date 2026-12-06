@@ -6,6 +6,7 @@ const { requireProjectAccess } = require("../../../shared/access/can");
 const {
   createBugSchema,
   manageBugSchema,
+  bulkAssignBugsSchema,
   idParamSchema,
   codeParamSchema,
   fetchBugsSchema,
@@ -35,6 +36,13 @@ router.get(
   BugController.history
 );
 router.post("/", authMiddleware, requireProjectAccess("Defects and feature requests — decided by role in the project"), validate(createBugSchema), BugController.create);
+router.post(
+  "/bulk-assign",
+  authMiddleware,
+  requireProjectAccess("Defects and feature requests — decided by role in the project"),
+  validate(bulkAssignBugsSchema),
+  BugController.bulkAssign
+);
 router.patch(
   "/:id",
   authMiddleware,

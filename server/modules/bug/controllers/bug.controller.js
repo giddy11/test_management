@@ -64,6 +64,15 @@ class BugController {
     }
   }
 
+  static async bulkAssign(req, res, next) {
+    try {
+      const bugs = await BugService.Instance.bulkAssign(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Bugs assigned", bugs.map(toBugResponse)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async submitForReview(req, res, next) {
     try {
       const bug = await BugService.Instance.submitForReview(req.user, req.validated.params.id);

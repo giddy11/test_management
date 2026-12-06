@@ -355,6 +355,49 @@ class FeatureRequestService {
     return this._applyUpdate(actor, fr, data);
   }
 
+  // Assigns several feature requests to one member in a single validated batch.
+  // Unreviewed ("new") requests advance automatically to "under_review" so they
+  // enter active triage cleanly; rejected requests must be reopened first.
+  async bulkAssign(actor, { ids, assignedToId }) {
+    const uniqueIds = [...new Set(ids)];
+    const requests = [];
+    for (const id of uniqueIds) {
+      requests.push(await this.getAccessible(actor, id));
+    }
+    const projectIds = [...new Set(requests.map((r) => r.projectId))];
+    for (const projectId of projectIds) {
+      await this.projectService.assertCanContribute(actor, projectId);
+      await this.projectService.assertCanManageProject(actor, projectId);
+    }
+    for (const fr of requests) {
+      if (fr.assignedToId !== assignedToId && fr.status === FeatureRequestStatus.REJECTED) {
+        throw new AppError(
+          "Rejected feature requests must be reopened before assigning someone.",
+          422
+        );
+      }
+    }
+    const changingProjectIds = [
+      ...new Set(requests.filter((r) => r.assignedToId !== assignedToId).map((r) => r.projectId)),
+    ];
+    for (const projectId of changingProjectIds) {
+      await this._assertAssigneeBelongsToProject(projectId, assignedToId, actor);
+    }
+    const results = [];
+    for (const fr of requests) {
+      if (fr.assignedToId === assignedToId) {
+        results.push(fr);
+      } else {
+        const payload =
+          fr.status === FeatureRequestStatus.NEW
+            ? { status: FeatureRequestStatus.UNDER_REVIEW, assignedToId }
+            : { assignedToId };
+        results.push(await this._applyUpdate(actor, fr, payload));
+      }
+    }
+    return this.annotate(actor, results);
+  }
+
   // The assignee saying their work is done, from the reminder. Open to them
   // without leading the project: only on their own request, and only to Ready
   // For Review, which hands it to the submitter to confirm.

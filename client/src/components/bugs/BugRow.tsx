@@ -1,6 +1,7 @@
 import { memo } from "react"
 import { useNavigate } from "react-router-dom"
 import { TableCell, TableRow } from "@/components/ui/table"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { PresenceDot } from "@/components/shared/PresenceDot"
 import { BugSeverityBadge, BugPriorityBadge, BugStatusBadge } from "@/components/shared/StatusBadge"
@@ -20,12 +21,16 @@ export const BugRow = memo(function BugRow({
   links,
   codeChecks,
   canManage,
+  selected = false,
+  onToggleSelect,
 }: {
   bug: Bug
   links?: TicketLinkSummary
   // What developers found when they ran the VS Code extension on it.
   codeChecks?: LatestBugCheck[]
   canManage: boolean
+  selected?: boolean
+  onToggleSelect?: (id: string) => void
 }) {
   const navigate = useNavigate()
 
@@ -34,10 +39,21 @@ export const BugRow = memo(function BugRow({
       data-cy="bug-card"
       className={cn(
         "cursor-pointer border-l-2 border-l-transparent",
-        bug.fixOrder != null && "border-l-primary bg-primary/5 hover:bg-primary/10"
+        bug.fixOrder != null && "border-l-primary bg-primary/5 hover:bg-primary/10",
+        selected && "bg-primary/5"
       )}
       onClick={() => navigate(`/projects/${bug.projectId}/bugs/${bug.id}`)}
     >
+      {canManage && (
+        <TableCell className="w-10" onClick={(e) => e.stopPropagation()}>
+          <Checkbox
+            checked={selected}
+            onCheckedChange={() => onToggleSelect?.(bug.id)}
+            aria-label={`Select ${bug.title}`}
+            data-cy="bug-select-row"
+          />
+        </TableCell>
+      )}
       {/* The fix-order input owns its own click/typing, so the cell must not navigate. */}
       <TableCell onClick={(e) => e.stopPropagation()}>
         <FixOrderInput bugId={bug.id} fixOrder={bug.fixOrder} canManage={canManage} />

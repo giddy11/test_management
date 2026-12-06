@@ -95,6 +95,20 @@ class FeatureRequestController {
     }
   }
 
+  static async bulkAssign(req, res, next) {
+    try {
+      const rows = await FeatureRequestService.Instance.bulkAssign(req.user, req.validated.body);
+      res.status(200).json(
+        ApiResponse.ok(
+          "Feature requests assigned",
+          rows.map(({ request, extra }) => toFeatureRequestResponse(request, extra))
+        )
+      );
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async submitForReview(req, res, next) {
     try {
       const fr = await FeatureRequestService.Instance.submitForReview(req.user, req.validated.params.id);

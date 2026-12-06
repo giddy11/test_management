@@ -722,6 +722,64 @@ export class FeedbackService {
     return updated;
   }
 
+  // Assigns several tickets to one member in a single validated batch. Every
+  // ticket's visibility, project manage rights, and assignee membership are
+  // verified up front before any ticket is mutated.
+  async bulkAssign(
+    actor: Actor,
+    data: { ids: string[]; assignedToId: string; mode?: "set" | "add" }
+  ) {
+    const mode = data.mode ?? "set";
+    const uniqueIds = [...new Set(data.ids)];
+    const items: Feedback[] = [];
+    for (const id of uniqueIds) {
+      const fb = await this.feedbackRepo.findById(id);
+      this.assertVisibleToOrg(fb);
+      await this.projectService.getProject(actor, fb.projectId);
+      items.push(fb);
+    }
+
+    const projectIds = [...new Set(items.map((fb) => fb.projectId))];
+    for (const projectId of projectIds) {
+      const canManage = await this.projectService.canManageProject(actor, projectId);
+      if (!canManage) {
+        throw new AppError("Only admins or this project's team lead can reassign feedback", 403);
+      }
+    }
+
+    const selfAssignable = data.assignedToId === actor.id && can(actor, "project.manageall");
+    for (const projectId of projectIds) {
+      const projectItems = items.filter((fb) => fb.projectId === projectId);
+      const needsMembership = projectItems.some(
+        (fb) => !(fb.assignees ?? []).some((u) => u.id === data.assignedToId)
+      );
+      if (needsMembership && !selfAssignable) {
+        const projectMembers = await this.memberRepo.findMemberUsers(projectId);
+        if (!projectMembers.some((m) => m.id === data.assignedToId)) {
+          throw new AppError("You can only assign members of this project", 422);
+        }
+      }
+    }
+
+    const results: (Feedback | null)[] = [];
+    for (const fb of items) {
+      const currentIds = (fb.assignees ?? []).map((u) => u.id);
+      const nextIds =
+        mode === "add"
+          ? [...new Set([...currentIds, data.assignedToId])]
+          : [data.assignedToId];
+      const unchanged =
+        currentIds.length === nextIds.length &&
+        nextIds.every((uid) => currentIds.includes(uid));
+      if (unchanged) {
+        results.push(fb);
+      } else {
+        results.push(await this.manageFeedback(actor, fb.id, { assignedToIds: nextIds }));
+      }
+    }
+    return results.filter((r): r is Feedback => Boolean(r));
+  }
+
   // Only admins/superadmins and the project's team lead can delete — the same
   // bar as reassignment, since removing an item is a management decision.
   async deleteFeedback(actor: Actor, id: string): Promise<void> {

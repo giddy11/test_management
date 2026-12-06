@@ -246,7 +246,7 @@ export function ItemEditorDialog({
             <div className="grid gap-1.5">
               <Label>Category</Label>
               <Select value={categoryId} onValueChange={setCategoryId}>
-                <SelectTrigger className="w-full"><SelectValue placeholder="Choose…" /></SelectTrigger>
+                <SelectTrigger aria-label="Category" className="w-full"><SelectValue placeholder="Choose…" /></SelectTrigger>
                 <SelectContent>
                   {categories.map((c) => (
                     <SelectItem key={c.id} value={c.id}>{c.name}{c.isActive ? "" : " (hidden)"}</SelectItem>
@@ -264,7 +264,7 @@ export function ItemEditorDialog({
           <section className="grid gap-2 rounded-md border p-3">
             <Label>Approval</Label>
             <Select value={approvalMode} onValueChange={(v) => setApprovalMode(v as ApprovalMode)}>
-              <SelectTrigger className="w-full sm:w-80"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Approval" className="w-full sm:w-80"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">No approval — straight to IT</SelectItem>
                 <SelectItem value="approvers">One step — any of these people</SelectItem>
@@ -274,7 +274,7 @@ export function ItemEditorDialog({
             {approvalMode === "policy" && (
               <div className="grid gap-1.5">
                 <Select value={approvalPolicyId} onValueChange={setApprovalPolicyId}>
-                  <SelectTrigger className="w-full sm:w-80"><SelectValue placeholder="Choose a policy" /></SelectTrigger>
+                  <SelectTrigger aria-label="Approval policy" className="w-full sm:w-80"><SelectValue placeholder="Choose a policy" /></SelectTrigger>
                   <SelectContent>
                     {policies.map((p) => (
                       <SelectItem key={p.id} value={p.id}>
@@ -323,7 +323,7 @@ export function ItemEditorDialog({
             <div className="grid gap-1.5 border-t pt-3 sm:max-w-xs">
               <Label>Risk</Label>
               <Select value={riskLevel} onValueChange={(v) => setRiskLevel(v as RiskLevel)}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Risk" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {RISK_LEVELS.map((r) => (
                     <SelectItem key={r} value={r}>{RISK_META[r].label}</SelectItem>
@@ -403,7 +403,7 @@ export function ItemEditorDialog({
                     <div className="grid gap-2 sm:grid-cols-[1fr_160px_auto]">
                       <Input placeholder="Question" value={f.label} onChange={(e) => patchField(f.uid, { label: e.target.value })} />
                       <Select value={f.type} onValueChange={(v) => patchField(f.uid, { type: v as FieldType })}>
-                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Answer type" className="w-full"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {FIELD_TYPES.map((t) => (
                             <SelectItem key={t} value={t}>{FIELD_TYPE_LABELS[t]}</SelectItem>

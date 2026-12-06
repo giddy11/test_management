@@ -88,7 +88,7 @@ export function CreateRunDialog({ open, onOpenChange, projectId, activeSuiteIds 
           <div className="grid gap-1.5">
             <Label>Suite</Label>
             <Select value={suiteId} onValueChange={(v) => setValue("suiteId", v, { shouldValidate: true })}>
-              <SelectTrigger data-cy="run-suite">
+              <SelectTrigger aria-label="Suite" data-cy="run-suite">
                 <SelectValue placeholder={suites.length ? "Select a suite" : "No suites in this project"} />
               </SelectTrigger>
               <SelectContent>

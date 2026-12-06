@@ -23,6 +23,8 @@ export const FeatureRequestEndpoints = {
     wrapCall<FeatureRequest>("POST", "/api/v1/feature-requests", obj(payload)),
   updateStatus: (id: string, payload: UpdateFeatureRequestStatusPayload) =>
     wrapCall<FeatureRequest>("PATCH", `/api/v1/feature-requests/${id}`, obj(payload)),
+  bulkAssign: (payload: { ids: string[]; assignedToId: string }) =>
+    wrapCall<FeatureRequest[]>("POST", "/api/v1/feature-requests/bulk-assign", obj(payload)),
   history: (id: string) =>
     wrapCall<FeatureRequestStatusHistoryEntry[]>("GET", `/api/v1/feature-requests/${id}/history`),
   remove: (id: string) => wrapCall<null>("DELETE", `/api/v1/feature-requests/${id}`),

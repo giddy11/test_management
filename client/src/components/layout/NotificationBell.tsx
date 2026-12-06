@@ -109,14 +109,24 @@ export function NotificationBell() {
     navigate(linkFor(n))
   }
 
+  // The badge is visible text inside the button, so it has to be part of the
+  // button's name too (WCAG 2.5.3).
+  const badge = count > 9 ? "9+" : String(count)
+
   return (
     <DropdownMenu open={open} onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative" aria-label="Notifications" data-cy="notification-bell">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative"
+          aria-label={count > 0 ? `Notifications, ${badge} unread` : "Notifications"}
+          data-cy="notification-bell"
+        >
           <Bell className="size-4" />
           {count > 0 && (
             <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-medium text-white">
-              {count > 9 ? "9+" : count}
+              {badge}
             </span>
           )}
         </Button>

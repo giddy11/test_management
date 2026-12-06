@@ -59,7 +59,7 @@ export function IdentityCard({ detail }: { detail: RequestDetail }) {
             <div className="grid gap-1.5">
               <Label>How did you confirm it?</Label>
               <Select value={method} onValueChange={setMethod}>
-                <SelectTrigger className="w-full"><SelectValue placeholder="Choose…" /></SelectTrigger>
+                <SelectTrigger aria-label="How did you confirm it?" className="w-full"><SelectValue placeholder="Choose…" /></SelectTrigger>
                 <SelectContent>
                   {METHODS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
                 </SelectContent>

@@ -260,7 +260,7 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
       {/* ── Filters ─────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center gap-2">
         <Select value={range} onValueChange={(v) => applyRange(v as RangePreset)}>
-          <SelectTrigger className="w-40" data-cy="sla-range"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Date range" className="w-40" data-cy="sla-range"><SelectValue /></SelectTrigger>
           <SelectContent>
             {(Object.keys(RANGE_LABELS) as RangePreset[]).map((p) => (
               <SelectItem key={p} value={p}>{RANGE_LABELS[p]}</SelectItem>
@@ -275,7 +275,7 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
           </>
         )}
         <Select value={bucket} onValueChange={(v) => setBucket(v as SlaInterval | "auto")}>
-          <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Group by" className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="auto">Auto buckets</SelectItem>
             <SelectItem value="day">Daily</SelectItem>
@@ -296,7 +296,7 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
       <div className="flex flex-wrap items-center gap-2">
         {!locked && !isSupporter && (
           <Select value={productFilter} onValueChange={setProductFilter}>
-            <SelectTrigger className="w-44"><SelectValue placeholder="Product" /></SelectTrigger>
+            <SelectTrigger aria-label="Product" className="w-44"><SelectValue placeholder="Product" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All products</SelectItem>
               {(options?.projects ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
@@ -305,7 +305,7 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
         )}
         {!isSupporter && (options?.companies.length ?? 0) > 0 && (
           <Select value={companyId} onValueChange={setCompanyId}>
-            <SelectTrigger className="w-44"><SelectValue placeholder="Client company" /></SelectTrigger>
+            <SelectTrigger aria-label="Client company" className="w-44"><SelectValue placeholder="Client company" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All client companies</SelectItem>
               {(options?.companies ?? []).map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
@@ -326,7 +326,7 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
               if (v === "feature_request") setAssigneeId("all")
             }}
           >
-            <SelectTrigger className="w-40" data-cy="sla-source"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Source" className="w-40" data-cy="sla-source"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All sources</SelectItem>
               {Object.entries(SLA_SOURCE_LABELS).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
@@ -334,14 +334,14 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
           </Select>
         )}
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Status" className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {SLA_ALL_STAGES.map((s) => <SelectItem key={s} value={s}>{fmtStage(s)}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={severity} onValueChange={setSeverity}>
-          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Severity" className="w-36"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All severities</SelectItem>
             {SEVERITY_FILTERS.map((s) => <SelectItem key={s} value={s}>{SLA_SEVERITY_FILTER_LABELS[s]}</SelectItem>)}
@@ -353,7 +353,7 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
             source and silently hides every real bug. */}
         {ticketOnlyFilters && (
           <Select value={type} onValueChange={setType}>
-            <SelectTrigger className="w-48">
+            <SelectTrigger aria-label="Ticket type" className="w-48">
               <SelectValue>
                 {type === "all" ? "All ticket types" : `Ticket type: ${FEEDBACK_TYPE_LABELS[type as FeedbackType]}`}
               </SelectValue>
@@ -366,7 +366,7 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
         )}
         {!isSupporter && source !== "feature_request" && (options?.assignees.length ?? 0) > 0 && (
           <Select value={assigneeId} onValueChange={setAssigneeId}>
-            <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Team member" className="w-44"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All team members</SelectItem>
               {(options?.assignees ?? []).map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
@@ -375,7 +375,7 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
         )}
         {ticketOnlyFilters && (options?.supporters.length ?? 0) > 0 && (
           <Select value={supporterId} onValueChange={setSupporterId}>
-            <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Support engineer" className="w-52"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All support engineers</SelectItem>
               {(options?.supporters ?? []).map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}

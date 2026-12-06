@@ -141,7 +141,7 @@ export default function BugDetailPage() {
             </Button>
           )}
           {canManage && (
-            <Button variant="outline" onClick={() => setDeleteOpen(true)} data-cy="bug-delete">
+            <Button variant="outline" aria-label="Delete bug" onClick={() => setDeleteOpen(true)} data-cy="bug-delete">
               <Trash2 className="mr-1 size-4 text-destructive" />
             </Button>
           )}

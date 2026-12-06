@@ -201,7 +201,7 @@ export default function RunDetailPage() {
             setPage(1)
           }}
         >
-          <SelectTrigger className="sm:w-[160px]" data-cy="result-status-filter">
+          <SelectTrigger aria-label="Status" className="sm:w-[160px]" data-cy="result-status-filter">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>

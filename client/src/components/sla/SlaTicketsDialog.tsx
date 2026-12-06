@@ -166,7 +166,7 @@ export function SlaTicketsDialog({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <Select value={metric} onValueChange={(v) => { setMetricOverride(v as SlaMetric); setPage(1) }}>
-              <SelectTrigger className="w-72" data-cy="sla-drill-metric"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Metric" className="w-72" data-cy="sla-drill-metric"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {(Object.keys(SLA_METRIC_LABELS) as SlaMetric[]).map((m) => (
                   <SelectItem key={m} value={m}>{SLA_METRIC_LABELS[m]}</SelectItem>
@@ -174,7 +174,7 @@ export function SlaTicketsDialog({
               </SelectContent>
             </Select>
             <Select value={sort} onValueChange={(v) => { setSort(v as SlaTicketsParams["sort"]); setPage(1) }}>
-              <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Sort by" className="w-44"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="newest">Newest first</SelectItem>
                 <SelectItem value="oldest">Oldest first</SelectItem>

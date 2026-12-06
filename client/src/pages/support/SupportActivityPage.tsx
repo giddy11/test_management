@@ -88,7 +88,7 @@ export default function SupportActivityPage() {
       <div className="flex flex-wrap items-center gap-2">
         <Filter className="size-4 text-muted-foreground" />
         <Select value={entityType || "all"} onValueChange={onEntityChange}>
-          <SelectTrigger className="h-8 w-40 text-xs">
+          <SelectTrigger aria-label="Category" className="h-8 w-40 text-xs">
             <SelectValue placeholder="All categories" />
           </SelectTrigger>
           <SelectContent>
@@ -100,7 +100,7 @@ export default function SupportActivityPage() {
         </Select>
 
         <Select value={action || "all"} onValueChange={onActionChange}>
-          <SelectTrigger className="h-8 w-44 text-xs">
+          <SelectTrigger aria-label="Action" className="h-8 w-44 text-xs">
             <SelectValue placeholder="All actions" />
           </SelectTrigger>
           <SelectContent>

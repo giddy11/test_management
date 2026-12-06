@@ -175,7 +175,7 @@ export function OpportunityMatrix({ projectId, latest }: { projectId: string; la
       </button>
       {open && (
         <div className="grid gap-4 border-t p-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Feature requests by value and ease of building">
+          <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label="Feature requests by value and ease of building">
             <rect x={mid.x} y={pad} width={W - pad - mid.x} height={mid.y - pad} className="fill-emerald-500/10" />
             <rect x={pad} y={pad} width={mid.x - pad} height={mid.y - pad} className="fill-sky-500/10" />
             <rect x={mid.x} y={mid.y} width={W - pad - mid.x} height={H - pad - mid.y} className="fill-muted/60" />

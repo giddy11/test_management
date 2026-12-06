@@ -264,7 +264,7 @@ function ProposedTestCase({ bugId, projectId, check, canManage }: { bugId: strin
       ) : canManage ? (
         <div className="flex flex-wrap items-center gap-2">
           <Select value={suiteId} onValueChange={setSuiteId}>
-            <SelectTrigger className="h-8 w-56" data-cy="proposed-case-suite">
+            <SelectTrigger aria-label="Suite" className="h-8 w-56" data-cy="proposed-case-suite">
               <SelectValue placeholder={suites.length ? "Pick a suite" : "No suites yet"} />
             </SelectTrigger>
             <SelectContent>

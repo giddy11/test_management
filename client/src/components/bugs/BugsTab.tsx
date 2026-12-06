@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Plus, Bug as BugIcon } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Table,
   TableBody,
@@ -20,13 +22,18 @@ import { InlineLoader } from "@/components/shared/PageLoader"
 import { ClearFiltersButton } from "@/components/shared/ClearFiltersButton"
 import { DateRangeFilter } from "@/components/shared/DateRangeFilter"
 import { SearchByInput, type SearchByOption } from "@/components/shared/SearchByInput"
+import { BulkAssignBar } from "@/components/shared/BulkAssignBar"
 import { BugRow } from "@/components/bugs/BugRow"
 import { BugFormDialog } from "@/components/bugs/BugFormDialog"
-import { useBugs } from "@/hooks/useBugs"
+import { useBugs, useBulkAssignBugs } from "@/hooks/useBugs"
+import { useProject } from "@/hooks/useProjects"
 import { useTicketLinkSummary } from "@/hooks/useTicketLinks"
 import { useLatestBugChecks } from "@/hooks/useBugChecks"
 import { useDebouncedSearch } from "@/hooks/useDebounce"
 import { usePersistedState } from "@/hooks/usePersistedState"
+import { useAuth } from "@/contexts/AuthContext"
+import { withSelfAssignable } from "@/lib/projectAssignees"
+import { ApiError } from "@/transport/http"
 import { BUG_STATUSES, BUG_STATUS_META, type BugStatus } from "@/lib/enums"
 import type { BugSearchField } from "@/types/bug.types"
 
@@ -48,8 +55,13 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
   const [to, setTo] = usePersistedState(`bugs:to:${projectId}`, "")
   const [page, setPage] = useState(1)
   const [formOpen, setFormOpen] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const { user, can } = useAuth()
+  const { data: project } = useProject(projectId)
+  const bulkAssign = useBulkAssignBugs()
 
   useEffect(() => setPage(1), [search, searchBy, from, to])
+  useEffect(() => setSelectedIds(new Set()), [projectId])
 
   const { data, isLoading, isError, error } = useBugs(projectId, {
     page,
@@ -79,6 +91,53 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
     setPage(1)
   }
 
+  const assignable = withSelfAssignable(project?.members ?? [], user, can("project.manageall"))
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  const pageIds = bugs.map((b) => b.id)
+  const selectedOnPage = pageIds.filter((id) => selectedIds.has(id)).length
+  const allPageSelected = pageIds.length > 0 && selectedOnPage === pageIds.length
+  const somePageSelected = selectedOnPage > 0 && !allPageSelected
+  const toggleSelectPage = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (allPageSelected) {
+        for (const id of pageIds) next.delete(id)
+      } else {
+        for (const id of pageIds) next.add(id)
+      }
+      return next
+    })
+  }
+
+  const handleBulkAssign = (assignedToId: string) => {
+    const ids = Array.from(selectedIds)
+    const targetName = assignable.find((m) => m.id === assignedToId)?.name ?? "team member"
+    bulkAssign.mutate(
+      { ids, assignedToId },
+      {
+        onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to assign bugs"),
+        onSuccess: () => {
+          toast.success(
+            ids.length === 1
+              ? `Assigned 1 bug to ${targetName}`
+              : `Assigned ${ids.length} bugs to ${targetName}`
+          )
+          setSelectedIds(new Set())
+        },
+      }
+    )
+  }
+
+  const colSpan = canManage ? 10 : 9
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
@@ -94,7 +153,7 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
           value={status ?? "all"}
           onValueChange={(v) => { setStatus(filterValue(v) as BugStatus | null); setPage(1) }}
         >
-          <SelectTrigger className="sm:w-[160px]"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectTrigger className="sm:w-[160px]" aria-label="Status"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {BUG_STATUSES.map((s) => (
@@ -115,11 +174,34 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
         </p>
       )}
 
+      {canManage && (
+        <BulkAssignBar
+          selectedCount={selectedIds.size}
+          noun={{ singular: "bug", plural: "bugs" }}
+          members={assignable}
+          loading={bulkAssign.isPending}
+          onAssign={(assignedToId) => handleBulkAssign(assignedToId)}
+          onClear={() => setSelectedIds(new Set())}
+          dataCyPrefix="bugs-bulk-assign"
+        />
+      )}
+
       {!isError && (
         <div className="rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>
+                {canManage && (
+                  <TableHead className="w-10">
+                    <Checkbox
+                      checked={allPageSelected ? true : somePageSelected ? "indeterminate" : false}
+                      disabled={bugs.length === 0}
+                      onCheckedChange={toggleSelectPage}
+                      aria-label="Select all bugs on this page"
+                      data-cy="bug-select-all"
+                    />
+                  </TableHead>
+                )}
                 <TableHead className="w-24">
                   <div className="flex flex-col leading-tight">
                     <span>Fix order</span>
@@ -138,11 +220,11 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
             </TableHeader>
             <TableBody>
               {isLoading && (
-                <TableRow><TableCell colSpan={9} className="h-24"><InlineLoader /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={colSpan} className="h-24"><InlineLoader /></TableCell></TableRow>
               )}
               {!isLoading && bugs.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={9} className="h-32">
+                  <TableCell colSpan={colSpan} className="h-32">
                     <div className="flex flex-col items-center gap-2 text-center">
                       <BugIcon className="size-7 text-muted-foreground" />
                       <p className="text-sm text-muted-foreground">No bugs reported yet.</p>
@@ -152,7 +234,15 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
                 </TableRow>
               )}
               {bugs.map((b) => (
-                <BugRow key={b.id} bug={b} links={linkSummary?.[b.id]} codeChecks={codeChecks?.[b.id]} canManage={canManage} />
+                <BugRow
+                  key={b.id}
+                  bug={b}
+                  links={linkSummary?.[b.id]}
+                  codeChecks={codeChecks?.[b.id]}
+                  canManage={canManage}
+                  selected={selectedIds.has(b.id)}
+                  onToggleSelect={toggleSelect}
+                />
               ))}
             </TableBody>
           </Table>

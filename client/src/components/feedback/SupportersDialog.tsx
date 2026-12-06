@@ -213,6 +213,7 @@ export function SupportersDialog({ company, onOpenChange }: Props) {
                       size="sm"
                       variant="ghost"
                       className="size-7 shrink-0 p-0 text-destructive hover:text-destructive"
+                      aria-label={`Remove ${s.name}`}
                       onClick={() => setRemoving(s)}
                     >
                       <Trash2 className="size-3.5" />

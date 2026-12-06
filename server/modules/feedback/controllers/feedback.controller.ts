@@ -138,6 +138,15 @@ export class FeedbackController {
     }
   }
 
+  static async bulkAssign(req: any, res: any, next: any) {
+    try {
+      const updated = await FeedbackService.Instance.bulkAssign(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Tickets assigned", updated.map(toFeedbackResponse)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   // ServiceDesk4u's own in-app WhatsApp widget, just before its wa.me hand-off.
   static async serviceDesk4uSupport(req: any, res: any, next: any) {
     try {

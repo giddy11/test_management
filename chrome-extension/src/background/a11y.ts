@@ -64,7 +64,7 @@ export async function scanAccessibility(tab: chrome.tabs.Tab): Promise<ScanReply
 // Runs inside the page (the extension's isolated world, where axe.min.js was
 // just loaded). Must be self-contained.
 async function runAxe(maxNodes: number) {
-  const axe = (window as unknown as { axe: { run: (ctx: Document, opts: unknown) => Promise<AxeResults> } }).axe;
+  const axe = (window as unknown as { axe: { run: (ctx: unknown, opts: unknown) => Promise<AxeResults> } }).axe;
   interface AxeNode {
     target: (string | string[])[];
     html: string;
@@ -76,7 +76,39 @@ async function runAxe(maxNodes: number) {
     incomplete: unknown[];
     testEngine: { version: string };
   }
-  const r = await axe.run(document, {
+  // Browser extensions (our own [data-sd4u-agent] badge, virtual keyboards,
+  // password managers, Grammarly…) mount UI straight onto <html> or <body>
+  // outside the page's landmarks. Exclude those trees so the scan only judges
+  // the page's own markup, while still catching real landmark gaps on the page.
+  const extProtocol = /(?:chrome|moz|safari-web)-extension:\/\//i;
+  const extMarker = /(?:chrome|moz|browser)[-_]?extension/i;
+  const extTags = new Set(["grammarly-desktop-integration", "loom-container", "plasmo-csui", "crx-root"]);
+  const hasExtUrl = (el: Element): boolean => {
+    for (const a of el.attributes) if (extProtocol.test(a.value)) return true;
+    for (const child of el.querySelectorAll("[src],[href],[data],[poster],[style]")) {
+      for (const a of child.attributes) if (extProtocol.test(a.value)) return true;
+    }
+    return false;
+  };
+  const isExtHost = (el: Element): boolean => {
+    if (el.hasAttribute("data-sd4u-agent") || extTags.has(el.tagName.toLowerCase())) return true;
+    const cls = typeof el.className === "string" ? el.className : "";
+    if (extMarker.test(el.id) || extMarker.test(cls)) return true;
+    for (const child of el.querySelectorAll("[id]")) if (extMarker.test(child.id)) return true;
+    return hasExtUrl(el);
+  };
+  const exclude: Element[] = [];
+  for (const el of document.documentElement.children) {
+    if (el !== document.head && el !== document.body) exclude.push(el);
+  }
+  for (const el of document.body?.children ?? []) {
+    if (el.matches("main, [role='main']") || el.querySelector("main, [role='main']")) continue;
+    if (isExtHost(el)) exclude.push(el);
+  }
+  for (const el of document.querySelectorAll("[data-sd4u-agent]")) {
+    if (!exclude.includes(el)) exclude.push(el);
+  }
+  const r = await axe.run(exclude.length ? { exclude } : document, {
     runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] },
     resultTypes: ["violations"],
   });

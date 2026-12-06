@@ -92,7 +92,7 @@ export default function ServiceQueuePage() {
               </TabsList>
             </Tabs>
             <Select value={assignee} onValueChange={(v) => { setAssignee(v); setPage(1) }}>
-              <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Assignee" className="w-44"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Everyone</SelectItem>
                 <SelectItem value="unassigned">Unassigned</SelectItem>

@@ -72,7 +72,7 @@ export function DelegationCard() {
           <div className="grid gap-1.5">
             <Label>Stand-in</Label>
             <Select value={delegateId} onValueChange={setDelegateId}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Choose a colleague" /></SelectTrigger>
+              <SelectTrigger aria-label="Stand-in" className="w-full"><SelectValue placeholder="Choose a colleague" /></SelectTrigger>
               <SelectContent>
                 {people.map((p) => (
                   <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>

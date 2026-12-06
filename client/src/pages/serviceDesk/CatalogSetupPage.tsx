@@ -332,7 +332,7 @@ function CategoryDialog({ category, onClose }: { category: AdminCategory | "new"
           <div className="grid gap-1.5">
             <Label>Icon</Label>
             <Select value={icon} onValueChange={setIcon}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Icon" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {CATEGORY_ICON_CHOICES.map((i) => (
                   <SelectItem key={i} value={i}>

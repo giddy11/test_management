@@ -79,6 +79,7 @@ export function AttachmentsSection({ caseId, canManage }: { caseId: string; canM
                 variant="secondary"
                 size="icon"
                 className="absolute right-1 top-1 size-7 opacity-0 transition-opacity group-hover:opacity-100"
+                aria-label={`Delete ${a.fileName}`}
                 onClick={() => setDeleting(a)}
               >
                 <Trash2 className="size-3.5 text-destructive" />

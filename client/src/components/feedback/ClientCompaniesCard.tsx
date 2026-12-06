@@ -83,13 +83,14 @@ export function ClientCompaniesCard({ projectId }: { projectId: string }) {
                 <span className="break-all text-xs text-muted-foreground">{c.contactEmail}</span>
               )}
               <div className="ml-auto flex items-center gap-1">
-                <Button size="sm" variant="ghost" className="size-7 p-0" onClick={() => { setEditing(c); setFormOpen(true) }}>
+                <Button size="sm" variant="ghost" className="size-7 p-0" aria-label={`Edit ${c.name}`} onClick={() => { setEditing(c); setFormOpen(true) }}>
                   <Pencil className="size-3.5" />
                 </Button>
                 <Button
                   size="sm"
                   variant="ghost"
                   className="size-7 p-0 text-destructive hover:text-destructive"
+                  aria-label={`Delete ${c.name}`}
                   onClick={() => setDeleting(c)}
                 >
                   <Trash2 className="size-3.5" />

@@ -330,7 +330,7 @@ export default function RequestFormPage() {
           <div className="grid gap-1.5 sm:max-w-xs">
             <Label>Priority</Label>
             <Select value={priority} onValueChange={(v) => setPriority(v as RequestPriority)}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Priority" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {REQUEST_PRIORITIES.map((p) => (
                   <SelectItem key={p} value={p}>{PRIORITY_META[p].label}</SelectItem>

@@ -116,6 +116,7 @@ export default function ProjectsPage() {
                 <Button
                   variant="ghost"
                   size="sm"
+                  aria-label={`Edit ${p.name}`}
                   data-cy="project-edit"
                   onClick={(e) => {
                     e.stopPropagation()
@@ -128,6 +129,7 @@ export default function ProjectsPage() {
                 <Button
                   variant="ghost"
                   size="sm"
+                  aria-label={`Delete ${p.name}`}
                   data-cy="project-delete"
                   onClick={(e) => {
                     e.stopPropagation()

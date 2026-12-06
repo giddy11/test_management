@@ -49,7 +49,7 @@ export function RequestedForField({
               <span className="font-medium">{value.person.name}</span>{" "}
               <span className="text-muted-foreground">{value.person.email}</span>
             </span>
-            <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ mode: "colleague", person: null })}>
+            <Button type="button" variant="ghost" size="sm" aria-label="Clear selected colleague" onClick={() => onChange({ mode: "colleague", person: null })}>
               <X className="size-3.5" />
             </Button>
           </div>

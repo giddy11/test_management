@@ -100,7 +100,7 @@ function AddRetestDialog({ projectId, bugId, onClose }: { projectId: string; bug
           <p className="text-sm text-muted-foreground">This project has no testing guides yet.</p>
         ) : (
           <Select value={guideId} onValueChange={setGuideId}>
-            <SelectTrigger data-cy="retest-guide-select">
+            <SelectTrigger aria-label="Guide" data-cy="retest-guide-select">
               <SelectValue placeholder="Choose a guide" />
             </SelectTrigger>
             <SelectContent>

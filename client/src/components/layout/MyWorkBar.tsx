@@ -75,8 +75,6 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
   )
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-
 function AssignedSection({ rows }: { rows: KindCounts[] }) {
   const t = totals(rows)
   const total = t.open + t.done
@@ -139,7 +137,7 @@ function AssignedSection({ rows }: { rows: KindCounts[] }) {
               key={r.kind}
               to={myWorkHref({ side: "assigned", state: "open", kind: r.kind })}
               className="rounded-full border bg-background px-2 py-0.5 hover:border-primary/50 hover:no-underline"
-              label={`${plural(r.open, `open ${WORK_KIND_LABELS[r.kind].one.toLowerCase()}`, `open ${WORK_KIND_LABELS[r.kind].many.toLowerCase()}`)}, open the list in a new tab`}
+              label={`${WORK_KIND_LABELS[r.kind].many} ${r.open} open, open the list in a new tab`}
             >
               {WORK_KIND_LABELS[r.kind].many} <span className="font-semibold tabular-nums">{r.open}</span>
             </NewTabLink>

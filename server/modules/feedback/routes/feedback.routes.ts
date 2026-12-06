@@ -4,6 +4,7 @@ import { FeedbackCommentController } from "../controllers/feedbackComment.contro
 import {
   fetchFeedbackSchema,
   manageFeedbackSchema,
+  bulkAssignFeedbackSchema,
   feedbackIdParamSchema,
   feedbackLinkSchema,
   fetchFeedbackCommentsSchema,
@@ -28,6 +29,14 @@ router.get(
 );
 
 // Status/assignment changes: admins + the project's team leads (service-enforced).
+router.post(
+  "/bulk-assign",
+  authMiddleware,
+  requireProjectAccess("Customer tickets — decided by role in the project"),
+  validate(bulkAssignFeedbackSchema),
+  FeedbackController.bulkAssign
+);
+
 router.patch(
   "/:id",
   authMiddleware,

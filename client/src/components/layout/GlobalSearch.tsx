@@ -115,8 +115,12 @@ export function GlobalSearch() {
     }
   }
 
+  // min-w-[calc(4rem+2px)] is the input's own floor: pl-8 + pr-8 + its two borders.
+  // With min-w-0 the header could squeeze this wrapper to nothing while the input,
+  // which cannot get narrower than its padding, kept painting ~66px wide and sat on
+  // top of the bell and theme toggle beside it.
   return (
-    <div ref={containerRef} className="relative min-w-0 flex-1 max-w-44 sm:flex-initial sm:max-w-none sm:w-56 md:w-72 lg:w-96">
+    <div ref={containerRef} className="relative min-w-[calc(4rem+2px)] flex-1 max-w-44 sm:flex-initial sm:max-w-none sm:w-56 md:w-72 lg:w-96">
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         ref={inputRef}

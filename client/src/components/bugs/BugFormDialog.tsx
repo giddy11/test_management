@@ -311,7 +311,7 @@ export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, ini
                   setValue("testCaseId", "")
                 }}
               >
-                <SelectTrigger><SelectValue placeholder="Pick a suite first" /></SelectTrigger>
+                <SelectTrigger aria-label="Related test case (optional)"><SelectValue placeholder="Pick a suite first" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">None</SelectItem>
                   {suites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
@@ -322,7 +322,7 @@ export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, ini
               <div className="grid gap-1.5">
                 <Label>Test case</Label>
                 <Select value={testCaseId || "none"} onValueChange={(v) => setValue("testCaseId", v === "none" ? "" : v)}>
-                  <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                  <SelectTrigger aria-label="Test case"><SelectValue placeholder="None" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">None</SelectItem>
                     {cases.map((c) => <SelectItem key={c.id} value={c.id}>{c.title}</SelectItem>)}
@@ -411,7 +411,7 @@ export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, ini
                   <AiFieldMark field="severity" marks={aiMarks} confirmText="AI suggestion — check project rules" />
                 </span>
                 <Select value={severity} onValueChange={(v) => setValue("severity", v as BugForm["severity"])}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-label="Severity"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {BUG_SEVERITIES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                   </SelectContent>
@@ -423,7 +423,7 @@ export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, ini
                   <AiFieldMark field="priority" marks={aiMarks} confirmText="AI suggestion — check project rules" />
                 </span>
                 <Select value={priority} onValueChange={(v) => setValue("priority", v as BugForm["priority"])}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-label="Priority"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {BUG_PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
                   </SelectContent>
@@ -443,7 +443,7 @@ export function BugFormDialog({ open, onOpenChange, projectId, bug, initial, ini
               value={testRunId || "none"}
               onValueChange={(v) => setValue("testRunId", v === "none" ? "" : v)}
             >
-              <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+              <SelectTrigger aria-label="Related test run (optional)"><SelectValue placeholder="None" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">None</SelectItem>
                 {runs.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
