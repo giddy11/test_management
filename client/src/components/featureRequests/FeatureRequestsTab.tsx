@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Plus, Lightbulb } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -54,10 +54,21 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
   // Submission-date range, YYYY-MM-DD; "" = no bound.
   const [from, setFrom] = usePersistedState(`feature-requests:from:${projectId}`, "")
   const [to, setTo] = usePersistedState(`feature-requests:to:${projectId}`, "")
-  const [page, setPage] = useState(1)
+  // Page persists too, so coming back from a request lands on the page you left.
+  const [page, setPage] = usePersistedState(`feature-requests:page:${projectId}`, 1)
   const [formOpen, setFormOpen] = useState(false)
 
-  useEffect(() => setPage(1), [search, searchBy, from, to])
+  // Back to page 1 only when a filter actually changes — not on mount (that would
+  // throw away the restored page) and not when switching projects.
+  const filterKey = JSON.stringify([projectId, search, searchBy, from, to])
+  const prevFilterKey = useRef(filterKey)
+  useEffect(() => {
+    const prev = prevFilterKey.current
+    prevFilterKey.current = filterKey
+    if (prev === filterKey) return
+    if (JSON.parse(prev)[0] !== projectId) return
+    setPage(1)
+  }, [filterKey, projectId, setPage])
 
   const { data, isLoading, isError, error } = useFeatureRequests(projectId, {
     page,
@@ -72,6 +83,11 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
     to: to || undefined,
   })
   const requests = data?.data ?? []
+  // A restored page can be past the end if requests were removed meanwhile.
+  const totalPages = data?.meta?.totalPages
+  useEffect(() => {
+    if (totalPages && page > totalPages) setPage(totalPages)
+  }, [totalPages, page, setPage])
   // "Reported 3×" / "Repeat" badges for the requests on this page.
   const { data: linkSummary } = useTicketLinkSummary(projectId, "feature_request", requests.map((r) => r.id))
   // Feature Fit scores from VS Code, for the badges and the opportunity matrix.

@@ -118,6 +118,15 @@ describe("AiCreditService.charge", () => {
     await expect(service.charge(user, "feature_request_draft", {})).rejects.toMatchObject({ reason: "no_credits" });
   });
 
+  it("runs on an empty balance with allowEmpty, taking nothing", async () => {
+    const { service, repo } = setup({ "user-1": 0 });
+    const charge = await service.charge(user, "customer_report_draft", { allowEmpty: true });
+    expect(charge).not.toBeNull();
+    expect(await charge!.settle(1200)).toBe(0);
+    expect(repo.balances.get("user-1")).toBe(0);
+    expect(repo.ledger).toHaveLength(0);
+  });
+
   it("takes only what is left when a request used more than the balance", async () => {
     const { service, repo } = setup({ "user-1": 500 });
     const charge = await service.charge(user, "feature_request_draft", {});

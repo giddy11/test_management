@@ -35,12 +35,14 @@ export class AiCreditService implements AiCreditCharger {
 
   // Before the request: refuse when the person has no tokens left. The request
   // is settled afterwards, when the provider has reported what it really used.
-  async charge(actor: Actor, feature: AiFeature, context: { projectId?: string | null }): Promise<AiCharge | null> {
+  // allowEmpty: for requests made by someone who can't top up (a customer's
+  // report charged to the project owner) — run anyway, taking what's left.
+  async charge(actor: Actor, feature: AiFeature, context: { projectId?: string | null; allowEmpty?: boolean }): Promise<AiCharge | null> {
     if (!actor.organizationId) return null;
     const organizationId = actor.organizationId;
     if (!(await this.repo.isMetered(organizationId))) return null;
 
-    if ((await this.repo.balanceOf(actor.id)) <= 0) {
+    if (!context.allowEmpty && (await this.repo.balanceOf(actor.id)) <= 0) {
       throw new AiRequestError(
         "You are out of AI tokens. Ask your organisation's admin for more, or add your own API key in Settings.",
         402,

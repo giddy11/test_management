@@ -61,6 +61,9 @@ export interface GenerateJsonRequest<T> {
   // Feature-specific wording for a reply that failed validation, matched
   // against the validation problem (e.g. a missing steps list).
   rejectionHints?: { includes: string; message: string }[];
+  // Run even when the payer's token balance is empty (it is still charged
+  // what's left). For callers who can't top up, e.g. a customer's report.
+  allowEmptyBalance?: boolean;
 }
 
 export interface GenerateJsonResult<T> {
@@ -93,6 +96,7 @@ interface AttemptOptions {
   feature: AiFeature;
   projectId?: string | null;
   isChat: boolean;
+  allowEmptyBalance?: boolean;
 }
 
 type ProviderCall<R> = (
@@ -124,7 +128,7 @@ export class AiService {
   async generateJson<T>(actor: Actor, req: GenerateJsonRequest<T>): Promise<GenerateJsonResult<T>> {
     let imagesIgnored = false;
 
-    const outcome = await this.attempt<T>(actor, { feature: req.feature, projectId: req.projectId, isChat: false }, async (provider, apiKey, model, server) => {
+    const outcome = await this.attempt<T>(actor, { feature: req.feature, projectId: req.projectId, isChat: false, allowEmptyBalance: req.allowEmptyBalance }, async (provider, apiKey, model, server) => {
       let images = req.images ?? [];
       const send = (prompt: string, pictures: AiImage[]) =>
         provider.generate(apiKey, {
@@ -227,7 +231,7 @@ export class AiService {
     // Tokens are spent only on the organisation's key; a user's own key is never charged.
     const charge =
       credential.source === "organization"
-        ? await this.credits.charge(actor, opts.feature, { projectId: opts.projectId ?? null })
+        ? await this.credits.charge(actor, opts.feature, { projectId: opts.projectId ?? null, allowEmpty: opts.allowEmptyBalance })
         : null;
 
     const started = Date.now();

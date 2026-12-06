@@ -6,7 +6,8 @@
 // it lands in that product's Feedback in ServiceDesk4u.
 import { errorText } from "../shared/api";
 import { clear, h, openTab } from "../shared/dom";
-import { type GuestProduct, type GuestReportType, GUEST_TYPES, draftReport, getProfile, phoneE164, rememberProduct, sendReport, setGuestMode, setProfile } from "../shared/guest";
+import { phoneField } from "../shared/phoneField";
+import { type GuestProduct, type GuestReportType, GUEST_TYPES, draftReport, getProfile, rememberProduct, sendReport, setGuestMode, setProfile } from "../shared/guest";
 import { productBox } from "../shared/guestProduct";
 import { endpoints } from "../shared/settings";
 import type { Capture } from "../shared/types";
@@ -61,7 +62,7 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
   // Who they are
   const name = h("input", { type: "text", maxlength: 120, autocomplete: "name", value: profile?.name ?? "" });
   const email = h("input", { type: "email", maxlength: 255, autocomplete: "email", value: profile?.email ?? "" });
-  const phone = h("input", { type: "tel", maxlength: 24, autocomplete: "tel", placeholder: "+234 801 234 5678", value: profile?.phone ?? "" });
+  const phone = phoneField(profile?.phone ?? "", () => o.onDirty());
 
   // Their words, and the AI
   const rough = h("textarea", { rows: 4, maxlength: 3000 });
@@ -85,7 +86,7 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
     counts.errors || counts.failedRequests ? `${counts.errors + counts.failedRequests} error${counts.errors + counts.failedRequests === 1 ? "" : "s"} the page logged` : "",
   ].filter(Boolean);
 
-  for (const el of [name, email, phone, rough, title, description]) el.addEventListener("input", o.onDirty);
+  for (const el of [name, email, rough, title, description]) el.addEventListener("input", o.onDirty);
 
   draftButton.addEventListener("click", async () => {
     if (!product) return;
@@ -144,10 +145,10 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
   send.addEventListener("click", async () => {
     error.classList.add("hidden");
     if (!product) return fail("First choose which product this is about (above).");
-    const who = { name: name.value.trim(), email: email.value.trim(), phone: phoneE164(phone.value) ?? "" };
+    const who = { name: name.value.trim(), email: email.value.trim(), phone: phone.value() ?? "" };
     if (!who.name) return fail("Please give your name.", name);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(who.email)) return fail("Please give an email address we can reply to.", email);
-    if (!who.phone) return fail("Please give your phone number with the country code, e.g. +234 801 234 5678.", phone);
+    if (!who.phone) return fail("Please give your full phone number: pick your country, then type the number.", phone.input);
     if (!title.value.trim()) return fail("Please add a short summary, or press Write it up with AI.", title);
     if (!description.value.trim() && !rough.value.trim()) return fail("Please say what it's about.", rough);
 
@@ -188,7 +189,7 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
         { class: "stack", style: "border:1px solid var(--border);border-radius:var(--radius);padding:10px" },
         h("legend", { class: "small" }, "So the team can reply"),
         h("label", { class: "field" }, "Your name", name),
-        h("div", { class: "two" }, h("label", { class: "field" }, "Email", email), h("label", { class: "field" }, "Phone", phone)),
+        h("div", { class: "two" }, h("label", { class: "field" }, "Email", email), h("div", { class: "field" }, h("span", {}, "Phone"), phone.element)),
         h("span", { class: "muted small" }, "Kept in this browser for next time. The team sees them with your report.")
       ),
       error,

@@ -185,6 +185,8 @@ export class TicketDraftService {
         schemaName: "customer_report",
         jsonSchema: customerReportJsonSchema as unknown as Record<string, unknown>,
         maxOutputTokens: 4000,
+        // The customer can't top up the owner's tokens: charge what's left, never block.
+        allowEmptyBalance: true,
         rejectionHints: [
           {
             includes: "was empty",
@@ -197,6 +199,12 @@ export class TicketDraftService {
       // The customer can't fix the organisation's AI setup: say so plainly,
       // without its details (no key, out of tokens, provider trouble).
       if (err instanceof AiRequestError && err.reason !== "bad_output") {
+        // The real cause stays server-side. no_key and no_credits are thrown
+        // before AiService's own failure log, so log every case here.
+        console.warn(
+          `[ai] customer_report_draft unavailable (${err.reason}) project=${project.id} owner=${project.ownerId} ` +
+            `org=${project.organizationId ?? "none"}: ${err.message}`
+        );
         throw new AiRequestError("AI help isn't available for this product right now. You can still write it yourself and send it.", 503, err.reason);
       }
       throw err;

@@ -16,8 +16,9 @@ export interface AiCharge {
 
 export interface AiCreditCharger {
   // null = nothing to settle (the organisation doesn't meter AI use).
-  // Throws AiRequestError(402, "no_credits") when the balance is empty.
-  charge(actor: Actor, feature: AiFeature, context: { projectId?: string | null }): Promise<AiCharge | null>;
+  // Throws AiRequestError(402, "no_credits") when the balance is empty, unless
+  // allowEmpty: then the request runs and settles whatever is left (maybe 0).
+  charge(actor: Actor, feature: AiFeature, context: { projectId?: string | null; allowEmpty?: boolean }): Promise<AiCharge | null>;
   // null = no metering in this organisation.
   statusFor(actor: Actor): Promise<{ balance: number } | null>;
 }

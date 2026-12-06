@@ -150,3 +150,14 @@ label.choice { display: flex; gap: 8px; align-items: flex-start; font-weight: 40
 /* Choices shown as pills (the customer report's "what kind of report"). */
 button.chip { border-radius: 999px; padding: 5px 12px; font-size: 13px; }
 button.chip.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+
+/* Phone number with a country-code dropdown (shared/phoneField.ts). */
+.phone { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.phone-row { display: flex; gap: 6px; }
+.phone-row input { flex: 1; min-width: 0; }
+button.phone-country { white-space: nowrap; font-weight: 600; padding: 6px 8px; }
+.phone-pop { position: absolute; top: 38px; left: 0; z-index: 20; width: min(300px, 100%); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+.phone-pop.hidden { display: none; }
+.phone-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; }
+button.phone-opt { display: flex; justify-content: space-between; gap: 8px; border: 0; background: transparent; text-align: left; padding: 6px 8px; border-radius: 6px; font-weight: 400; }
+button.phone-opt.on { background: var(--brand-soft); }
