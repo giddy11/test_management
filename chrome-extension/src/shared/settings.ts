@@ -7,6 +7,10 @@
 
 export type EnvironmentName = "production" | "test";
 
+// What the browser log keeps of a request's response: nothing, only the
+// failed ones (4xx, 5xx), or every one.
+export type ResponseBodies = "off" | "failed" | "all";
+
 export interface Settings {
   environment: EnvironmentName;
   apiUrl: string;
@@ -15,6 +19,7 @@ export interface Settings {
   testAppUrl: string;
   replay: boolean; // keep a session replay on recorded sites
   replayMaskText: boolean; // hide all page text in replays, not just inputs
+  responseBodies: ResponseBodies; // what the log keeps of each response
   notifications: boolean; // desktop notifications for new ServiceDesk4u notifications
 }
 
@@ -32,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   testAppUrl: "http://localhost:5173",
   replay: true,
   replayMaskText: false,
+  responseBodies: "failed",
   notifications: true,
 };
 

@@ -53,7 +53,7 @@ export interface StartSessionInput {
   windowId: number;
 }
 
-export function startSession(input: StartSessionInput): Promise<{ ok: boolean; error?: string }> {
+export function startSession(input: StartSessionInput): Promise<{ ok: boolean; error?: string; sessionId?: string }> {
   return serial(async () => {
     if (await activeSession()) return { ok: false, error: "A session is already running. End it first." };
     const charter = input.charter.trim().slice(0, 1000);
@@ -78,7 +78,7 @@ export function startSession(input: StartSessionInput): Promise<{ ok: boolean; e
     await save(s);
     await chrome.alarms.create(TIMEBOX_ALARM, { when: s.createdAt + timeboxMin * 60_000 });
     if (autoShots) void serial(() => shotInto(s.id, "page"));
-    return { ok: true };
+    return { ok: true, sessionId: s.id };
   });
 }
 

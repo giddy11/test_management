@@ -6,13 +6,15 @@
 // AI turns the notes and steps into test cases to save in a suite. The whole
 // session downloads as one HTML file (screenshots inside) or copies as
 // Markdown for a ticket or a chat.
-import { type Client, errorText, getClient, onAuthChanged } from "../shared/api";
+import { type Client, MAX_FLOW_VIDEO_MB, errorText, getClient, onAuthChanged } from "../shared/api";
 import { getItem, saveCapture } from "../shared/captureStore";
 import { $, clear, h, openTab } from "../shared/dom";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
 import { type CaseForm, casePath, caseForm, suitePicker } from "../shared/testCases";
 import type { Capture, ExploreSession, SessionEvent, SessionEventKind, SessionShot } from "../shared/types";
+import { KEEP_SESSIONS, type VideoMeta, recordingAt, recordingSeconds, videoFile, videoMeta } from "../shared/videoStore";
+import { withDuration } from "../shared/webm";
 
 const LABEL: Record<SessionEventKind, string> = {
   note: "📝 Note",
@@ -41,6 +43,9 @@ const FILTERS: [Filter, string, (e: SessionEvent) => boolean][] = [
 ];
 
 let s: ExploreSession;
+let video: VideoMeta | null = null; // the screen recording, if one was made
+let player: HTMLVideoElement | null = null;
+let playing = 0; // which recording the player has loaded
 let filter: Filter = "all";
 const shotCache = new Map<string, Promise<SessionShot | undefined>>();
 const shot = (id: string) => {
@@ -61,6 +66,7 @@ async function start(): Promise<void> {
     return;
   }
   s = found;
+  video = await videoMeta(s.id).catch(() => null);
   $("#page").textContent = s.charter;
   document.title = `Session: ${s.charter.slice(0, 60)} · ServiceDesk4u`;
   renderLeft();
@@ -122,6 +128,7 @@ function renderLeft(): void {
       stat(s.shotCount, "Screenshots")
     ),
     s.dropped ? h("div", { class: "notice warn" }, `The timeline was full: ${s.dropped} later step${s.dropped === 1 ? "" : "s"} and errors weren't kept. Your notes all were.`) : null,
+    videoBox(),
     h(
       "div",
       { class: "row wrap" },
@@ -146,8 +153,172 @@ function renderLeft(): void {
 
 const stat = (n: number, label: string) => h("div", { class: "stat" }, h("div", { class: "n" }, String(n)), h("div", { class: "small muted" }, label));
 
+// ── The screen recording ─────────────────────────────────────────────────────
+// Played from what the side panel saved (shared/videoStore.ts). Clicking a time
+// in the timeline plays the video from just before it.
+
+const LEAD_IN_SECONDS = 3;
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, "0")}`;
+const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
+
+// A recording as a file that can be skipped through (see shared/webm.ts).
+async function recordingFile(n: number): Promise<Blob | null> {
+  const rec = video?.recordings.find((r) => r.n === n);
+  const file = rec ? await videoFile(s.id, n) : null;
+  return rec && file ? withDuration(file, recordingSeconds(rec) * 1000) : null;
+}
+
+async function loadRecording(n: number): Promise<boolean> {
+  const file = await recordingFile(n);
+  if (!file || !player) return false;
+  if (player.src) URL.revokeObjectURL(player.src);
+  player.src = URL.createObjectURL(file);
+  playing = n;
+  return true;
+}
+
+async function watchFrom(t: number): Promise<void> {
+  if (!video || !player) return;
+  const at = recordingAt(video, t);
+  if (!at) return;
+  if (playing !== at.n && !(await loadRecording(at.n))) return;
+  player.currentTime = Math.max(0, at.seconds - LEAD_IN_SECONDS);
+  void player.play().catch(() => undefined);
+  player.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+async function downloadVideo(): Promise<void> {
+  const file = await recordingFile(playing);
+  if (!file) return;
+  const part = video && video.recordings.length > 1 ? `-part${playing}` : "";
+  const a = h("a", { href: URL.createObjectURL(file), download: `session-${new Date(s.createdAt).toISOString().slice(0, 10)}-${s.charter.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}${part}.webm` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function videoBox(): HTMLElement | null {
+  const meta = video;
+  const recordings = meta?.recordings.filter((r) => r.chunks > 0) ?? [];
+  if (!meta || !recordings.length) return null;
+  player = h("video", { controls: true, preload: "metadata", class: "player" });
+  const picker =
+    recordings.length > 1
+      ? h(
+          "select",
+          { onchange: (e: Event) => void loadRecording(Number((e.currentTarget as HTMLSelectElement).value)) },
+          recordings.map((r) => h("option", { value: r.n }, `Part ${r.n}: ${new Date(r.startedAt).toLocaleTimeString()}, ${clock(recordingSeconds(r))}`))
+        )
+      : null;
+  const bytes = recordings.reduce((n, r) => n + r.bytes, 0);
+  const seconds = recordings.reduce((n, r) => n + recordingSeconds(r), 0);
+  const shareBox = h("div", { class: "stack hidden" });
+  void loadRecording(recordings[0]!.n);
+  return h(
+    "div",
+    { class: "video-box" },
+    h(
+      "div",
+      { class: "row between" },
+      h("strong", { class: "small" }, `🎥 Screen recording · ${clock(seconds)} · ${megabytes(bytes)}`),
+      h(
+        "div",
+        { class: "row" },
+        picker,
+        h("button", { class: "small", onclick: () => void downloadVideo() }, "⬇ Download video"),
+        h(
+          "button",
+          {
+            class: "small primary",
+            title: "Put it on a project's Flow videos tab, so the team can watch how it's done",
+            onclick: () => {
+              const opening = shareBox.classList.contains("hidden");
+              shareBox.classList.toggle("hidden", !opening);
+              if (opening) void shareForm(shareBox);
+            },
+          },
+          "↗ Share to a project"
+        )
+      )
+    ),
+    player,
+    shareBox,
+    h("div", { class: "muted small" }, `Click a time in the timeline to watch from there. It's kept in this browser for your last ${KEEP_SESSIONS} sessions with a recording: download it to keep it, or share it to a project.`)
+  );
+}
+
+// Sends the recording in the player to a project, as a flow video: it shows on
+// the project's "Flow videos" tab in ServiceDesk4u for everyone on it.
+async function shareForm(box: HTMLElement): Promise<void> {
+  clear(box, h("div", { class: "loading" }, h("span", { class: "spinner" }), "Loading your projects…"));
+  const client = await getClient();
+  if (!client) return void clear(box, h("div", { class: "notice warn" }, "Sign in to ServiceDesk4u (on the right) to share the video."));
+  let projects: Awaited<ReturnType<Client["listProjects"]>>;
+  try {
+    projects = await client.listProjects();
+  } catch (e) {
+    return void clear(box, h("div", { class: "notice bad" }, errorText(e)));
+  }
+  const rec = video?.recordings.find((r) => r.n === playing);
+  if (!rec) return void clear(box, h("div", { class: "notice bad" }, "There's no video to share."));
+  const tooBig = rec.bytes > MAX_FLOW_VIDEO_MB * 1_000_000;
+  const project = h("select", {}, h("option", { value: "" }, "Choose a project…"), projects.map((p) => h("option", { value: p.id }, p.name)));
+  if (s.projectId && projects.some((p) => p.id === s.projectId)) project.value = s.projectId;
+  const title = h("input", { type: "text", maxlength: 200, value: s.charter.split("\n")[0]!.slice(0, 200) });
+  const description = h("textarea", { rows: 3, maxlength: 2000, placeholder: "What it shows: the flow, and anything to look out for" });
+  const pageUrl = s.events.find((e) => e.url && e.t >= rec.startedAt)?.url ?? s.events.find((e) => e.url)?.url;
+  const status = h("div");
+  const send: HTMLButtonElement = h("button", { class: "primary", disabled: tooBig }, tooBig ? "Too large to share" : `Share ${megabytes(rec.bytes)}`);
+  send.addEventListener("click", async () => {
+    clear(status);
+    if (!project.value) return void status.append(h("div", { class: "notice warn" }, "Choose a project."));
+    if (!title.value.trim()) return void status.append(h("div", { class: "notice warn" }, "Give the video a title."));
+    send.disabled = true;
+    send.textContent = `Sending ${megabytes(rec.bytes)}…`;
+    try {
+      const file = await recordingFile(rec.n);
+      if (!file) throw new Error("The video is no longer kept in this browser.");
+      const part = video && video.recordings.length > 1 ? ` (part ${rec.n})` : "";
+      const created = await client.shareFlowVideo(
+        {
+          projectId: project.value,
+          title: `${title.value.trim()}${part}`.slice(0, 200),
+          description: description.value.trim() || undefined,
+          pageUrl: pageUrl?.slice(0, 500),
+          durationSeconds: Math.round(recordingSeconds(rec)),
+        },
+        file,
+        `flow-${new Date(rec.startedAt).toISOString().slice(0, 10)}.webm`
+      );
+      const { appUrl } = await endpoints();
+      const link = `${appUrl}/projects/${project.value}?tab=flow-videos&video=${created.id}`;
+      clear(box, h("div", { class: "notice ok" }, "✅ Shared. It's on the project's Flow videos tab. ", h("a", { onclick: () => openTab(link) }, "Open it")));
+    } catch (e) {
+      send.disabled = false;
+      send.textContent = `Share ${megabytes(rec.bytes)}`;
+      status.append(h("div", { class: "notice bad" }, errorText(e)));
+    }
+  });
+  clear(
+    box,
+    h("label", { class: "field" }, "Project", project),
+    h("label", { class: "field" }, "Title", title),
+    h("label", { class: "field" }, "What it shows (optional)", description),
+    tooBig
+      ? h("div", { class: "notice warn" }, `This recording is ${megabytes(rec.bytes)}; ServiceDesk4u takes up to ${MAX_FLOW_VIDEO_MB} MB. Download it instead, or record the flow on its own (a shorter recording).`)
+      : h("div", { class: "muted small" }, "Everyone on the project can watch it. Check it doesn't show anything private first."),
+    h("div", { class: "row" }, send),
+    status
+  );
+}
+
 function eventRow(e: SessionEvent): HTMLElement {
-  const row = h("div", { class: `ev ${e.kind}${MINOR.has(e.kind) ? " minor" : ""}` }, h("span", { class: "at" }, offset(e.t)));
+  const at = h("span", { class: "at" }, offset(e.t));
+  if (video && recordingAt(video, e.t)) {
+    at.classList.add("seek");
+    at.title = "Watch from here";
+    at.addEventListener("click", () => void watchFrom(e.t));
+  }
+  const row = h("div", { class: `ev ${e.kind}${MINOR.has(e.kind) ? " minor" : ""}` }, at);
   if (NOTES.has(e.kind)) {
     row.append(h("strong", { class: "small" }, LABEL[e.kind]), h("div", { class: "note-text" }, e.text));
     if (e.url) row.append(h("span", { class: "muted small ellipsis" }, e.url));

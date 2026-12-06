@@ -1,5 +1,6 @@
 // src/shared/messages.ts
 // Messages to the background service worker, and a typed way to send them.
+import type { ReplayChunk } from "../content/bridge";
 import type { EvidenceTarget, GuideContext, RecorderEvent, RunContext, SessionNoteKind } from "./types";
 
 // The site the popup is asking Chrome to permit, so the background can turn
@@ -11,10 +12,12 @@ export interface SiteStatus {
   enabled: boolean; // recording is on for this site
   counts: { errors: number; failedRequests: number; steps: number };
   replay: boolean; // a session replay is being kept on this tab
+  replaySeconds: number; // how much of it, from the first moment kept to the last (0: none yet)
 }
 
 export type Message =
   | { type: "recorder:event"; event: RecorderEvent }
+  | { type: "replay:chunk"; chunk: ReplayChunk } // a batch of replay events from the page, to keep for the tab
   | { type: "capture"; tabId?: number; guide?: GuideContext | null; run?: RunContext | null; evidenceFor?: EvidenceTarget | null; fullPage?: boolean }
   | { type: "capture:retake"; captureId: string; fullPage: boolean }
   | { type: "site:status"; tabId: number }
@@ -41,6 +44,7 @@ export type RetakeReply = { ok: true; fullPage: boolean; note?: string } | { ok:
 
 export interface Replies {
   "recorder:event": void;
+  "replay:chunk": void;
   capture: CaptureReply;
   "capture:retake": RetakeReply;
   "site:status": SiteStatus;
@@ -56,7 +60,7 @@ export interface Replies {
   "flow:discard": void;
   "flow:check": { ok: boolean; error?: string };
   "flow:query": { on: boolean };
-  "explore:start": { ok: boolean; error?: string };
+  "explore:start": { ok: boolean; error?: string; sessionId?: string };
   "explore:note": { ok: boolean; shot: boolean; error?: string };
   "explore:shot": { ok: boolean; error?: string };
   "explore:end": { ok: true; sessionId: string } | { ok: false; error: string };

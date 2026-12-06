@@ -45,13 +45,21 @@
 
     <section class="card">
       <h2>Sites being recorded</h2>
-      <p class="muted small">On these sites the extension keeps the last 20 minutes of console errors, failed requests and your clicks, to attach to bugs you report. It never records what you type, request bodies, headers or cookies. Turn a site on from the toolbar popup while you're on it.</p>
+      <p class="muted small">On these sites the extension keeps the last 20 minutes of console errors, failed requests and your clicks, to attach to bugs you report. It never records what you type, request bodies, headers or cookies. Turn a site on from the toolbar popup while you're on it; turning it off clears what was kept.</p>
       <div id="sites"></div>
+      <div class="stack" style="margin-top:10px">
+        <label class="small" for="responseBodies"><strong>Responses in the browser log</strong><br /><span class="muted">A short copy of what the server answered, like the Response tab in the browser's inspector. Values of fields named like a password or token are hidden, and you see the whole log before it's attached to anything.</span></label>
+        <select id="responseBodies">
+          <option value="failed">Failed requests only (errors like 400, 404, 500)</option>
+          <option value="all">Every request</option>
+          <option value="off">None</option>
+        </select>
+      </div>
     </section>
 
     <section class="card">
       <h2>Session replay</h2>
-      <p class="muted small">On recorded sites, the extension keeps a replay of the last 30–60 seconds: what was on screen and what you did, so a developer can watch the bug happen instead of guessing. It stays in your browser until you attach it to a bug, and you can watch it before you send it.</p>
+      <p class="muted small">On recorded sites, the extension keeps a replay of the page since you turned recording on, up to the last 30 minutes: what was on screen and what you did, so a developer can watch the bug happen instead of guessing. It survives page loads and stays in the extension's own storage in your browser until you attach it to a bug; it is deleted when you turn the site off, close the tab or restart the browser. You can watch it before you send it.</p>
       <div class="stack">
         <label class="choice"><input type="checkbox" id="replay" /> <span>Keep a replay on recorded sites</span></label>
         <label class="choice"><input type="checkbox" id="replayMaskText" /> <span>Hide all page text in replays<br /><span class="muted small">What's typed in fields is always hidden. Turn this on for pages that show customer or personal data.</span></span></label>

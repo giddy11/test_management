@@ -2,7 +2,7 @@
 
 The browser side of ServiceDesk4u, for testers, support agents, approvers and anyone else who reports problems. The [VS Code extension](../vscode-extension/README.md) writes testing guides and investigates bugs from the code. This extension works on the app itself:
 
-- **Report a bug with a replay of what happened.** You get a screenshot of the visible part or the whole page, which you can mark up. The extension adds the browser details and the steps you took. On sites where recording is on, it also attaches a **session replay** of the last 30–60 seconds, plus the console errors and failed requests. The AI can draft the report, and similar tickets are shown before you file it.
+- **Report a bug with a replay of what happened.** You get a screenshot of the visible part or the whole page, which you can mark up. The extension adds the browser details and the steps you took. On sites where recording is on, it also attaches a **session replay** of everything since you turned recording on (the last 30 minutes at most), plus the console errors and failed requests, with what the server answered for the failed ones. The AI can draft the report, and similar tickets are shown before you file it.
 - **Retest fixes.** When a bug you reported is marked Fixed, you get a notification and it appears under **Retest**. Open the page, try it, and click **It's fixed**, or click **Still broken** to send it back. Sending it back attaches a new screenshot, log and replay in one go.
 - **Run test cases next to the app.** Work through a test run in the side panel: **Pass**, **Fail**, **Blocked** or **Skip**. A failed case becomes a bug with its steps and expected result filled in, linked to the case and the run.
 - **Answer customer tickets.** Your assigned tickets, the ticket agent's diagnosis and its suggested customer reply, ready to edit and send. If the diagnosis found a bug, file it in one click, already linked to the ticket.
@@ -15,7 +15,7 @@ New in v3:
 
 - **It knows the page you're on.** The popup and the side panel pick the project that goes with the site, and show **"🐞 N open bugs on this page"** so you check before filing a duplicate. The report page asks *"Already open on this page: is it one of these?"*
 - **Record a flow as a test case.** Click through a flow once. You get numbered steps you can edit, with checks (**Shift+Alt+click** any text to check that it's shown). Save it to a suite as a test case, with the AI writing it up if you like, or copy it as **Cypress** or **Playwright** code.
-- **Exploratory testing sessions.** Set a charter and a timebox, then test freely. Jot notes as 📝 note, 🐞 bug, ❓ question or 💡 idea. Pages, clicks, console errors, failed requests and screenshots are gathered for you on a timeline. At the end you get a report (download it as HTML or copy it as Markdown), each bug note can become a bug in one click, and the AI drafts test cases from the session.
+- **Exploratory testing sessions.** Set a charter and a timebox, then test freely. Jot notes as 📝 note, 🐞 bug, ❓ question or 💡 idea. Pages, clicks, console errors, failed requests and screenshots are gathered for you on a timeline. At the end you get a report (download it as HTML or copy it as Markdown), each bug note can become a bug in one click, and the AI drafts test cases from the session. Tick **Record a video of my screen** (or press **Record the screen** while the session runs) and the report plays the video: click any time in the timeline to watch from there, download it as a WebM file, or **Share to a project**, which puts it on the project's **Flow videos** tab in ServiceDesk4u so the team can watch how something is done.
 - **Accessibility check.** Runs axe-core on the page against WCAG 2.2 A/AA plus best practices. The failing elements are outlined on a screenshot, each rule comes with its WCAG criterion and how to fix it, and you file them as bugs, one per rule or all together. Rules already filed for that page are flagged.
 
 New in v4:
@@ -23,7 +23,7 @@ New in v4:
 - **It picks the project for you, and warns about the wrong one.** On every page that files something, the project is picked by itself: first a project that lists the site (team leads add a project's websites on its page in the web app), then the one you last used on that site, then the project the site's recent bugs were filed in. If you pick a project that lists other websites, a warning says so, and **Create bug**, **File bugs** and **Save test case** ask before going ahead. See [Which project](#which-project).
 - **Run a test case with AI.** In the Runs tab, **🤖 Run with AI** has an AI agent carry out the case on the page in front of you, clicking, typing and choosing like a tester, and say whether it passed. You watch it work, it asks before anything that can't be undone, and you decide whether to save its verdict. See [Running a case with AI](#running-a-case-with-ai).
 
-**Status:** v0.4.1. v0.3.0 was submitted to the Chrome Web Store; 0.3.1 added Microsoft Edge (see [Microsoft Edge](#microsoft-edge)); 0.4.0 adds **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first; 0.4.1 waits up to 3 minutes for each Run with AI action and shows the wait.
+**Status:** v0.4.2. v0.3.0 was submitted to the Chrome Web Store; 0.3.1 added Microsoft Edge (see [Microsoft Edge](#microsoft-edge)); 0.4.0 adds **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first; 0.4.1 waits up to 3 minutes for each Run with AI action and shows the wait; 0.4.2 keeps the session replay from the moment recording was turned on (surviving page loads, reset when the site is turned off) and can show response bodies in the browser log. It also records the screen during an exploratory session; sharing that video to a project needs the server's `/api/v1/flow-videos` and migration `1783870000000-AddFlowVideos`.
 
 ## Using it
 
@@ -141,14 +141,15 @@ Only on sites where you turned recording on (listed under **Settings → Sites b
 | Recorded | Never recorded |
 |---|---|
 | `console.error` / `console.warn`, uncaught errors, unhandled promise rejections (each cut to 600 characters) | Anything typed: the step says *Type in the "Email" field*, without the value. In the replay, inputs are masked |
-| Requests (`fetch` and XHR): method, address **without its query string**, status and timing | Request or response bodies, headers, cookies |
+| Requests (`fetch` and XHR): method, address **without its query string**, status and timing | Request bodies, headers, cookies |
+| **A short copy of the response** (up to 3,000 characters for a failed request, 1,500 for a successful one), as the Response tab in the browser's inspector shows it. Text types only (JSON, XML, plain text, form data). Values of fields named like a password, token, API key, cookie or card number are replaced with `[hidden]`, and so is anything that looks like a JWT or a bearer token. Set under **Settings → Responses in the browser log**: **failed requests only** (the default), every request, or none. With every request, answers from sign-in, token and session addresses are still left out | Response bodies that aren't text, and any beyond the limits above |
 | Clicks, choices and navigation, as plain steps: *Click the "Save" button* | Password values (the field is named, nothing more) |
-| **Session replay** (rrweb): the page's structure and changes, scrolls and mouse movement, for the last 30–60 seconds | Anything inside an element marked `data-servicedesk4u-block` |
+| **Session replay** (rrweb): the page's structure and changes, scrolls and mouse movement, since recording was turned on, for the last 30 minutes at most. It carries over page loads | Anything inside an element marked `data-servicedesk4u-block` |
 
 How each part is handled:
 
 - **Storage:** the log is kept in `chrome.storage.session` for 20 minutes per tab.
-  - The replay stays inside the page and is thrown away as it ages (two 30-second segments are kept).
+  - The replay is kept in the extension's IndexedDB for the last 30 minutes at most (40 MB per tab). It's wiped when you turn recording off for the site, close the tab or restart the browser.
   - A capture (screenshot, log, replay) waits in IndexedDB until you send or close the report. Only the last 8 are kept.
 - **When anything is sent:** nothing goes to ServiceDesk4u until you click **Create bug**, **Draft with AI** or a send button.
 - **Checking it first:**
@@ -159,6 +160,7 @@ How each part is handled:
 - **What the AI sees:** a smaller copy of the marked-up screenshot, plus a short list of the errors and failed requests. It never sees the replay.
 - **Recording a flow** (only while you record one, on that tab) also records what you type, because a test needs its data. Password and card fields are never recorded. **✨ Write it up with AI** sends the step texts, which include those typed values: check them on the Steps list first.
 - **Exploratory sessions** keep their timeline and screenshots on this computer (the newest 20 sessions; screenshots as JPEG). Drafting test cases sends the charter, your notes, the page titles and paths, and the step texts. It doesn't send screenshots, errors or requests.
+- **Screen recordings** of a session are made only when you tick "Record a video of my screen" or press "Record the screen", and only of what you pick in the browser's own "Choose what to share" dialog (the browser shows that it's sharing for as long as it lasts). The video is saved in this browser as it's recorded (about 7 MB a minute, for your last 3 sessions with a recording) and is sent nowhere until you press **Share to a project** (up to 100 MB), which uploads it to ServiceDesk4u for everyone on that project. No extra permission is needed: the browser asks each time.
 - **Accessibility checks** run axe-core inside the page. Nothing leaves the browser until you file a bug.
 - **Running a case with AI** sends, for each action: the page's address and title, its visible text and a list of its buttons, links and fields with their current values (passwords and similar fields are left out), a screenshot of the visible part if you allowed screenshots, your notes, and what the AI has done so far. They go to ServiceDesk4u and the AI provider your organisation has set up, and aren't stored by ServiceDesk4u.
 
@@ -339,7 +341,7 @@ Extension pages reach the API from a `chrome-extension://` origin. Hosts in `hos
 
 - **Restricted pages.** The browser never lets extensions record or screenshot its own pages (`chrome://`, `edge://`), the extension stores (the Chrome Web Store, Edge Add-ons) or other extensions' pages.
 - **Cross-origin iframes** inside a recorded page show as empty boxes in replays.
-- **Replay length.** A replay only covers the last 30–60 seconds, and only from when recording was turned on and the page was reloaded.
+- **Replay length.** A replay covers the page from when recording was turned on, up to the last 30 minutes and 40 MB per tab; past that the oldest two-minute stretch is dropped first. It carries over page loads and ends when you turn the site off (turning it on again starts a fresh one), close the tab or restart the browser. A report page that is too large for the 10 MB upload limit gets the newest part that fits, and says so. A page that was already open when recording was turned on is recorded from then, not from when it loaded.
 - **Google sign-in on custom addresses.** Sign-in through the website only works from addresses listed in the manifest's `externally_connectable`: the production site and localhost. For any other web-app address, add it there and rebuild.
 - **Notification delay.** Notifications can arrive up to a minute late.
 - **Automated accessibility checks** catch about a third of problems. Keyboard and screen-reader testing are still needed.

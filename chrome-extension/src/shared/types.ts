@@ -248,6 +248,10 @@ export interface NetworkEntry {
   status: number; // 0: no response (network error, blocked, cancelled)
   ms: number;
   error?: string;
+  // A short copy of the response, with secret-looking values hidden, kept only
+  // when Settings → Response bodies asks for it.
+  response?: string;
+  responseCut?: boolean; // there was more than is kept
 }
 
 export interface StepEntry {
@@ -308,7 +312,8 @@ export interface Capture {
   // instead of filing a new one.
   evidenceFor: EvidenceTarget | null;
   fullPage: boolean; // the screenshot is the whole page, not just the visible part
-  // rrweb events (JSON) from the last 30–60 seconds, when replay is on.
+  // rrweb events (JSON) since recording was turned on (the last 30 minutes at
+  // most), when replay is on.
   replay: string | null;
   replayInfo: { events: number; seconds: number } | null;
   // v3: a bug noted during an exploratory session, reported afterwards.

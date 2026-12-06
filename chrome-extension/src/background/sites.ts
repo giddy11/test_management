@@ -7,6 +7,8 @@
 // bug is reported.
 import { BROWSER } from "../shared/browser";
 import { DEFAULT_SETTINGS, endpointsOf, getSettings, sitePattern } from "../shared/settings";
+import { forget } from "./logs";
+import { clearReplay } from "./replayStore";
 
 const SITES_KEY = "recordingSites";
 const HOOK_ID = "servicedesk4u-page-hook";
@@ -32,10 +34,22 @@ export async function isRecording(url: string | undefined): Promise<boolean> {
   return pattern ? (await activeSites()).includes(pattern) : false;
 }
 
+// The same, for what arrives many times a second from the pages. A page that
+// was open when its site was turned off keeps its scripts until it's reloaded,
+// so what it sends is checked here and dropped.
+let recent: { at: number; sites: string[] } | null = null;
+export async function isRecordingNow(url: string | undefined): Promise<boolean> {
+  const pattern = url ? sitePattern(url) : null;
+  if (!pattern) return false;
+  if (!recent || Date.now() - recent.at > 3000) recent = { at: Date.now(), sites: await activeSites() };
+  return recent.sites.includes(pattern);
+}
+
 export async function enableSite(pattern: string, tabId?: number): Promise<{ ok: boolean; error?: string }> {
   if (!(await permitted(pattern))) return { ok: false, error: `${BROWSER} didn't give access to this site.` };
   const sites = await recordingSites();
   if (!sites.includes(pattern)) await chrome.storage.local.set({ [SITES_KEY]: [...sites, pattern] });
+  recent = null;
   await syncContentScripts();
   // Start on the open page now, so the tester needn't reload. (Errors from
   // before this moment are only caught after a reload.)
@@ -43,12 +57,29 @@ export async function enableSite(pattern: string, tabId?: number): Promise<{ ok:
     await chrome.scripting.executeScript({ target: { tabId }, files: ["content/pageHook.js"], world: "MAIN" }).catch(() => undefined);
     await chrome.scripting.executeScript({ target: { tabId }, files: ["content/recorder.js"] }).catch(() => undefined);
   }
+  // Other open tabs of the site still run what they had when it was last turned
+  // off: have them start a fresh replay too.
+  await syncReplay(await chrome.tabs.query({ url: pattern }).catch(() => []), true);
   return { ok: true };
 }
 
+// Tells the recorder in each tab to stop its replay or begin a new one. A tab
+// that has no recorder (it was open before recording was first turned on) just
+// doesn't answer.
+async function syncReplay(tabs: chrome.tabs.Tab[], on: boolean): Promise<void> {
+  await Promise.all(tabs.map((tab) => (tab.id === undefined ? undefined : chrome.tabs.sendMessage(tab.id, { type: "replay:sync", on }).catch(() => undefined))));
+}
+
 export async function disableSite(pattern: string): Promise<void> {
+  // Turning a site off starts the next recording from nothing: what this
+  // site's tabs kept (the log and the replay) goes now, while the extension
+  // still has the permission to find those tabs.
+  const open = await chrome.tabs.query({ url: pattern }).catch(() => []);
+  await Promise.all(open.flatMap((tab) => (tab.id === undefined ? [] : [forget(tab.id), clearReplay(tab.id).catch(() => undefined)])));
+  await syncReplay(open, false);
   const sites = await recordingSites();
   await chrome.storage.local.set({ [SITES_KEY]: sites.filter((s) => s !== pattern) });
+  recent = null;
   // Give the permission back, unless the extension also needs that host to
   // reach ServiceDesk4u itself (a test server on localhost, say).
   const settings = await getSettings();

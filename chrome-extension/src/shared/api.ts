@@ -75,6 +75,17 @@ const TOO_LONG = "ServiceDesk4u took too long to answer.";
 // server/modules/ai/services/browserTestAgent.service.ts), so this must be
 // longer than two attempts, or the run gives up while the server still works.
 const BROWSER_STEP_TIMEOUT_MS = 180_000;
+// The largest flow video the server takes (MAX_VIDEO_MB in
+// server/modules/flowVideo/routes/flowVideo.routes.js).
+export const MAX_FLOW_VIDEO_MB = 100;
+
+export interface ShareFlowVideoFields {
+  projectId: string;
+  title: string;
+  description?: string;
+  pageUrl?: string;
+  durationSeconds?: number;
+}
 const tokenKey = (apiUrl: string) => `tokens:${apiUrl}`;
 const emailKey = (apiUrl: string) => `email:${apiUrl}`;
 
@@ -192,6 +203,24 @@ export class Client {
     const form = new FormData();
     for (const f of files) form.append("images", f.blob, f.name);
     return this.call("POST", `/api/v1/bugs/${bugId}/attachments`, form, 120_000);
+  }
+
+  // A screen recording of a flow, shared to a project: it shows on the
+  // project's "Flow videos" tab in ServiceDesk4u.
+  async shareFlowVideo(fields: ShareFlowVideoFields, video: Blob, fileName: string): Promise<{ id: string }> {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(fields)) if (value !== undefined && value !== "") form.append(key, String(value));
+    form.append("video", video, fileName);
+    try {
+      return await this.call<{ id: string }>("POST", "/api/v1/flow-videos", form, 15 * 60_000);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404 && e.message.startsWith("Route not found")) {
+        throw new ApiError("This ServiceDesk4u server doesn't take flow videos yet: it runs an older version than this extension. Update the server and run its database migrations.", 404);
+      }
+      if (e instanceof ApiError && e.status === 413) throw new ApiError(`The video is larger than the ${MAX_FLOW_VIDEO_MB} MB ServiceDesk4u takes. Download it instead, or record a shorter one.`, 413);
+      if (e instanceof ApiError && e.status === 0 && e.message === TOO_LONG) throw new ApiError("Sending the video took too long. Check your connection and try again.", 0);
+      throw e;
+    }
   }
 
   // Open (not yet fixed) bugs whose page address contains `page`.

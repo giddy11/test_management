@@ -14,7 +14,9 @@ import { listItems } from "../shared/captureStore";
 import { clear, h, openTab, timeAgo } from "../shared/dom";
 import { send } from "../shared/messages";
 import type { A11yScan, ExploreSession, Flow, SessionNoteKind } from "../shared/types";
+import { KEEP_SESSIONS, deleteVideo } from "../shared/videoStore";
 import { activeTab, confirmInline, plural, projectPicker, segmentBar } from "./ui";
+import { chooseAndRecord, onVideoChange, pickScreen, setVideoNote, startVideo, stopVideo, videoStatus } from "./video";
 
 const SESSION_KEY = "explore:active"; // chrome.storage.local, see background/explore.ts
 const FLOW_KEY = "flow:active"; // chrome.storage.session, see background/flow.ts
@@ -25,7 +27,8 @@ const NOTE_KINDS: { kind: SessionNoteKind; label: string; hint: string }[] = [
   { kind: "question", label: "❓ Question", hint: "Something to ask the team" },
   { kind: "idea", label: "💡 Idea", hint: "Something to try next, or an improvement" },
 ];
-const EVENT_ICON: Record<string, string> = { note: "📝", bug: "🐞", question: "❓", idea: "💡", page: "🌐", step: "👆", error: "⚠", request: "⛔", shot: "📸", start: "▶", end: "■" };
+const mmss = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+const EVENT_ICON: Record<string, string> ={ note: "📝", bug: "🐞", question: "❓", idea: "💡", page: "🌐", step: "👆", error: "⚠", request: "⛔", shot: "📸", start: "▶", end: "■" };
 
 export function mountExplore(pane: HTMLElement, client: Client): void {
   const sessionBox = h("section", { class: "card stack" });
@@ -52,7 +55,10 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
       session = (changes[SESSION_KEY]!.newValue as ExploreSession | undefined) ?? null;
       if (session && was === session.id) updateSession();
       else paintSession();
-      if (!session) void paintRecent();
+      if (!session) {
+        void stopVideo(); // the session ended some other way: save what's recorded
+        void paintRecent();
+      }
     }
     if (area === "session" && FLOW_KEY in changes) {
       const was = flow?.id;
@@ -69,10 +75,58 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
   let bar: HTMLElement | null = null;
   let feed: HTMLElement | null = null;
   let counts: HTMLElement | null = null;
+  let videoBox: HTMLElement | null = null;
+  let videoClock: HTMLElement | null = null;
+  onVideoChange(() => paintVideo());
+
+  // The screen recording of the running session: when it's on, how long, and
+  // a way to stop it or (re)start it. It runs on even if this tab is redrawn.
+  function paintVideo(): void {
+    videoClock = null;
+    if (!videoBox || !session) return;
+    const { startedAt, note } = videoStatus();
+    const notice = note ? h("div", { class: `notice ${note.kind}` }, note.text) : null;
+    if (startedAt !== null) {
+      videoClock = h("strong", {});
+      clear(
+        videoBox,
+        h(
+          "div",
+          { class: "row between" },
+          h("span", { class: "small" }, "🔴 Recording the screen ", videoClock),
+          h(
+            "button",
+            {
+              class: "small",
+              onclick: (e: Event) => {
+                (e.currentTarget as HTMLButtonElement).disabled = true;
+                void stopVideo();
+              },
+            },
+            "■ Stop video"
+          )
+        ),
+        notice
+      );
+      updateVideoClock();
+    } else {
+      const sessionId = session.id;
+      clear(
+        videoBox,
+        h("div", { class: "row between" }, h("span", { class: "muted small" }, "🎥 Not recording the screen"), h("button", { class: "small", onclick: () => void chooseAndRecord(sessionId) }, "Record the screen")),
+        notice
+      );
+    }
+  }
+
+  const updateVideoClock = () => {
+    const { startedAt } = videoStatus();
+    if (videoClock && startedAt !== null) videoClock.textContent = mmss(Date.now() - startedAt);
+  };
 
   function paintSession(): void {
     clearInterval(tick);
-    clock = bar = feed = counts = null;
+    clock = bar = feed = counts = videoBox = videoClock = null;
     if (!session) return paintSessionStart();
     const s = session;
     const status = h("div");
@@ -125,11 +179,13 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
     bar = h("div");
     feed = h("div", { class: "stack", style: "gap:2px" });
     counts = h("span", { class: "muted small" });
+    videoBox = h("div", { class: "stack", style: "gap:4px" });
     clear(
       sessionBox,
       h("div", { class: "row between" }, h("strong", {}, "🧭 Session running"), clock),
       bar,
       h("div", { class: "small", style: "white-space:pre-wrap" }, s.charter),
+      videoBox,
       kinds,
       note,
       h("div", { class: "row between" }, h("label", { class: "choice small" }, withShot, "📸 with a screenshot"), h("span", { class: "muted small" }, "Enter adds · Shift+Enter new line"), addButton),
@@ -155,24 +211,39 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
           {
             class: "grow ok",
             onclick: async () => {
+              await stopVideo(); // so the report opens with all of the video saved
               const r = await send({ type: "explore:end" });
               if (!r.ok) status.append(h("div", { class: "notice bad" }, r.error));
             },
           },
           "■ End session and see the report"
         ),
-        h("button", { class: "link small", onclick: () => confirmInline(sessionBox, "Throw this session away? Its notes and timeline are lost.", "Throw away", () => void send({ type: "explore:discard" })) }, "Discard")
+        h(
+          "button",
+          {
+            class: "link small",
+            onclick: () =>
+              confirmInline(sessionBox, "Throw this session away? Its notes, timeline and video are lost.", "Throw away", async () => {
+                const id = s.id;
+                await stopVideo();
+                await deleteVideo(id).catch(() => undefined);
+                void send({ type: "explore:discard" });
+              }),
+          },
+          "Discard"
+        )
       )
     );
     updateSession();
+    paintVideo();
     tick = setInterval(updateClock, 1000);
   }
 
   function updateClock(): void {
     if (!session || !clock || !bar) return;
+    updateVideoClock();
     const spent = Math.max(0, Date.now() - session.createdAt);
     const box = session.timeboxMin * 60_000;
-    const mmss = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
     clock.textContent = `${mmss(spent)} / ${session.timeboxMin}:00`;
     clock.style.color = spent > box ? "var(--bad)" : spent > box * 0.85 ? "var(--warn)" : "";
     clear(bar, segmentBar(box, [{ n: Math.min(spent, box), cls: spent > box ? "issue" : spent > box * 0.85 ? "blocked" : "done" }]));
@@ -197,6 +268,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
     const timebox = h("select", {}, [15, 30, 45, 60, 90, 120].map((m) => h("option", { value: m }, `${m} min`)));
     timebox.value = "30";
     const shots = h("input", { type: "checkbox", checked: true });
+    const video = h("input", { type: "checkbox", checked: false });
     const projectBox = h("div");
     let projectId: string | null = null;
     void projectPicker(client, projectBox, (id) => (projectId = id));
@@ -205,13 +277,29 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
     startButton.addEventListener("click", async () => {
       clear(status);
       if (!charter.value.trim()) return void status.append(h("div", { class: "notice warn" }, "First say what you'll test, and what you want to find out."));
-      // Asked straight from the click: Chrome needs the gesture.
+      // Each of these needs the click that started this (the browser allows a
+      // prompt only for a few seconds after it), so when the screenshots
+      // permission has to be asked for first, the screen is chosen afterwards,
+      // from a button in the running session.
+      const holdsSites = shots.checked ? await chrome.permissions.contains({ origins: ["<all_urls>"] }).catch(() => false) : true;
+      let stream: MediaStream | null = null;
+      setVideoNote(null);
+      if (video.checked && holdsSites) {
+        const picked = await pickScreen();
+        if (picked.ok) stream = picked.stream;
+        else setVideoNote({ kind: "warn", text: picked.error });
+      }
       let autoShots = shots.checked;
-      if (autoShots) autoShots = await chrome.permissions.request({ origins: ["<all_urls>"] }).catch(() => false);
+      if (autoShots) autoShots = holdsSites || (await chrome.permissions.request({ origins: ["<all_urls>"] }).catch(() => false));
       const win = await chrome.windows.getCurrent();
       const reply = await send({ type: "explore:start", charter: charter.value, timeboxMin: Number(timebox.value), projectId, autoShots, windowId: win.id! });
-      if (!reply.ok) status.append(h("div", { class: "notice bad" }, reply.error ?? "Couldn't start."));
-      else if (shots.checked && !autoShots) status.append(h("div", { class: "notice warn" }, `Started without automatic screenshots, because ${BROWSER}'s permission wasn't given.`));
+      if (!reply.ok || !reply.sessionId) {
+        for (const track of stream?.getTracks() ?? []) track.stop();
+        return void status.append(h("div", { class: "notice bad" }, reply.error ?? "Couldn't start."));
+      }
+      if (video.checked && !stream && holdsSites === false) setVideoNote({ kind: "info", text: "Press “Record the screen” to choose what to record. The browser needs a click for that." });
+      if (stream) await startVideo(reply.sessionId, stream);
+      if (shots.checked && !autoShots) status.append(h("div", { class: "notice warn" }, `Started without automatic screenshots, because ${BROWSER}'s permission wasn't given.`));
     });
     clear(
       sessionBox,
@@ -224,6 +312,16 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
         {},
         h("label", { class: "choice small" }, shots, "📸 Take screenshots for me"),
         h("div", { class: "muted small", style: "margin-left:24px" }, `When the page changes, when there's an error, and with bug notes. ${BROWSER} asks your permission the first time.`)
+      ),
+      h(
+        "div",
+        {},
+        h("label", { class: "choice small" }, video, "🎥 Record a video of my screen"),
+        h(
+          "div",
+          { class: "muted small", style: "margin-left:24px" },
+          `So anyone can watch how you found each bug. ${BROWSER} asks what to share: pick the ${BROWSER} window you test in, and keep this panel open. It stays in your browser (for your last ${KEEP_SESSIONS} sessions) until you share it.`
+        )
       ),
       startButton,
       status

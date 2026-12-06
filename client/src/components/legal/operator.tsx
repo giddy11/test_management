@@ -20,7 +20,7 @@ export const PRODUCT_NAME = "ServiceDesk4u"
 /** Kept in sync manually — shown in both documents' title bands. */
 export const LAST_UPDATED = "25 August 2026"
 /** The Privacy Policy changed on its own (the browser extension section, Chrome and Edge). */
-export const PRIVACY_LAST_UPDATED = "5 December 2026"
+export const PRIVACY_LAST_UPDATED = "6 December 2026"
 export const EFFECTIVE_DATE = "25 August 2026"
 
 // Where privacy requests and legal notices go. The overview deck gives one
@@ -31,17 +31,17 @@ export const LEGAL_EMAIL = "support@thegrowthplug.com"
 export const SUPPORT_EMAIL = "support@thegrowthplug.com"
 
 /** The legal entity behind this deployment. */
+export const COMPANY_NAME = "The GrowthPlug Limited"
+
 export function LegalEntity() {
-  return <Placeholder>[Registered company name]</Placeholder>
+  return <>{COMPANY_NAME}</>
 }
 
-/**
- * Registered office, for notices and for data-protection correspondence.
- * The deck names the United Kingdom and Nigeria as operating locations, which
- * is not the same as a registered office — that still needs filling in.
- */
+/** Registered office, for notices and for data-protection correspondence. */
+export const REGISTERED_ADDRESS = "80 Ashton Road, Denton, Manchester, M34 3JF, United Kingdom"
+
 export function RegisteredAddress() {
-  return <Placeholder>[Registered office address]</Placeholder>
+  return <>{REGISTERED_ADDRESS}</>
 }
 
 /** Governing law and the courts with exclusive jurisdiction. */

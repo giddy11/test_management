@@ -5,7 +5,7 @@ page by page. The images are in `store/out/edge/` (`node store/render.mjs edge` 
 
 ## Packages
 
-Upload `servicedesk4u-chrome-0.3.1.zip` (from `npm run package`). It's the same zip the Chrome Web Store takes:
+Upload `servicedesk4u-chrome-0.4.2.zip` (from `npm run package`). It's the same zip the Chrome Web Store takes:
 Edge runs Chrome extensions as they are.
 
 ## Availability
@@ -32,7 +32,7 @@ ServiceDesk4u for Edge brings your testing and support work to the page you're o
 REPORT BUGS THAT DEVELOPERS CAN ACT ON
 • Press Alt+Shift+B, click the icon or right-click the page to report a bug.
 • Screenshot the visible part or the whole page, then mark it up: box, arrow, pen, text, or hide anything private.
-• On sites where you switch recording on, the report includes the steps you took, console errors, failed requests and a replay of the last 30–60 seconds, so developers see exactly what happened.
+• On sites where you switch recording on, the report includes the steps you took, console errors, failed requests (with what the server answered) and a replay of everything since you switched recording on, so developers see exactly what happened.
 • The AI can draft the report for you, and similar tickets are shown before you file, so you don't create duplicates.
 
 KNOWS THE PAGE YOU'RE ON
@@ -47,6 +47,7 @@ RECORD A FLOW AS A TEST CASE
 EXPLORATORY TESTING SESSIONS
 • Set a charter and a timebox, then test freely.
 • Jot notes as you go: note, bug, question or idea. Pages, clicks, errors and screenshots are gathered on a timeline for you.
+• Record your screen as you go, if you like. The session report plays the video from any moment on the timeline, and you can share it to your project so the team can watch how something is done.
 • At the end you get a session report (HTML or Markdown), turn each bug note into a bug in one click, and have the AI draft test cases from the session.
 
 ACCESSIBILITY CHECKS

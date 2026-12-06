@@ -28,6 +28,12 @@ async function load(): Promise<void> {
       flash($("#prefs-status"), "Saved.");
     });
   }
+  const bodies = $<HTMLSelectElement>("#responseBodies");
+  bodies.value = s.responseBodies;
+  bodies.addEventListener("change", async () => {
+    await saveSettings({ responseBodies: bodies.value as Settings["responseBodies"] });
+    flash($("#prefs-status"), "Saved.");
+  });
   await renderSites();
   await renderScreenshotAccess();
 }

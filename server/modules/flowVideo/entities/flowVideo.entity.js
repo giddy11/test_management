@@ -1,0 +1,33 @@
+// modules/flowVideo/entities/flowVideo.entity.js
+// A screen recording of a flow, shared to a project from the browser extension.
+// The file is in Cloudinary; see the migration AddFlowVideos.
+const { EntitySchema } = require("typeorm");
+
+const FlowVideo = new EntitySchema({
+  name: "FlowVideo",
+  tableName: "flow_videos",
+  columns: {
+    id: { type: "uuid", primary: true, generated: "uuid" },
+    projectId: { name: "project_id", type: "uuid" },
+    title: { type: "varchar", length: 200 },
+    description: { type: "text", nullable: true },
+    // The page the flow starts on.
+    pageUrl: { name: "page_url", type: "varchar", length: 500, nullable: true },
+    durationSeconds: { name: "duration_seconds", type: "int", nullable: true },
+    fileName: { name: "file_name", type: "varchar", length: 255 },
+    fileUrl: { name: "file_url", type: "text" },
+    // Cloudinary public id: needed to delete the video later.
+    filePublicId: { name: "file_public_id", type: "varchar", length: 255, nullable: true },
+    mimeType: { name: "mime_type", type: "varchar", length: 100 },
+    fileSizeBytes: { name: "file_size_bytes", type: "int" },
+    createdById: { name: "created_by_id", type: "uuid", nullable: true },
+    createdAt: { name: "created_at", type: "timestamptz", createDate: true },
+    updatedAt: { name: "updated_at", type: "timestamptz", updateDate: true },
+  },
+  relations: {
+    project: { type: "many-to-one", target: "Project", joinColumn: { name: "project_id" }, onDelete: "CASCADE" },
+  },
+  indices: [{ name: "idx_flow_videos_project_created", columns: ["projectId", "createdAt"] }],
+});
+
+module.exports = { FlowVideo };

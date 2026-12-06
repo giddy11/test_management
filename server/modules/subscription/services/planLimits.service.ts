@@ -111,14 +111,15 @@ export class PlanLimitsService {
           [organizationId]
         );
       case "storage_gb":
-        // Bytes, from every attachment the organisation's people uploaded.
-        // Deleting an attachment removes its row, so this is what's stored now.
+        // Bytes, from every attachment the organisation's people uploaded, and
+        // the flow videos they shared. Deleting one removes its row, so this is
+        // what's stored now.
         return this.one(
           `SELECT COALESCE(SUM(a."bytes"), 0)::bigint AS n FROM (
              SELECT x."file_size_bytes" AS "bytes", x."uploaded_by_id" AS "by" FROM "test_case_attachments" x
              UNION ALL SELECT x."file_size_bytes", x."uploaded_by_id" FROM "bug_attachments" x
              UNION ALL SELECT x."file_size_bytes", x."uploaded_by_id" FROM "feature_request_attachments" x
-             UNION ALL SELECT x."file_size_bytes", x."uploaded_by_id" FROM "service_request_attachments" x
+             UNION ALL SELECT x."file_size_bytes", x."uploaded_by_id" FROM "service_request_attachments" x${await this.flowVideoStorage()}
            ) a
            JOIN "users" u ON u."id" = a."by"
            WHERE u."organization_id" = $1`,
@@ -196,6 +197,18 @@ export class PlanLimitsService {
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
+  // Flow videos count toward storage too, once their table exists: a server
+  // that's updated before its database migration must not lose the storage
+  // check (and with it every upload) over a table that isn't there yet.
+  private flowVideosTable = false;
+  private async flowVideoStorage(): Promise<string> {
+    if (!this.flowVideosTable) {
+      const [row] = await this.query(`SELECT to_regclass('flow_videos') IS NOT NULL AS ok`, []);
+      this.flowVideosTable = row?.ok === true;
+    }
+    return this.flowVideosTable ? `\n             UNION ALL SELECT x."file_size_bytes", x."created_by_id" FROM "flow_videos" x` : "";
+  }
+
   private async one(sql: string, params: unknown[]): Promise<number> {
     const [row] = await this.query(sql, params);
     return Number(row?.n ?? 0);

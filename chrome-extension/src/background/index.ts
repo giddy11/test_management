@@ -15,7 +15,8 @@ import { TIMEBOX_ALARM, addNote, discardSession, endSession, manualShot, session
 import { addFlowCheck, discardFlow, flowEvent, flowTabClosed, isRecordingFlow, startFlow, stopFlow } from "./flow";
 import { counts, forget, read, record } from "./logs";
 import { NOTIFY_ALARM, notificationClicked, notificationClosed, pollNotifications } from "./notify";
-import { activeSites, disableSite, enableSite, syncContentScripts } from "./sites";
+import { appendChunk, clearAllReplays, clearReplay, replayInfo } from "./replayStore";
+import { activeSites, disableSite, enableSite, isRecordingNow, syncContentScripts } from "./sites";
 
 const MENU_ROOT = "servicedesk4u";
 const MENU_REPORT = "report-bug";
@@ -45,6 +46,8 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.runtime.onStartup.addListener(() => void setUp());
 
 async function setUp(): Promise<void> {
+  // Replays belong to the browser session they were recorded in.
+  await clearAllReplays().catch(() => undefined);
   await chrome.alarms.create(BADGE_ALARM, { periodInMinutes: 5 });
   await chrome.alarms.create(NOTIFY_ALARM, { periodInMinutes: 1 });
   await syncContentScripts().catch(() => undefined);
@@ -64,7 +67,11 @@ onAuthChanged(() => {
   void refreshBadge();
   void pollNotifications();
 });
-onSettingsChanged(() => void syncContentScripts().catch(() => undefined));
+onSettingsChanged(() => {
+  void syncContentScripts().catch(() => undefined);
+  // Replays turned off: what was kept goes too.
+  void getSettings().then((s) => (s.replay ? undefined : clearAllReplays()), () => undefined);
+});
 
 chrome.notifications.onClicked.addListener((id) => {
   if (id.startsWith("explore:")) chrome.notifications.clear(id);
@@ -101,6 +108,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   void forget(tabId);
+  void clearReplay(tabId).catch(() => undefined);
   void flowTabClosed(tabId);
 });
 chrome.tabs.onUpdated.addListener((_id, change, tab) => {
@@ -139,10 +147,14 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
     case "recorder:event":
       if (sender.tab?.id === undefined) return;
       if (message.event.kind === "flow") await flowEvent(sender.tab.id, message.event.action);
-      else {
+      else if (await isRecordingNow(sender.tab.url)) {
         await record(sender.tab.id, message.event);
         void sessionRecorderEvent(sender.tab, message.event);
       }
+      return;
+    case "replay:chunk":
+      // A page still open from before its site was turned off sends these too.
+      if (sender.tab?.id !== undefined && (await isRecordingNow(sender.tab.url))) await appendChunk(sender.tab.id, message.chunk);
       return;
     case "capture": {
       const tab = message.tabId !== undefined ? await chrome.tabs.get(message.tabId) : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
@@ -209,8 +221,10 @@ async function siteStatus(tabId: number): Promise<SiteStatus> {
   const tab = await chrome.tabs.get(tabId);
   const pattern = tab.url ? sitePattern(tab.url) : null;
   const restricted = !pattern || STORE_PAGE.test(tab.url ?? "");
-  if (restricted) return { pattern: null, enabled: false, counts: { errors: 0, failedRequests: 0, steps: 0 }, replay: false };
+  if (restricted) return { pattern: null, enabled: false, counts: { errors: 0, failedRequests: 0, steps: 0 }, replay: false, replaySeconds: 0 };
   const [sites, settings] = await Promise.all([activeSites(), getSettings()]);
   const enabled = sites.includes(pattern);
-  return { pattern, enabled, counts: counts(await read(tabId)), replay: enabled && settings.replay };
+  const replay = enabled && settings.replay;
+  const kept = replay ? await replayInfo(tabId).catch(() => null) : null;
+  return { pattern, enabled, counts: counts(await read(tabId)), replay, replaySeconds: kept?.seconds ?? 0 };
 }

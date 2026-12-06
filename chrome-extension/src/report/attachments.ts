@@ -3,6 +3,7 @@
 // browser log and the session replay, each with a tick box and a way to see
 // exactly what will be sent first.
 import { h, openTab } from "../shared/dom";
+import { duration } from "../shared/duration";
 import type { Capture } from "../shared/types";
 import { createZip } from "../shared/zip";
 import type { Annotator } from "./annotate";
@@ -58,14 +59,14 @@ export function attachBlock(capture: Capture, onChange: () => void): AttachBlock
         h(
           "span",
           { class: "grow" },
-          `Session replay: the last ${capture.replayInfo?.seconds ?? "?"} seconds`,
+          `Session replay: ${capture.replayInfo ? duration(capture.replayInfo.seconds) : "?"}`,
           " · ",
           h("a", { onclick: (e: Event) => (e.preventDefault(), openTab(chrome.runtime.getURL(`replay.html#capture=${capture.id}`))) }, "▶ Watch it first"),
-          h("div", { class: "muted small" }, "What was on screen and what you did, so a developer can watch the bug happen. What was typed in fields is hidden.")
+          h("div", { class: "muted small" }, "What was on screen and what you did since recording was turned on (the last 30 minutes at most), so a developer can watch the bug happen. What was typed in fields is hidden.")
         )
       )
     : capture.recording
-      ? h("div", { class: "muted small" }, "No replay for this page: reload it once after turning recording on (or turn replays on in Settings).")
+      ? h("div", { class: "muted small" }, "No replay for this page yet: it fills in as you use the page after recording is on (and replays need to be on in Settings).")
       : null;
 
   return {
@@ -78,9 +79,11 @@ export function attachBlock(capture: Capture, onChange: () => void): AttachBlock
       if (annotator && includeShot.checked && !shotRow.classList.contains("hidden")) files.push({ name: capture.fullPage ? "screenshot-full-page.png" : "screenshot.png", blob: await screenshotFile(annotator) });
       if (includeLog.checked && hasLog(capture)) files.push({ name: "browser-log.txt", blob: new Blob([logText(capture)], { type: "text/plain" }) });
       if (includeReplay.checked && capture.replay) {
-        const zip = await replayZip(capture);
-        if (zip) files.push({ name: "session-replay.zip", blob: zip });
-        else skipped.push("The session replay was too large to attach, even trimmed to its last 30 seconds.");
+        const packed = await replayZip(capture);
+        if (packed) {
+          files.push({ name: "session-replay.zip", blob: packed.zip });
+          if (packed.keptSeconds !== null) skipped.push(`The session replay was longer than the upload limit allows, so it was trimmed to its last ${duration(packed.keptSeconds)}.`);
+        } else skipped.push("The session replay was too large to attach, even trimmed to its last stretch.");
       }
       return { files, skipped };
     },
@@ -98,19 +101,31 @@ async function screenshotFile(a: Annotator): Promise<Blob> {
   return a.toBlob("image/jpeg", 0.6, 2400);
 }
 
-// The replay and the page log, zipped. Too big: keep only the last segment
-// (rrweb starts each one with a Meta event, type 4, and a full snapshot).
-async function replayZip(capture: Capture): Promise<Blob | null> {
+// The replay and the page log, zipped. Too big for the upload limit: keep as
+// many of the newest segments as fit (rrweb starts each with a Meta event,
+// type 4, and a full snapshot, so any run of them still plays). keptSeconds is
+// set when the replay had to be cut.
+async function replayZip(capture: Capture): Promise<{ zip: Blob; keptSeconds: number | null } | null> {
   const log = new TextEncoder().encode(JSON.stringify(capture.log));
   const build = (json: string) => createZip([{ name: "session-replay.json", data: new TextEncoder().encode(json) }, { name: "page-log.json", data: log }]);
-  let zip = await build(capture.replay!);
-  if (zip.size < MAX_UPLOAD) return zip;
-  const events = JSON.parse(capture.replay!) as { type: number }[];
-  let lastMeta = -1;
-  events.forEach((e, i) => {
-    if (e.type === 4) lastMeta = i;
-  });
-  if (lastMeta <= 0) return null;
-  zip = await build(JSON.stringify(events.slice(lastMeta)));
-  return zip.size < MAX_UPLOAD ? zip : null;
+  const whole = await build(capture.replay!);
+  if (whole.size < MAX_UPLOAD) return { zip: whole, keptSeconds: null };
+
+  const events = JSON.parse(capture.replay!) as { type: number; timestamp: number }[];
+  const starts = events.flatMap((e, i) => (e.type === 4 ? [i] : []));
+  // The most segments, counted from the newest, that still zip under the limit.
+  let best: { zip: Blob; from: number } | null = null;
+  let lo = 1;
+  let hi = starts.length - 1;
+  while (lo <= hi) {
+    const keep = Math.ceil((lo + hi) / 2);
+    const from = starts[starts.length - keep]!;
+    const zip = await build(JSON.stringify(events.slice(from)));
+    if (zip.size < MAX_UPLOAD) {
+      best = { zip, from };
+      lo = keep + 1;
+    } else hi = keep - 1;
+  }
+  if (!best) return null;
+  return { zip: best.zip, keptSeconds: (events[events.length - 1]!.timestamp - events[best.from]!.timestamp) / 1000 };
 }

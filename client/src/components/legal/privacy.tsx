@@ -167,7 +167,7 @@ export const PRIVACY_POLICY: LegalDocument = {
             <li>
               <Strong>No third-party analytics.</Strong> There is no analytics SDK, tag
               manager, or heatmap tool in the product, and the web application does not
-              record your sessions. The optional browser extension can record a short replay,
+              record your sessions. The optional browser extension can record a replay,
               but only on sites you switch recording on for, and it stays in your browser
               unless you attach it to a bug (see{" "}
               <a href="#chrome-extension" className="font-medium text-brand hover:underline">
@@ -279,8 +279,11 @@ export const PRIVACY_POLICY: LegalDocument = {
                 </li>
                 <li>
                   network requests: the method, the address without its query string, the
-                  status and the timing. It never reads request or response bodies, headers
-                  or cookies.
+                  status and the timing. It never reads request bodies, headers or cookies.
+                  By default it also keeps a short copy of what the server answered to a
+                  failed request (text only, up to 3,000 characters), with passwords, tokens,
+                  API keys and card numbers replaced by <code>[hidden]</code>. You can choose
+                  every request or none in the extension&rsquo;s settings.
                 </li>
                 <li>
                   what you click and choose, as plain steps (&ldquo;Click the
@@ -288,7 +291,8 @@ export const PRIVACY_POLICY: LegalDocument = {
                   which field you typed in.
                 </li>
                 <li>
-                  a <Strong>session replay</Strong> of the last 30–60 seconds: the page&rsquo;s
+                  a <Strong>session replay</Strong> since you switched recording on (the last
+                  30 minutes at most): the page&rsquo;s
                   structure and changes, scrolling and mouse movement. Form inputs are masked,
                   and you can hide all page text from replays in the extension&rsquo;s
                   settings. Sites can exclude any element by marking it{" "}
@@ -307,6 +311,12 @@ export const PRIVACY_POLICY: LegalDocument = {
               titles and addresses of the pages you open, your steps, errors, failed requests,
               and screenshots if you allowed them. It only does this in the browser window
               you started the session in.
+            </li>
+            <li>
+              <Strong>Screen recordings.</Strong> Only if you tick &ldquo;Record a video of my
+              screen&rdquo; for a session, and only the screen, window or tab you pick in your
+              browser&rsquo;s own sharing prompt. No sound is recorded. Recording stops when
+              the session ends or you stop sharing.
             </li>
             <li>
               <Strong>Accessibility checks</Strong> run inside the page you are checking. They
@@ -332,9 +342,10 @@ export const PRIVACY_POLICY: LegalDocument = {
           <UL>
             <li>the step and error log: up to 20 minutes per tab, cleared when the tab closes</li>
             <li>
-              the session replay: kept only in the page&rsquo;s memory, with older parts
-              discarded as they age
+              the session replay: the last 30 minutes at most per tab, wiped when you switch
+              recording off for the site, close the tab or restart your browser
             </li>
+            <li>screen recordings: those of the newest 3 sessions</li>
             <li>bug captures (screenshot, log and replay): the newest 8</li>
             <li>
               recorded flows (the newest 20), exploratory sessions (the newest 20, with up to
@@ -353,8 +364,9 @@ export const PRIVACY_POLICY: LegalDocument = {
           <P>
             The extension only sends data to {PRODUCT_NAME}, and only when you act. That
             means clicking <Strong>Create bug</Strong>, <Strong>Save test case</Strong>,{" "}
-            <Strong>File bugs</Strong>, a send button, <Strong>Run with AI</Strong>, or one of
-            the AI drafting buttons. What
+            <Strong>File bugs</Strong>, <Strong>Share to a project</Strong> (for a screen
+            recording, which everyone on that project can then watch), a send button,{" "}
+            <Strong>Run with AI</Strong>, or one of the AI drafting buttons. What
             you send becomes part of your organisation&rsquo;s content, and is handled as
             described in the rest of this policy. Attachments are stored with Cloudinary.
             Separately, while you are signed in, the extension checks your notifications once

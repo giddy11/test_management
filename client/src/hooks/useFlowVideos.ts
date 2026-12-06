@@ -1,0 +1,42 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { FlowVideoEndpoints } from "@/endpoints/flowVideo.endpoints"
+import { ApiError } from "@/transport/http"
+import type { UpdateFlowVideoPayload } from "@/types/flowVideo.types"
+
+const KEY = "flowVideos"
+
+export function useFlowVideos(projectId: string) {
+  return useQuery({
+    queryKey: [KEY, projectId],
+    queryFn: async () => {
+      const res = await FlowVideoEndpoints.fetchAll(projectId)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      return res.data ?? []
+    },
+    enabled: Boolean(projectId),
+  })
+}
+
+export function useUpdateFlowVideo(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: UpdateFlowVideoPayload & { id: string }) => {
+      const res = await FlowVideoEndpoints.update(id, payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, projectId] }),
+  })
+}
+
+export function useDeleteFlowVideo(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await FlowVideoEndpoints.remove(id)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      return res
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, projectId] }),
+  })
+}

@@ -1,7 +1,7 @@
 // src/background/capture.ts
 // Taking a capture of the page being tested: a screenshot (what's visible, or
 // the whole page), the browser and window details, what the recorder saw, and
-// the session replay of the last 30–60 seconds. Saved in IndexedDB (see
+// the session replay since recording was turned on. Saved in IndexedDB (see
 // captureStore.ts) and opened in report.html#<id>.
 //
 // Screenshots need Chrome's activeTab grant (clicking the toolbar icon, the
@@ -12,7 +12,9 @@ import { BROWSER } from "../shared/browser";
 import type { CaptureReply, RetakeReply } from "../shared/messages";
 import { saveCapture, getCapture, updateCapture } from "../shared/captureStore";
 import type { Capture, EvidenceTarget, GuideContext, PageInfo, RunContext } from "../shared/types";
+import type { ReplayChunk } from "../content/bridge";
 import { read } from "./logs";
+import { appendChunk, assemble } from "./replayStore";
 import { isRecording } from "./sites";
 
 export interface CaptureOptions {
@@ -29,7 +31,7 @@ export async function capture(tab: chrome.tabs.Tab, opts: CaptureOptions = {}): 
   const capturable = /^https?:/i.test(url);
 
   // The replay first: it's the moments *before* the click that matter.
-  const replayPromise = capturable ? replayFrom(tab.id) : Promise.resolve(null);
+  const replayPromise = capturable ? replayFrom(tab.id, url) : Promise.resolve(null);
   const shot = capturable ? await screenshot(tab, Boolean(opts.fullPage)) : { dataUrl: null, fullPage: false, error: `${BROWSER} doesn't let extensions capture this kind of page.` };
 
   const [page, browser, log, recording, replay] = await Promise.all([
@@ -206,17 +208,20 @@ async function fullPageScreenshot(tab: chrome.tabs.Tab): Promise<Shot> {
 
 // ── Replay, page details, browser ────────────────────────────────────────────
 
-async function replayFrom(tabId: number): Promise<{ json: string; events: number; seconds: number } | null> {
+// Everything kept for the tab since recording was turned on (replayStore.ts):
+// first the batch the page hasn't sent yet, then the whole stretch.
+async function replayFrom(tabId: number, url: string): Promise<{ json: string; events: number; seconds: number } | null> {
+  // Only for a site that's being recorded: a tab that has moved on to another
+  // site doesn't take the earlier site's replay with it.
+  if (!(await isRecording(url))) return null;
   try {
-    const reply = (await Promise.race([chrome.tabs.sendMessage(tabId, { type: "replay:get" }), sleep(5000).then(() => null)])) as {
-      json: string;
-      events: number;
-      seconds: number;
-    } | null;
-    return reply && typeof reply.json === "string" && reply.events > 1 ? reply : null;
+    const reply = (await Promise.race([chrome.tabs.sendMessage(tabId, { type: "replay:get" }), sleep(5000).then(() => null)])) as { chunk: ReplayChunk | null } | null;
+    if (reply?.chunk) await appendChunk(tabId, reply.chunk);
   } catch {
-    return null; // no recorder on this page (recording off, or the page loaded before it was turned on)
+    /* no recorder on this page (it was open before recording was turned on): what was stored still counts */
   }
+  const kept = await assemble(tabId).catch(() => null);
+  return kept && kept.events > 1 ? kept : null;
 }
 
 async function pageInfo(tabId: number): Promise<PageInfo | null> {

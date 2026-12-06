@@ -4,22 +4,27 @@
 // extension's isolated world can't see:
 //   - console.error / console.warn, uncaught errors, unhandled rejections
 //   - fetch and XMLHttpRequest: method, address (query string and fragment
-//     removed), status and timing. Never headers, cookies or bodies.
+//     removed), status and timing. Never headers, cookies or request bodies.
+//     A short copy of the response, with secret-looking values hidden, only
+//     when Settings → Response bodies asks for it (failed requests by default).
 //   - single-page-app navigation (history.pushState / replaceState / popstate)
 // Each event is handed to recorder.ts as a JSON string on a window event; the
 // recorder passes it to the background, which keeps the last few minutes.
 // Nothing here changes what the page does: every wrapper calls the original.
 //
 // It also keeps the session replay (rrweb): the page's DOM and every change
-// to it, mouse moves, clicks and scrolls, for the last 30–60 seconds. It runs
-// here rather than in the isolated world because CSS-in-JS libraries style
-// pages through the page's own CSSOM calls, which only this world sees.
-// Every input's value is masked; with "hide page text" on, all text is too.
-// The replay stays in this page's memory until a bug is reported.
+// to it, mouse moves, clicks and scrolls. It runs here rather than in the
+// isolated world because CSS-in-JS libraries style pages through the page's
+// own CSSOM calls, which only this world sees. Every input's value is masked;
+// with "hide page text" on, all text is too. The events are streamed to the
+// background every couple of seconds, which keeps them for the tab until a bug
+// is reported, so the replay covers everything since recording was turned on.
 import { record } from "rrweb";
 import type { eventWithTime } from "@rrweb/types";
 import type { RecorderEvent } from "../shared/types";
-import { REPLAY_CONFIG, REPLAY_HELLO, REPLAY_REQUEST, REPLAY_RESPONSE, type ReplayConfig } from "./bridge";
+import type { ResponseBodies } from "../shared/settings";
+import { REPLAY_CHUNK, REPLAY_CONFIG, REPLAY_HELLO, REPLAY_REQUEST, REPLAY_RESPONSE, encodeChunk, type ReplayChunk, type ReplayConfig } from "./bridge";
+import { AUTH_PATH, BODY_READ_LIMIT, BODY_TYPES, shapeBody } from "./redact";
 
 const EVENT = "__servicedesk4u_recorder";
 const MAX_TEXT = 600;
@@ -64,6 +69,10 @@ declare global {
   });
 
   // ── Network ────────────────────────────────────────────────────────────────
+  // What the log keeps of a response (Settings → Response bodies). "off" until
+  // the recorder says otherwise, so "off" is never wrong, even at page start.
+  let bodies: ResponseBodies = "off";
+
   const originalFetch = window.fetch;
   window.fetch = function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
     const started = performance.now();
@@ -71,7 +80,13 @@ declare global {
     const url = cleanUrl(input instanceof Request ? input.url : String(input));
     const promise = originalFetch.call(this, input, init);
     promise.then(
-      (res) => emit({ kind: "network", method, url, status: res.status, ms: Math.round(performance.now() - started), t: Date.now() }),
+      async (res) => {
+        const entry = { kind: "network" as const, method, url, status: res.status, ms: Math.round(performance.now() - started), t: Date.now() };
+        // Our own copy of the response, read after the page has its own: the
+        // page's promise doesn't wait for this.
+        const response = wantsBody(res.status, url) ? await readFetchBody(res).catch(() => undefined) : undefined;
+        emit(response ? { ...entry, ...response } : entry);
+      },
       (err: unknown) =>
         emit({ kind: "network", method, url, status: 0, ms: Math.round(performance.now() - started), t: Date.now(), error: clip(describe(err), 200) })
     );
@@ -98,11 +113,71 @@ declare global {
           ms: Math.round(performance.now() - info.started),
           t: Date.now(),
           ...(this.status === 0 ? { error: "No response (network error, blocked or cancelled)" } : {}),
+          ...(wantsBody(this.status, info.url) ? readXhrBody(this) : {}),
         });
       });
     }
     return originalSend.call(this, body);
   };
+
+  // ── Response bodies ────────────────────────────────────────────────────────
+  // A short copy of what the server answered, like the Response tab in the
+  // browser's own inspector, for the requests the setting asks for. Only text
+  // types; values of fields named like a password or token are hidden before
+  // anything leaves this page; and the tester sees the whole log before it's
+  // attached to anything. The hiding and cutting is in redact.ts.
+  function wantsBody(status: number, url: string): boolean {
+    if (bodies === "off" || status === 0) return false;
+    if (status >= 400) return true;
+    // A successful answer from a sign-in or token endpoint is the secret itself.
+    let path = "";
+    try {
+      path = new URL(url, location.href).pathname;
+    } catch {
+      /* a path we can't read: not an auth one */
+    }
+    return bodies === "all" && !AUTH_PATH.test(path);
+  }
+
+  async function readFetchBody(res: Response): Promise<{ response: string; responseCut?: true } | undefined> {
+    const type = res.headers.get("content-type") ?? "";
+    if (!BODY_TYPES.test(type) || Number(res.headers.get("content-length") ?? 0) > 5_000_000) return undefined;
+    const reader = res.clone().body?.getReader();
+    if (!reader) return undefined;
+    const decoder = new TextDecoder();
+    let text = "";
+    let more = false;
+    // A slow or endless body: keep what's arrived after three seconds.
+    const timer = setTimeout(() => {
+      more = true;
+      void reader.cancel().catch(() => undefined);
+    }, 3000);
+    try {
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) break;
+        text += decoder.decode(part.value, { stream: true });
+        if (text.length >= BODY_READ_LIMIT) {
+          more = true;
+          break;
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+      void reader.cancel().catch(() => undefined); // only our copy of the stream: the page's is untouched
+    }
+    return shapeBody(text, res.status, more);
+  }
+
+  function readXhrBody(xhr: XMLHttpRequest): { response: string; responseCut?: true } | Record<string, never> {
+    try {
+      if (!BODY_TYPES.test(xhr.getResponseHeader("content-type") ?? "")) return {};
+      const text = xhr.responseType === "" || xhr.responseType === "text" ? xhr.responseText : xhr.responseType === "json" ? JSON.stringify(xhr.response) : "";
+      return text ? (shapeBody(text.slice(0, BODY_READ_LIMIT), xhr.status, text.length > BODY_READ_LIMIT) ?? {}) : {};
+    } catch {
+      return {};
+    }
+  }
 
   // ── Single-page-app navigation ─────────────────────────────────────────────
   let lastPath = location.pathname;
@@ -122,26 +197,50 @@ declare global {
   window.addEventListener("popstate", navigated);
 
   // ── Session replay ─────────────────────────────────────────────────────────
-  // Two segments: the one being written and the one before it. A fresh full
-  // snapshot starts a new segment every 30 seconds, so the replay always
-  // begins with a snapshot and covers 30 to 60 seconds.
-  let segments: eventWithTime[][] = [];
+  // Not kept here: the events go to the recorder every couple of seconds, and
+  // the background stores them for the tab (background/replayStore.ts), so the
+  // replay outlives this page and covers everything since recording was turned
+  // on. A fresh full snapshot starts a new segment every two minutes, so the
+  // store can drop the oldest segment whole and the rest still begins with a
+  // snapshot.
+  let pending: eventWithTime[] = [];
+  let segment = 0; // the timestamp of the segment's first event
   let stopReplay: (() => void) | undefined;
-  const MAX_EVENTS_PER_SEGMENT = 40_000;
+  let flushTimer: ReturnType<typeof setInterval> | undefined;
+  const FLUSH_MS = 2000;
+
+  // The events not yet sent, as a chunk; nothing if there are none.
+  const takePending = (): ReplayChunk | null => {
+    if (!pending.length) return null;
+    const events = pending;
+    pending = [];
+    try {
+      return { seg: segment, t0: events[0]!.timestamp, t1: events[events.length - 1]!.timestamp, n: events.length, json: JSON.stringify(events) };
+    } catch {
+      return null; // never break the page over a replay
+    }
+  };
+
+  const flush = () => {
+    const chunk = takePending();
+    if (chunk) window.dispatchEvent(new CustomEvent(REPLAY_CHUNK, { detail: encodeChunk(chunk) }));
+  };
 
   const startReplay = (cfg: ReplayConfig) => {
-    segments = [[]];
+    pending = [];
+    segment = 0;
+    flushTimer = setInterval(flush, FLUSH_MS);
     stopReplay =
       record({
         emit(event, isCheckout) {
-          if (isCheckout) {
-            segments.push([]);
-            if (segments.length > 2) segments.shift();
+          // A new segment: what came before belongs to the old one.
+          if (isCheckout || !segment) {
+            flush();
+            segment = event.timestamp;
           }
-          const current = segments[segments.length - 1]!;
-          if (current.length < MAX_EVENTS_PER_SEGMENT) current.push(event);
+          pending.push(event);
         },
-        checkoutEveryNms: 30_000,
+        checkoutEveryNms: 120_000,
         maskAllInputs: true,
         maskTextSelector: cfg.maskText ? "*" : undefined,
         blockSelector: "[data-servicedesk4u-block]",
@@ -163,28 +262,29 @@ declare global {
     } catch {
       return;
     }
+    bodies = cfg.bodies ?? "off";
     if (cfg.replay && !stopReplay) startReplay(cfg);
     else if (!cfg.replay && stopReplay) {
       stopReplay();
       stopReplay = undefined;
-      segments = [];
+      clearInterval(flushTimer);
+      pending = [];
     }
   });
 
-  // Answered as "nonce\nevents\nseconds\njson", so the (large) JSON isn't
-  // escaped a second time.
+  // The page is going away or being put aside: send what's left now.
+  window.addEventListener("pagehide", flush);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flush();
+  });
+
+  // A report is being made: hand over what hasn't been sent yet. Answered as
+  // "nonce\n" + the chunk (see encodeChunk), or just "nonce\n" when there's none.
   window.addEventListener(REPLAY_REQUEST, (e) => {
     const nonce = (e as CustomEvent).detail;
     if (typeof nonce !== "string") return;
-    const events = segments.flat();
-    const seconds = events.length > 1 ? Math.round((events[events.length - 1]!.timestamp - events[0]!.timestamp) / 1000) : 0;
-    let json = "";
-    try {
-      json = events.length ? JSON.stringify(events) : "";
-    } catch {
-      json = "";
-    }
-    window.dispatchEvent(new CustomEvent(REPLAY_RESPONSE, { detail: `${nonce}\n${json ? events.length : 0}\n${seconds}\n${json}` }));
+    const chunk = takePending();
+    window.dispatchEvent(new CustomEvent(REPLAY_RESPONSE, { detail: `${nonce}\n${chunk ? encodeChunk(chunk) : ""}` }));
   });
 
   window.dispatchEvent(new CustomEvent(REPLAY_HELLO));

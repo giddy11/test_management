@@ -52,6 +52,9 @@ export function logText(c: Capture): string {
     `Browser:  ${environmentLine(c)}`,
     "",
     "Times are UTC. Addresses have their query strings removed. Request bodies, headers, cookies and anything typed are never recorded.",
+    ...(c.log.network.some((n) => n.response)
+      ? ["Responses (the lines starting ↳) are short copies of what the server answered, with values of fields named like a password or token hidden."]
+      : []),
     "",
     `== Console errors and warnings (${c.log.console.length}) ==`,
   ];
@@ -61,6 +64,7 @@ export function logText(c: Capture): string {
   lines.push("", `== Requests (${c.log.network.length}; failed ones marked ✗) ==`);
   for (const n of c.log.network) {
     lines.push(`[${time(n.t)}] ${isFailed(n) ? "✗" : " "} ${n.method.padEnd(6)} ${String(n.status || "—").padEnd(4)} ${n.url}  (${n.ms} ms)${n.error ? `  ${n.error}` : ""}`);
+    if (n.response) lines.push(`             ↳ ${n.response}${n.responseCut ? " …(cut)" : ""}`);
   }
   if (!c.log.network.length) lines.push("(none)");
 

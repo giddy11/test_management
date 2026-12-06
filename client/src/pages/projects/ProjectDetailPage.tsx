@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SuitesTab } from "@/components/testmgmt/SuitesTab"
 import { RunsTab } from "@/components/testmgmt/RunsTab"
 import { GuidesTab } from "@/components/testGuides/GuidesTab"
+import { FlowVideosTab } from "@/components/flowVideos/FlowVideosTab"
 import { FeatureRequestsTab } from "@/components/featureRequests/FeatureRequestsTab"
 import { BugsTab } from "@/components/bugs/BugsTab"
 import { FeedbackTab } from "@/components/feedback/FeedbackTab"
@@ -26,7 +27,7 @@ import { useAuth } from "@/contexts/AuthContext"
 import { PageLoader } from "@/components/shared/PageLoader"
 import type { SuiteBreakdown } from "@/types/testMgmt.types"
 
-const PROJECT_TABS = ["suites", "runs", "guides", "feature-requests", "bugs", "feedback", "sla", "live-chat"] as const
+const PROJECT_TABS = ["suites", "runs", "guides", "flow-videos", "feature-requests", "bugs", "feedback", "sla", "live-chat"] as const
 
 // Small count pill beside a tab label. Hidden until the total has loaded and
 // when there's nothing to count. `pending` (not yet closed/done/completed) is
@@ -174,6 +175,7 @@ export default function ProjectDetailPage() {
             Test Runs <TabCount pending={runPending} total={runTotal} data-cy="runs-tab-count" />
           </TabsTrigger>
           <TabsTrigger value="guides" data-cy="project-tab-guides">Testing Guides</TabsTrigger>
+          <TabsTrigger value="flow-videos" data-cy="project-tab-flow-videos">Flow Videos</TabsTrigger>
           <TabsTrigger value="feature-requests">
             Feature Requests{" "}
             <TabCount pending={featureRequestPending} total={featureRequestTotal} data-cy="feature-requests-tab-count" />
@@ -204,6 +206,9 @@ export default function ProjectDetailPage() {
         </TabsContent>
         <TabsContent value="guides" className="mt-4">
           {activeTab === "guides" && <GuidesTab projectId={projectId} />}
+        </TabsContent>
+        <TabsContent value="flow-videos" className="mt-4">
+          {activeTab === "flow-videos" && <FlowVideosTab projectId={projectId} canManage={canManage} userId={user?.id} />}
         </TabsContent>
         <TabsContent value="feature-requests" className="mt-4">
           <FeatureRequestsTab projectId={projectId} canManage={canManage} />

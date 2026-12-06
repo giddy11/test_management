@@ -5,6 +5,7 @@
 // assigned to you.
 import { errorText, getClient, onAuthChanged, signOut, storedEmail } from "../shared/api";
 import { $, clear, h, openTab } from "../shared/dom";
+import { duration } from "../shared/duration";
 import { PENDING_SITE_KEY, send, type SiteStatus } from "../shared/messages";
 import { pageAware } from "../shared/pageAware";
 import { endpoints } from "../shared/settings";
@@ -158,12 +159,13 @@ async function renderSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise<void
 
   if (status.enabled) {
     const { errors, failedRequests, steps } = status.counts;
+    const replayLength = status.replay && status.replaySeconds >= 5 ? ` · replay ${duration(status.replaySeconds)}` : "";
     clear(
       card,
       h(
         "div",
         { class: "row between" },
-        h("div", { class: "grow" }, h("div", {}, h("span", { class: "badge ok" }, status.replay ? "● Recording + replay" : "● Recording"), " ", h("strong", {}, host)), h("div", { class: "muted small" }, `${errors} error${errors === 1 ? "" : "s"} · ${failedRequests} failed request${failedRequests === 1 ? "" : "s"} · ${steps} step${steps === 1 ? "" : "s"} so far`)),
+        h("div", { class: "grow" }, h("div", {}, h("span", { class: "badge ok" }, status.replay ? "● Recording + replay" : "● Recording"), " ", h("strong", {}, host)), h("div", { class: "muted small" }, `${errors} error${errors === 1 ? "" : "s"} · ${failedRequests} failed request${failedRequests === 1 ? "" : "s"} · ${steps} step${steps === 1 ? "" : "s"} so far${replayLength}`)),
         h(
           "button",
           {

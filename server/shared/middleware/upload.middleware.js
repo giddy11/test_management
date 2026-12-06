@@ -153,8 +153,32 @@ function uploadFiles(field, maxCount = 10, maxMb = 10) {
   }).array(field, maxCount);
 }
 
+// Flow videos: a screen recording from the browser extension (WebM, or MP4).
+// One file of up to maxMb; the media account's own limit may be lower.
+const ALLOWED_VIDEO_TYPES = ["video/webm", "video/mp4"];
+
+function videoFileFilter(_req, file, cb) {
+  // The extension can send "video/webm;codecs=vp9": only the type counts.
+  const type = String(file.mimetype || "").split(";")[0].trim().toLowerCase();
+  if (ALLOWED_VIDEO_TYPES.includes(type)) {
+    cb(null, true);
+  } else {
+    cb(new AppError("Only WebM or MP4 videos are allowed", 422));
+  }
+}
+
+function uploadVideo(field, maxMb = 100) {
+  return multer({
+    storage: memoryStorage,
+    limits: { fileSize: maxMb * 1024 * 1024, files: 1 },
+    fileFilter: videoFileFilter,
+  }).single(field);
+}
+
 module.exports = {
   uploadSingle,
+  uploadVideo,
+  ALLOWED_VIDEO_TYPES,
   uploadMany,
   uploadSpreadsheet,
   uploadCommentAttachments,

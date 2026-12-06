@@ -70,7 +70,7 @@ function play(box: HTMLElement, events: eventWithTime[], log: PageLog | null): v
     ? [
         ...log.steps.map((s) => ({ t: s.t, kind: "step" as const, text: s.text })),
         ...log.console.filter((c) => c.level !== "warn").map((c) => ({ t: c.t, kind: "error" as const, text: c.message })),
-        ...log.network.filter((n) => n.status === 0 || n.status >= 400).map((n) => ({ t: n.t, kind: "request" as const, text: `${n.method} ${n.url.replace(/^https?:\/\/[^/]+/, "")} → ${n.status || "no response"}` })),
+        ...log.network.filter((n) => n.status === 0 || n.status >= 400).map((n) => ({ t: n.t, kind: "request" as const, text: `${n.method} ${n.url.replace(/^https?:\/\/[^/]+/, "")} → ${n.status || "no response"}${n.response ? ` · ${n.response.slice(0, 140)}${n.response.length > 140 ? "…" : ""}` : ""}` })),
       ]
         .filter((m) => m.t >= start - 1000 && m.t <= end + 1000)
         .sort((a, b) => a.t - b.t)

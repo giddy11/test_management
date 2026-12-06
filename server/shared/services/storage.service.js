@@ -75,6 +75,39 @@ class StorageService {
     });
   }
 
+  // A screen recording. Cloudinary keeps videos apart from images and raw files
+  // ("video" resource type) and serves them with a streaming-friendly URL.
+  async uploadVideo(buffer, options) {
+    const uploadOptions = {
+      folder: options.folder,
+      public_id: options.publicId,
+      resource_type: "video",
+      overwrite: true,
+    };
+
+    return new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream(uploadOptions, (error, result) => {
+        if (error || !result) {
+          reject(new AppError("The video couldn't be stored. It may be larger than the storage account accepts.", 502));
+          return;
+        }
+        resolve({
+          url: result.secure_url,
+          publicId: result.public_id,
+          bytes: result.bytes,
+          duration: result.duration,
+          format: result.format,
+        });
+      });
+      stream.end(buffer);
+    });
+  }
+
+  async deleteVideo(publicId) {
+    if (!publicId) return;
+    await cloudinary.uploader.destroy(publicId, { resource_type: "video" });
+  }
+
   // An image or a raw file, whichever this attachment was stored as.
   async uploadFile(buffer, { folder, fileName, mimeType }) {
     return mimeType && mimeType.startsWith("image/") ? this.uploadImage(buffer, { folder }) : this.uploadRaw(buffer, { folder, fileName });
