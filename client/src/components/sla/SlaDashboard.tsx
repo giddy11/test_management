@@ -28,6 +28,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
+import { DatePicker } from "@/components/ui/date-picker"
 import {
   Select,
   SelectContent,
@@ -269,9 +270,9 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
         </Select>
         {range === "custom" && (
           <>
-            <Input type="date" className="w-full sm:w-40" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
+            <DatePicker className="w-full sm:w-40" value={from} max={to || undefined} onChange={setFrom} placeholder="Any date" clearable aria-label="From date" />
             <span className="text-xs text-muted-foreground">to</span>
-            <Input type="date" className="w-full sm:w-40" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
+            <DatePicker className="w-full sm:w-40" value={to} min={from || undefined} onChange={setTo} placeholder="Any date" clearable aria-label="To date" />
           </>
         )}
         <Select value={bucket} onValueChange={(v) => setBucket(v as SlaInterval | "auto")}>

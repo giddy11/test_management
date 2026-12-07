@@ -1,6 +1,6 @@
 import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { DatePicker } from "@/components/ui/date-picker"
 
 interface Props {
   // YYYY-MM-DD, or "" when unset. Both ends are inclusive.
@@ -11,27 +11,30 @@ interface Props {
 }
 
 // "From [date] to [date]" filter with a clear button. Each picker is bounded by
-// the other so an end date before the start date can't be chosen.
+// the other so an end date before the start date can't be chosen. Uses the app's
+// DatePicker, not <input type="date">, whose look and popup vary by browser and OS.
 export function DateRangeFilter({ from, to, onFromChange, onToChange }: Props) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-sm text-muted-foreground">From</span>
-      <Input
-        type="date"
+      <DatePicker
         className="w-36 sm:w-40"
         value={from}
         max={to || undefined}
-        onChange={(e) => onFromChange(e.target.value)}
+        onChange={onFromChange}
+        placeholder="Any date"
+        clearable
         aria-label="From date"
         data-cy="date-from"
       />
       <span className="text-sm text-muted-foreground">to</span>
-      <Input
-        type="date"
+      <DatePicker
         className="w-36 sm:w-40"
         value={to}
         min={from || undefined}
-        onChange={(e) => onToChange(e.target.value)}
+        onChange={onToChange}
+        placeholder="Any date"
+        clearable
         aria-label="To date"
         data-cy="date-to"
       />

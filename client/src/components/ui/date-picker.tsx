@@ -244,6 +244,10 @@ export function DatePicker({
                     key={cell.iso}
                     type="button"
                     disabled={isDisabled}
+                    // The visible number alone is ambiguous: the grid shows the
+                    // neighbouring months' days too.
+                    aria-label={formatDisplay(cell.iso)}
+                    aria-pressed={isSelected}
                     onClick={() => selectDate(cell.iso)}
                     className={cn(
                       "flex h-8 w-full items-center justify-center rounded-md text-xs transition-colors",
