@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react"
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
 import { AuthProvider } from "@/contexts/AuthContext"
 import { ProtectedRoute } from "@/components/ProtectedRoute"
+import { ExtensionAutoConnect } from "@/components/ExtensionAutoConnect"
 import { ScrollToTop } from "@/components/ScrollToTop"
 import { RequireVerified } from "@/components/RequireVerified"
 import { DashboardLayout } from "@/components/layout/DashboardLayout"
@@ -72,6 +73,7 @@ export default function App() {
       <ScrollToTop />
       {!IS_EMBEDDED_WIDGET && <PwaAutoUpdate />}
       <AuthProvider>
+        {!IS_EMBEDDED_WIDGET && <ExtensionAutoConnect />}
         {/* Public pages while their chunk loads. Pages inside DashboardLayout
             have their own boundary there, so the sidebar stays put. */}
         <Suspense fallback={<PageLoader />}>

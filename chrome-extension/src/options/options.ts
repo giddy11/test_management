@@ -1,21 +1,48 @@
 // src/options/options.ts
-// Settings: production or test environment (and their addresses), the sites
-// with recording turned on, session replays, desktop notifications and
-// screenshots on any site.
+// Settings: the sites with recording turned on, session replays, desktop
+// notifications and screenshots on any site; for developers, the production or
+// test environment (and their addresses). A customer without an account sees
+// only what concerns them.
 import { SHORTCUTS_URL } from "../shared/browser";
 import { $, clear, h } from "../shared/dom";
+import { getClient } from "../shared/api";
+import { guestMode } from "../shared/guest";
 import { send } from "../shared/messages";
+import { SETTINGS_FROM_KEY } from "../shared/openSettings";
+import { requestScreenshotAccess } from "../shared/recordEverywhere";
 import { DEFAULT_SETTINGS, EVERY_SITE, cleanUrl, getSettings, saveSettings, sitePattern, type EnvironmentName, type Settings } from "../shared/settings";
 
 const form = $<HTMLFormElement>("#env-form");
 const status = $("#env-status");
 
 $("#shortcuts").addEventListener("click", () => void chrome.tabs.create({ url: SHORTCUTS_URL }));
+$("#back").addEventListener("click", () => void goBack());
 
 void load();
 
+// Back to the tab Settings was opened from, and close this one.
+async function goBack(): Promise<void> {
+  const from = (await chrome.storage.session.get(SETTINGS_FROM_KEY))[SETTINGS_FROM_KEY] as number | undefined;
+  await chrome.storage.session.remove(SETTINGS_FROM_KEY);
+  if (from !== undefined) await chrome.tabs.update(from, { active: true }).catch(() => undefined);
+  const me = await chrome.tabs.getCurrent();
+  if (me?.id !== undefined) await chrome.tabs.remove(me.id);
+  else window.close();
+}
+
+// Signed out and not on the team: a customer of one of the products. The
+// server choice stays reachable on the test environment, to switch back.
+async function showForAudience(environment: EnvironmentName): Promise<void> {
+  const customer = !(await getClient()) && (await guestMode()) === "customer";
+  for (const el of document.querySelectorAll(".team-only")) el.classList.toggle("hidden", customer);
+  const server = $<HTMLDetailsElement>("#server");
+  server.classList.toggle("hidden", customer && environment !== "test");
+  server.open = environment === "test";
+}
+
 async function load(): Promise<void> {
   const s = await getSettings();
+  await showForAudience(s.environment);
   (form.elements.namedItem("environment") as RadioNodeList).value = s.environment;
   for (const name of ["apiUrl", "appUrl", "testApiUrl", "testAppUrl"] as const) {
     (form.elements.namedItem(name) as HTMLInputElement).value = s[name];
@@ -55,16 +82,21 @@ async function renderScreenshotAccess(): Promise<void> {
   const has = await chrome.permissions.contains({ origins: ["<all_urls>"] });
   clear(
     box,
-    h("p", { class: "small" }, has ? "✅ On: screenshots work on any page, any time." : "Off: screenshots work right after you click the extension or press the shortcut."),
+    h("p", { class: "small" }, has ? "✅ On: screenshots work on any page, any time. Turning this off also stops recording on every site." : "Off: screenshots work right after you click the extension or press the shortcut."),
     h(
       "button",
       {
         class: has ? "" : "primary",
         onclick: async () => {
           // Straight from the click: permissions.request needs the user gesture.
-          if (has) await chrome.permissions.remove({ origins: ["<all_urls>"] });
-          else await chrome.permissions.request({ origins: ["<all_urls>"] });
+          if (has) {
+            // Recording on every site uses the same access: stop it first, while
+            // what the open tabs kept can still be cleared.
+            if ((await send({ type: "sites:list" })).includes(EVERY_SITE)) await send({ type: "site:disable", pattern: EVERY_SITE });
+            await chrome.permissions.remove({ origins: ["<all_urls>"] });
+          } else await requestScreenshotAccess();
           await renderScreenshotAccess();
+          await renderSites();
         },
       },
       has ? "Turn off" : "Allow screenshots on any site"

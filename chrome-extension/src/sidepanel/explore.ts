@@ -13,6 +13,7 @@ import type { Client } from "../shared/api";
 import { listItems } from "../shared/captureStore";
 import { clear, h, openTab, timeAgo } from "../shared/dom";
 import { send } from "../shared/messages";
+import { requestScreenshotAccess } from "../shared/recordEverywhere";
 import type { A11yScan, ExploreSession, Flow, SessionNoteKind } from "../shared/types";
 import { KEEP_SESSIONS, deleteVideo } from "../shared/videoStore";
 import { activeTab, confirmInline, plural, projectPicker, segmentBar } from "./ui";
@@ -299,7 +300,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
         else setVideoNote({ kind: "warn", text: picked.error });
       }
       let autoShots = shots.checked;
-      if (autoShots) autoShots = holdsSites || (await chrome.permissions.request({ origins: ["<all_urls>"] }).catch(() => false));
+      if (autoShots) autoShots = holdsSites || (await requestScreenshotAccess());
       const win = await chrome.windows.getCurrent();
       const reply = await send({ type: "explore:start", charter: charter.value, timeboxMin: Number(timebox.value), projectId, autoShots, windowId: win.id! });
       if (!reply.ok || !reply.sessionId) {

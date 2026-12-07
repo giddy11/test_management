@@ -2,12 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ServiceDesk4u settings</title>
     <link rel="stylesheet" href="styles.css" />
     <style>
       body { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
-      section { margin-top: 20px; }
+      section, #server { margin-top: 20px; }
       section > h2 { margin-bottom: 8px; }
+      #server > summary { cursor: pointer; }
+      #server > form { margin-top: 12px; }
       fieldset { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
       .choice { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
       .site { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
@@ -16,12 +19,54 @@
   </head>
   <body>
     <header class="brandbar">
+      <button type="button" id="back" class="small">← Back</button>
       <img src="icons/icon32.png" alt="" />
-      <h1>ServiceDesk4u settings</h1>
+      <h1>Settings</h1>
+      <span class="grow"></span>
+      <span id="prefs-status" class="small muted" role="status"></span>
     </header>
 
     <section class="card">
-      <h2>Which ServiceDesk4u</h2>
+      <h2>Sites being recorded</h2>
+      <p class="muted small">On these sites the extension keeps the last 20 minutes of errors, failed requests and your clicks, to attach to what you report. It never records what you type, request bodies, headers or cookies. Turn a site on from the extension's icon while you're on it; turning it off clears what was kept. A report only carries what was recorded on the site you're reporting, plus other sites you turned on one by one.</p>
+      <div id="sites"></div>
+      <div class="stack team-only hidden" style="margin-top:10px">
+        <label class="small" for="responseBodies"><strong>Responses in the browser log</strong><br /><span class="muted">A short copy of what the server answered, like the Response tab in the browser's inspector. Values of fields named like a password or token are hidden, and you see the whole log before it's attached to anything.</span></label>
+        <select id="responseBodies">
+          <option value="failed">Failed requests only (errors like 400, 404, 500)</option>
+          <option value="all">Every request</option>
+          <option value="off">None</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Session replay</h2>
+      <p class="muted small">On recorded sites, the extension keeps a replay of the page, up to the last 30 minutes: what was on screen and what you did, so the team can see what happened. It stays in your browser until you attach it to a report; it is deleted when you turn the site off, close the tab or restart the browser. You can watch it before you send it.</p>
+      <div class="stack">
+        <label class="choice"><input type="checkbox" id="replay" /> <span>Keep a replay on recorded sites</span></label>
+        <label class="choice"><input type="checkbox" id="replayMaskText" /> <span>Hide all page text in replays<br /><span class="muted small">What's typed in fields is always hidden. Turn this on for pages that show personal details.</span></span></label>
+        <p class="muted small team-only hidden">To leave a part of your app out of replays completely, add <code>data-servicedesk4u-block</code> to its HTML.</p>
+      </div>
+    </section>
+
+    <section class="card team-only hidden">
+      <h2>Desktop notifications</h2>
+      <label class="choice"><input type="checkbox" id="notifications" /> <span>Show ServiceDesk4u notifications on the desktop<br /><span class="muted small">A fix ready for you to retest, an SLA about to breach, an approval waiting: the same ones as the bell in the web app, checked every minute.</span></span></label>
+    </section>
+
+    <section class="card">
+      <h2>Screenshots on any site</h2>
+      <div id="shots"></div>
+    </section>
+
+    <section class="card">
+      <h2>Keyboard shortcut</h2>
+      <p class="small">Report a problem on the page you're on: <strong>Alt+Shift+B</strong>. <a id="shortcuts">Change it</a></p>
+    </section>
+
+    <details id="server" class="card hidden">
+      <summary class="small muted">Advanced: which server (for developers)</summary>
       <form id="env-form">
         <fieldset>
           <label class="choice"><input type="radio" name="environment" value="production" /> <span><strong>Production</strong><br /><span class="muted small">Your organisation's ServiceDesk4u.</span></span></label>
@@ -41,47 +86,7 @@
           </div>
         </fieldset>
       </form>
-    </section>
-
-    <section class="card">
-      <h2>Sites being recorded</h2>
-      <p class="muted small">On these sites the extension keeps the last 20 minutes of console errors, failed requests and your clicks, to attach to bugs you report. It never records what you type, request bodies, headers or cookies. Turn a site on from the toolbar popup while you're on it; turning it off clears what was kept.</p>
-      <div id="sites"></div>
-      <div class="stack" style="margin-top:10px">
-        <label class="small" for="responseBodies"><strong>Responses in the browser log</strong><br /><span class="muted">A short copy of what the server answered, like the Response tab in the browser's inspector. Values of fields named like a password or token are hidden, and you see the whole log before it's attached to anything.</span></label>
-        <select id="responseBodies">
-          <option value="failed">Failed requests only (errors like 400, 404, 500)</option>
-          <option value="all">Every request</option>
-          <option value="off">None</option>
-        </select>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Session replay</h2>
-      <p class="muted small">On recorded sites, the extension keeps a replay of the page since you turned recording on, up to the last 30 minutes: what was on screen and what you did, so a developer can watch the bug happen instead of guessing. It survives page loads and stays in the extension's own storage in your browser until you attach it to a bug; it is deleted when you turn the site off, close the tab or restart the browser. You can watch it before you send it.</p>
-      <div class="stack">
-        <label class="choice"><input type="checkbox" id="replay" /> <span>Keep a replay on recorded sites</span></label>
-        <label class="choice"><input type="checkbox" id="replayMaskText" /> <span>Hide all page text in replays<br /><span class="muted small">What's typed in fields is always hidden. Turn this on for pages that show customer or personal data.</span></span></label>
-        <p class="muted small">To leave a part of your app out of replays completely, add <code>data-servicedesk4u-block</code> to its HTML.</p>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Desktop notifications</h2>
-      <label class="choice"><input type="checkbox" id="notifications" /> <span>Show ServiceDesk4u notifications on the desktop<br /><span class="muted small">A fix ready for you to retest, an SLA about to breach, an approval waiting: the same ones as the bell in the web app, checked every minute.</span></span></label>
-      <span id="prefs-status" class="small muted"></span>
-    </section>
-
-    <section class="card">
-      <h2>Screenshots on any site</h2>
-      <div id="shots"></div>
-    </section>
-
-    <section class="card">
-      <h2>Keyboard shortcut</h2>
-      <p class="small">Report a bug on the page you're on: <strong>Alt+Shift+B</strong>. <a id="shortcuts">Change it</a></p>
-    </section>
+    </details>
 
     <script src="options.js"></script>
   </body>

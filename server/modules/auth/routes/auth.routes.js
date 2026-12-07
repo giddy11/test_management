@@ -35,7 +35,11 @@ router.post("/resend-verification", publicRoute("Email verification"), authRateL
 router.post("/forgot-password", publicRoute("Password reset"), authRateLimiter, validate(forgotPasswordSchema), AuthController.forgotPassword);
 router.post("/reset-password", publicRoute("Password reset"), authRateLimiter, validate(resetPasswordSchema), AuthController.resetPassword);
 
-router.post("/logout", authMiddleware, requireAuthenticatedOnly("Own session"), validate(logoutSchema), AuthController.logout);
+// No access token needed: holding the refresh token is the proof, and ending it
+// is all this does. Access tokens last 15 minutes, so requiring one left the
+// session alive when someone signed out of a tab that had sat idle (and the web
+// app clears its tokens as it sends this, so it never had one to send).
+router.post("/logout", publicRoute("Sign-out: the refresh token is the credential"), validate(logoutSchema), AuthController.logout);
 // A session of its own for the Chrome extension, handed over by the web app's
 // /connect-extension page (so Google sign-in works there too).
 router.post("/extension-session", authMiddleware, requireAuthenticatedOnly("Own session"), authRateLimiter, AuthController.extensionSession);

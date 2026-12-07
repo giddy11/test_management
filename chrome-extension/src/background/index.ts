@@ -16,7 +16,8 @@ import { addFlowCheck, discardFlow, flowEvent, flowTabClosed, isRecordingFlow, s
 import { counts, forget, read, record } from "./logs";
 import { NOTIFY_ALARM, notificationClicked, notificationClosed, pollNotifications } from "./notify";
 import { appendChunk, clearAllReplays, clearReplay, replayInfo } from "./replayStore";
-import { activeSites, disableSite, enableSite, isRecordingNow, syncContentScripts } from "./sites";
+import { activeSites, disableSite, dropEverySiteIfRevoked, enableSite, isRecordingNow, syncContentScripts } from "./sites";
+import { forSite, tabClosed } from "./tabSite";
 
 const MENU_ROOT = "servicedesk4u";
 const MENU_REPORT = "report-bug";
@@ -109,6 +110,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   void forget(tabId);
   void clearReplay(tabId).catch(() => undefined);
+  void tabClosed(tabId);
   void flowTabClosed(tabId);
 });
 chrome.tabs.onUpdated.addListener((_id, change, tab) => {
@@ -125,7 +127,7 @@ chrome.permissions.onAdded.addListener(async (added) => {
     await syncContentScripts();
   }
 });
-chrome.permissions.onRemoved.addListener(() => void syncContentScripts());
+chrome.permissions.onRemoved.addListener(() => void dropEverySiteIfRevoked().then(syncContentScripts));
 
 chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) => {
   // Only the extension's own pages and its content scripts can send these;
@@ -148,13 +150,17 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
       if (sender.tab?.id === undefined) return;
       if (message.event.kind === "flow") await flowEvent(sender.tab.id, message.event.action);
       else if (await isRecordingNow(sender.tab.url)) {
-        await record(sender.tab.id, message.event);
+        const tabId = sender.tab.id;
+        await forSite(tabId, sender.url ?? sender.tab.url, () => record(tabId, message.event));
         void sessionRecorderEvent(sender.tab, message.event);
       }
       return;
     case "replay:chunk":
       // A page still open from before its site was turned off sends these too.
-      if (sender.tab?.id !== undefined && (await isRecordingNow(sender.tab.url))) await appendChunk(sender.tab.id, message.chunk);
+      if (sender.tab?.id !== undefined && (await isRecordingNow(sender.tab.url))) {
+        const tabId = sender.tab.id;
+        await forSite(tabId, sender.url ?? sender.tab.url, () => appendChunk(tabId, message.chunk));
+      }
       return;
     case "capture": {
       const tab = message.tabId !== undefined ? await chrome.tabs.get(message.tabId) : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];

@@ -6,7 +6,7 @@
 //   - fetch and XMLHttpRequest: method, address (query string and fragment
 //     removed), status and timing. Never headers, cookies or request bodies.
 //     A short copy of the response, with secret-looking values hidden, only
-//     when Settings → Response bodies asks for it (failed requests by default).
+//     when Settings → Response bodies asks for it (every request by default).
 //   - single-page-app navigation (history.pushState / replaceState / popstate)
 // Each event is handed to recorder.ts as a JSON string on a window event; the
 // recorder passes it to the background, which keeps the last few minutes.

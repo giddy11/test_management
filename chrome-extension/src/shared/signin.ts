@@ -5,6 +5,7 @@
 import { errorText, signIn, storedEmail } from "./api";
 import { send } from "./messages";
 import { h } from "./dom";
+import { openSettings } from "./openSettings";
 import { endpoints } from "./settings";
 
 export async function signInForm(onDone: () => void): Promise<HTMLElement> {
@@ -56,7 +57,7 @@ export async function signInForm(onDone: () => void): Promise<HTMLElement> {
       "p",
       { class: "muted small" },
       "Sign in with Google? Use the website button: it signs you in the usual way and connects the extension. ",
-      h("a", { onclick: () => chrome.runtime.openOptionsPage() }, "Settings")
+      h("a", { onclick: () => void openSettings() }, "Settings")
     )
   );
   queueMicrotask(() => (email.value ? password : email).focus());

@@ -14,8 +14,18 @@ export async function recordEverySite(tabId?: number): Promise<{ ok: boolean; er
   // popup closes while Chrome's prompt is up.
   void chrome.storage.session.set({ [PENDING_SITE_KEY]: { pattern: EVERY_SITE, tabId } });
   const granted = await chrome.permissions.request({ origins: [EVERY_SITE] }).catch(() => false);
-  if (!granted) return { ok: false };
-  return send({ type: "site:enable", pattern: EVERY_SITE, tabId });
+  const reply = granted ? await send({ type: "site:enable", pattern: EVERY_SITE, tabId }) : { ok: false };
+  // Left behind, this would turn recording on the next time "all sites" access
+  // is given for something else (screenshots).
+  await chrome.storage.session.remove(PENDING_SITE_KEY);
+  return reply;
+}
+
+// "All sites" access for screenshots only: it mustn't be read as a yes to
+// recording everywhere. Same rule as above: call straight from a click.
+export function requestScreenshotAccess(): Promise<boolean> {
+  void chrome.storage.session.remove(PENDING_SITE_KEY);
+  return chrome.permissions.request({ origins: [EVERY_SITE] }).catch(() => false);
 }
 
 // "Record on every site" as a small button, with what happened after.

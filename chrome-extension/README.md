@@ -24,18 +24,23 @@ New in v4:
 - **It picks the project for you, and warns about the wrong one.** On every page that files something, the project is picked by itself: first a project that lists the site (team leads add a project's websites on its page in the web app), then the one you last used on that site, then the project the site's recent bugs were filed in. If you pick a project that lists other websites, a warning says so, and **Create bug**, **File bugs** and **Save test case** ask before going ahead. See [Which project](#which-project).
 - **Run a test case with AI.** In the Runs tab, **🤖 Run with AI** has an AI agent carry out the case on the page in front of you, clicking, typing and choosing like a tester, and say whether it passed. You watch it work, it asks before anything that can't be undone, and you decide whether to save its verdict. See [Running a case with AI](#running-a-case-with-ai).
 
-**Status:** v0.3.1. v0.3.0 was submitted to the Chrome Web Store. 0.3.1 is the next upload, to both stores, and has everything since:
+**Status:** v0.3.3. v0.3.0 was submitted to the Chrome Web Store. 0.3.3 is the next upload, to both stores, and has everything since:
 - Microsoft Edge (see [Microsoft Edge](#microsoft-edge)).
 - **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first. It waits up to 3 minutes for each action and shows the wait.
 - The session replay from the moment recording was turned on (surviving page loads, reset when the site is turned off), and response bodies in the browser log.
 - **Record a flow video** (with your voice, if you like) and screen recording in exploratory sessions. Saving a video to a project needs the server's `/api/v1/flow-videos` and migration `1783870000000-AddFlowVideos`.
 - **Customers reporting without an account.** Needs the server's `/api/v1/public/feedback/extension/site` and `/:token/draft`, and migration `1783880000000-AddProjectExtensionReports`.
+- Failed requests picked up when a report is made, with no recording set up, and one switch to record on **Every site**.
+- **New in 0.3.2:** a tab's log and replay are thrown away when it moves to another site, so one website's activity can't be attached to a report about another; and a shorter Settings page for customers, with a Back button. 0.3.1 has neither, so replace it wherever it was uploaded.
+- **New in 0.3.3:** signed in on the website, signed in here, with nothing to click (see [Signing in by itself](#signing-in-by-itself)). Needs the web app deployed with `VITE_CHROME_EXTENSION_IDS` set. Signing out also ends the session on the server, not only in the browser; for an extension that sat idle that needs the server's `POST /api/v1/auth/logout` accepting the refresh token alone.
 
 (Versions 0.4.0–0.4.2 were built while this was in progress but never uploaded; the numbering went back to 0.3.1 so the stores get the next number after 0.3.0.)
 
 ## Using it
 
-1. Click the ServiceDesk4u icon and sign in in one of two ways:
+Already signed in on the ServiceDesk4u website? Open or reload it once and the extension is signed in too ([how](#signing-in-by-itself)).
+
+1. Otherwise, click the ServiceDesk4u icon and sign in in one of two ways:
    - with your email and password
    - with **Sign in with the ServiceDesk4u website**, which also works for Google sign-in (see [Signing in with Google](#signing-in-with-google))
 2. On the app you're testing, click **Turn on** next to *Record on this site?* Chrome asks you to allow access to that one site. Reload the page once, so the replay and the errors during page load are caught too.
@@ -136,6 +141,15 @@ For people who use a product that's in ServiceDesk4u but aren't on its team. Sig
 
 The replay isn't sent with a customer report, and the team tabs (Guides, Runs, Retest, Tickets, IT, Explore) need an account. Where a product's team hasn't switched it on, a pasted link still sends the report, without AI help.
 
+## Signing in by itself
+
+When someone signed in on the website opens or reloads it, the page asks the extension whether it wants a session (`lib/extensionBridge.ts` in the web app, `background/connect.ts` here):
+
+- It says yes when it's signed out, or holds a session the website gave for a different account. It then gets a session of its own, as in the next section, and the website says so in a short message.
+- **Sign out** in the extension ends its session on the server and is remembered: the website doesn't sign it back in until the person signs in there themselves.
+- Signing out of the website signs out an extension that was signed in this way, and ends that session on the server. One signed in by password or by the button stays.
+- Only extension ids listed in `VITE_CHROME_EXTENSION_IDS` are asked. Empty means this is off.
+
 ## Signing in with Google
 
 People who sign in to ServiceDesk4u with Google have no password to type into the extension. Instead, **Sign in with the ServiceDesk4u website** does this:
@@ -151,7 +165,7 @@ People who sign in to ServiceDesk4u with Google have no password to type into th
 
    The tab then closes by itself.
 
-To lock this to your published extension, set `VITE_CHROME_EXTENSION_IDS` in the web app's `.env` (comma-separated ids). The Chrome Web Store and Edge Add-ons give the extension different ids, so list both. If it's empty, any id is accepted, because the extension must have started the flow itself.
+To lock this to your published extension, set `VITE_CHROME_EXTENSION_IDS` for the web app (its environment variables on Vercel, or `.env` locally; comma-separated ids), then redeploy. The Chrome Web Store and Edge Add-ons give the extension different ids, so list both. The id is the 32 letters shown on `chrome://extensions` or `edge://extensions` with Developer mode on. If it's empty, this button accepts any id, because the extension must have started the flow itself.
 
 ## What is recorded, and what leaves the browser
 
@@ -161,7 +175,7 @@ Only on sites where you turned recording on (listed under **Settings → Sites b
 |---|---|
 | `console.error` / `console.warn`, uncaught errors, unhandled promise rejections (each cut to 600 characters) | Anything typed: the step says *Type in the "Email" field*, without the value. In the replay, inputs are masked |
 | Requests (`fetch` and XHR): method, address **without its query string**, status and timing | Request bodies, headers, cookies |
-| **A short copy of the response** (up to 3,000 characters for a failed request, 1,500 for a successful one), as the Response tab in the browser's inspector shows it. Text types only (JSON, XML, plain text, form data). Values of fields named like a password, token, API key, cookie or card number are replaced with `[hidden]`, and so is anything that looks like a JWT or a bearer token. Set under **Settings → Responses in the browser log**: **failed requests only** (the default), every request, or none. With every request, answers from sign-in, token and session addresses are still left out | Response bodies that aren't text, and any beyond the limits above |
+| **A short copy of the response** (up to 3,000 characters for a failed request, 1,500 for a successful one), as the Response tab in the browser's inspector shows it. Text types only (JSON, XML, plain text, form data). Values of fields named like a password, token, API key, cookie or card number are replaced with `[hidden]`, and so is anything that looks like a JWT or a bearer token. Set under **Settings → Responses in the browser log**: **every request** (the default), failed requests only, or none. Customers without an account don't see that setting and get the default. Successful answers from sign-in, token and session addresses are always left out | Response bodies that aren't text, and any beyond the limits above |
 | Clicks, choices and navigation, as plain steps: *Click the "Save" button* | Password values (the field is named, nothing more) |
 | **Session replay** (rrweb): the page's structure and changes, scrolls and mouse movement, since recording was turned on, for the last 30 minutes at most. It carries over page loads | Anything inside an element marked `data-servicedesk4u-block` |
 
@@ -244,7 +258,7 @@ npm run typecheck
 | `contextMenus` | the right-click items |
 | `notifications` | desktop notifications |
 | `res.cloudinary.com` | download attached replays to play them |
-| optional site access | recording, one site at a time; optionally screenshots on any site |
+| optional site access | recording, one site at a time or every site at once; optionally screenshots on any site |
 | `externally_connectable` | the ServiceDesk4u website hands over a session (Google sign-in) |
 
 **Store images:** `node store/render.mjs` (after `npm run build`) writes the six 1280×800 screenshots (the Chrome Web Store takes five, so leave one out there; Edge takes all six) and the 440×280 and 1400×560 promo tiles to `store/out/` for the Chrome Web Store, and the same set saying "Edge", plus the 300×300 extension logo, to `store/out/edge/` for Edge Add-ons (`node store/render.mjs edge` makes just that set). The screenshots and tiles are 24-bit PNGs with no alpha channel, as the Chrome Web Store asks; the logo has a transparent background. They show the real pages from `dist/`, run in headless Chrome, with `store/shim.js` standing in for the `chrome.*` APIs and the ServiceDesk4u API. The sample data is for a made-up app, `store/app.html`, and nothing is sent anywhere. The accessibility results are a real axe run on that app. `node store/render.mjs --serve` serves the scenes at `http://127.0.0.1:4599/store/frame.html?scene=report` so you can adjust them.
@@ -301,6 +315,7 @@ To publish it:
 
 - `POST /api/v1/auth/extension-session` (`server/modules/auth`), with unit tests in `auth.service.spec.js`
 - `client/src/pages/auth/ConnectExtensionPage.tsx` (route `/connect-extension`)
+- `client/src/lib/extensionBridge.ts` and `client/src/components/ExtensionAutoConnect.tsx` (signing in by itself)
 - `client/src/components/bugs/SessionReplayDialog.tsx`: **Watch replay** on bug attachments; uses `rrweb-player`, loaded lazily
 
 **Server changes made for v3:**

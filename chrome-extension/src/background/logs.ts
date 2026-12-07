@@ -58,6 +58,7 @@ export async function read(tabId: number): Promise<PageLog> {
 }
 
 export async function forget(tabId: number): Promise<void> {
+  await loading.get(tabId); // a read already under way would bring the old log back
   memory.delete(tabId);
   dirty.delete(tabId);
   await chrome.storage.session.remove(key(tabId));

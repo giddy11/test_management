@@ -101,6 +101,15 @@ export async function disableSite(pattern: string): Promise<void> {
   await syncContentScripts();
 }
 
+// "All sites" access was taken away: forget the every-site choice too, so that
+// granting it again later (for screenshots) doesn't quietly resume recording.
+export async function dropEverySiteIfRevoked(): Promise<void> {
+  const sites = await recordingSites();
+  if (!sites.includes(EVERY_SITE) || (await permitted(EVERY_SITE))) return;
+  await chrome.storage.local.set({ [SITES_KEY]: sites.filter((s) => s !== EVERY_SITE) });
+  recent = null;
+}
+
 // Makes the registered content scripts match the active sites. Runs one at a
 // time: the popup and permissions.onAdded can both ask at once, and two
 // overlapping register calls fail on the duplicate script ids.

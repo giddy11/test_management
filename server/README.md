@@ -45,7 +45,7 @@ tables); set `DB_SYNCHRONIZE=false` and use migrations in production
 | POST | `/api/v1/auth/register` | – | `firstName, lastName, companyName, email, password` + optional `address, city, state, country` |
 | POST | `/api/v1/auth/login` | – | `email, password` |
 | POST | `/api/v1/auth/refresh` | – | `refreshToken` (rotated on use) |
-| POST | `/api/v1/auth/logout` | ✓ | `refreshToken` |
+| POST | `/api/v1/auth/logout` | – | `refreshToken` (it is the credential; ends that session) |
 | POST | `/api/v1/auth/google` | – | `idToken` (Google ID token) |
 | POST | `/api/v1/auth/verify-email` | – | `email, code` |
 | POST | `/api/v1/auth/resend-verification` | – | `email` |

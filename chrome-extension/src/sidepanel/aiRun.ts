@@ -22,6 +22,7 @@
 import { BROWSER } from "../shared/browser";
 import { type Client, errorText } from "../shared/api";
 import { clear, h } from "../shared/dom";
+import { requestScreenshotAccess } from "../shared/recordEverywhere";
 import { sitePattern } from "../shared/settings";
 import type { BrowserHistoryEntry, BrowserStep, BrowserVerdict } from "../shared/types";
 import { actOnPage, readPage, removeBadge, type ActResult, type PageReading } from "./agentPage";
@@ -197,7 +198,7 @@ export function aiRunPanel(client: Client, tc: AiRunCase, onAccept: (v: AiVerdic
       if (running) return void status.append(h("div", { class: "notice warn" }, "Another AI run is going in this panel. Stop it first."));
       const pattern = tab?.url ? sitePattern(tab.url) : null;
       if (!tab?.id || !pattern) return void status.append(h("div", { class: "notice warn" }, "Open the page you want to test in this tab first (a web page, not a browser page)."));
-      const granted = await chrome.permissions.request({ origins: shots.checked ? ["<all_urls>"] : [pattern] }).catch(() => false);
+      const granted = await (shots.checked ? requestScreenshotAccess() : chrome.permissions.request({ origins: [pattern] }).catch(() => false));
       let useShots = shots.checked && granted;
       if (!granted) {
         if (!(await chrome.permissions.contains({ origins: [pattern] }).catch(() => false))) {

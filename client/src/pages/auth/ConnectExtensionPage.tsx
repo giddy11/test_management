@@ -12,26 +12,8 @@ import { Button } from "@/components/ui/button"
 import { AuthShell } from "@/components/auth/AuthShell"
 import { useAuth } from "@/contexts/AuthContext"
 import { AuthEndpoints } from "@/endpoints/auth.endpoints"
+import { chromeRuntime, EXTENSION_IDS } from "@/lib/extensionBridge"
 import { ApiError } from "@/transport/http"
-
-type ChromeRuntime = {
-  sendMessage: (extensionId: string, message: unknown, callback: (reply: unknown) => void) => void
-  lastError?: { message?: string }
-}
-
-// Comma-separated ids of the published extension — the Chrome Web Store and
-// Edge Add-ons each give it a different id, so list both (and a developer's
-// unpacked one). Unset: any extension id is accepted — the extension still has
-// to have started this flow itself, with its own one-time state.
-const ALLOWED_IDS = (import.meta.env.VITE_CHROME_EXTENSION_IDS as string | undefined)
-  ?.split(",")
-  .map((s) => s.trim())
-  .filter(Boolean)
-
-function chromeRuntime(): ChromeRuntime | null {
-  const c = (window as unknown as { chrome?: { runtime?: ChromeRuntime } }).chrome
-  return c?.runtime?.sendMessage ? c.runtime : null
-}
 
 export default function ConnectExtensionPage() {
   const { user } = useAuth()
@@ -42,7 +24,9 @@ export default function ConnectExtensionPage() {
   const [error, setError] = useState("")
 
   const validLink = /^[a-p]{32}$/.test(ext) && /^[0-9a-f]{32,128}$/.test(state)
-  const allowed = !ALLOWED_IDS?.length || ALLOWED_IDS.includes(ext)
+  // No ids listed: any is accepted here — the extension still has to have
+  // started this flow itself, with its own one-time state.
+  const allowed = !EXTENSION_IDS.length || EXTENSION_IDS.includes(ext)
 
   const connect = async () => {
     const runtime = chromeRuntime()

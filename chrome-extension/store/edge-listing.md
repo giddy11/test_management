@@ -5,7 +5,7 @@ page by page. The images are in `store/out/edge/` (`node store/render.mjs edge` 
 
 ## Packages
 
-Upload `servicedesk4u-chrome-0.3.1.zip` (from `npm run package`). It's the same zip the Chrome Web Store takes:
+Upload `servicedesk4u-chrome-0.3.3.zip` (from `npm run package`). It's the same zip the Chrome Web Store takes:
 Edge runs Chrome extensions as they are.
 
 ## Availability
@@ -77,7 +77,7 @@ SUPPORT AND IT, TOO
 • Desktop notifications for fixes to retest, SLA warnings and approvals.
 
 PRIVACY
-• The extension only sees a site after you click it or switch recording on for that site. Edge asks you one site at a time, and you can switch it off whenever you like.
+• The extension only sees a site after you click it or switch recording on. Edge asks your permission for one site at a time, or once if you choose to record on every site, and you can switch it off whenever you like.
 • What it records stays in your browser until you choose to send it. Typed text isn't recorded (except the data in a flow you choose to record, never passwords), form inputs are masked in replays, and you can hide all page text from replays.
 • Screen and voice recordings happen only when you start one, of what you pick in the browser's own prompt, and are uploaded only when you press Save to project.
 • Customer reports are sent only when you press Send, to that app's team.
@@ -136,16 +136,16 @@ How to try it:
 4. Open the side panel (icon > "Side panel"). The Explore tab starts an exploratory testing session or records a flow as a test case.
 5. Recording (steps, console errors and the replay) is optional and per site: in the popup, click "Record on <site>". Edge asks for access to that one site only.
 
-Permissions: activeTab takes the screenshot when you click. Site access is optional and requested one site at a time, only when you turn recording on or run a test case with AI. "All sites" is requested only if you turn on "Screenshots on any site" in Settings, or let the AI see screenshots when you run a test case with AI. All code, including axe-core, is in the package; the API returns data only. "Run with AI" (side panel > Runs > a test case) gets each next action from the API as data, such as "click element 4" or "type this text into element 2", and carries it out with the extension's own packaged code, on the one tab and site the tester started it on.
+Permissions: activeTab takes the screenshot when you click. Site access is optional and requested only when you turn recording on or run a test case with AI: for one site at a time, or for all sites if you choose "Every site" to record everywhere. "All sites" is also requested if you turn on "Screenshots on any site" in Settings, or let the AI see screenshots when you run a test case with AI. All code, including axe-core, is in the package; the API returns data only. "Run with AI" (side panel > Runs > a test case) gets each next action from the API as data, such as "click element 4" or "type this text into element 2", and carries it out with the extension's own packaged code, on the one tab and site the tester started it on.
 ```
 
 Change "Demo" in step 2 to the name of the project you give the account.
 
 ## After it's published
 
-- Copy the extension id from Partner Center (it differs from the Chrome Web Store id). If
-  `VITE_CHROME_EXTENSION_IDS` is set for the web app on Vercel, add the Edge id to it next to the Chrome id,
-  comma-separated, and redeploy. If it isn't, "Sign in with the ServiceDesk4u website" fails in Edge with
-  "This link isn't valid". Signing in with email and password works either way.
+- Copy the extension id from Partner Center (it differs from the Chrome Web Store id). On Vercel, add it to the
+  web app's `VITE_CHROME_EXTENSION_IDS` next to the Chrome id, comma-separated, and redeploy. Without it, the
+  website doesn't sign the Edge extension in by itself, and if the variable holds only the Chrome id, "Sign in
+  with the ServiceDesk4u website" fails in Edge with "This link isn't valid". Email and password work either way.
 - Later updates: bump `version` in `static/manifest.json` and `package.json`, run `npm run package`, and upload
   the same zip to both stores.

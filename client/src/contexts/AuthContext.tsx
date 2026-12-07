@@ -3,6 +3,7 @@ import { createContext, useContext, useCallback, useMemo, useState, type ReactNo
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AuthEndpoints } from "@/endpoints/auth.endpoints"
 import { tokenStorage } from "@/lib/storage"
+import { tellExtensionsSignedOut } from "@/lib/extensionBridge"
 import { clearPersistedState } from "@/hooks/usePersistedState"
 import { UserRole, type AuthResult, type User } from "@/types/auth.types"
 import { useRoles } from "@/hooks/useAccess"
@@ -94,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const refresh = tokenStorage.getRefresh()
     if (refresh) void AuthEndpoints.logout(refresh).catch(() => undefined)
     tokenStorage.clear()
+    tellExtensionsSignedOut()
     queryClient.setQueryData(ME_KEY, null)
     queryClient.removeQueries({ queryKey: ME_KEY })
     forgetAccountData()

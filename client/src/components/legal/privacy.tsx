@@ -253,7 +253,8 @@ export const PRIVACY_POLICY: LegalDocument = {
             cases (yourself, or by having an AI carry them out), record test flows, run exploratory testing sessions and accessibility checks,
             and answer tickets from the page you are working on. It has a single purpose:
             helping you test web applications and handle {PRODUCT_NAME} work in your browser.
-            It works only while you are signed in to {PRODUCT_NAME}.
+            It works while you are signed in to {PRODUCT_NAME}; a customer of a product can also
+            use it to report to that product&rsquo;s team without an account.
           </P>
           <P>
             The same extension is published for Google Chrome (in the Chrome Web Store) and
@@ -261,14 +262,30 @@ export const PRIVACY_POLICY: LegalDocument = {
             everything in this section applies to both.
           </P>
 
+          <H3>Signing in</H3>
+          <P>
+            If you are signed in on the {PRODUCT_NAME} website in the same browser, opening or
+            reloading the site signs the extension in with the same account, and the site tells
+            you when it does. The extension gets a session of its own and never sees your
+            password. Signing out of the website signs out an extension that was signed in this
+            way. If you sign out in the extension, it stays signed out until you sign in there
+            yourself.
+          </P>
+
           <H3>What it reads, and when</H3>
           <UL>
             <li>
               <Strong>Nothing on a site until you allow it.</Strong> The extension can only
               see a page after you click its icon, use its keyboard shortcut or right-click
-              menu, or switch recording on for that site. Your browser asks for your permission
-              one site at a time. You can switch a site off again, or remove the permission in
-              your browser&rsquo;s extension settings, at any time.
+              menu, or switch recording on. You switch recording on for one site at a time, or,
+              if you choose &ldquo;Every site&rdquo;, for all of them at once; your browser asks
+              for your permission either way. You can switch it off again, or remove the
+              permission in your browser&rsquo;s extension settings, at any time.
+            </li>
+            <li>
+              <Strong>Failed requests, when you report.</Strong> If recording is off for the
+              page you are reporting, the extension reads which requests on that page came back
+              with an error: the address without its query string, the status and the timing.
             </li>
             <li>
               <Strong>Screenshots</Strong> of the page, only when you ask for one: to report a
@@ -284,10 +301,13 @@ export const PRIVACY_POLICY: LegalDocument = {
                 <li>
                   network requests: the method, the address without its query string, the
                   status and the timing. It never reads request bodies, headers or cookies.
-                  By default it also keeps a short copy of what the server answered to a
-                  failed request (text only, up to 3,000 characters), with passwords, tokens,
-                  API keys and card numbers replaced by <code>[hidden]</code>. You can choose
-                  every request or none in the extension&rsquo;s settings.
+                  By default it also keeps a short copy of what the server answered to each
+                  request (text only, up to 3,000 characters for a failed one and 1,500 for a
+                  successful one), with passwords, tokens, API keys and card numbers replaced
+                  by <code>[hidden]</code>. Successful answers from sign-in, token and session
+                  addresses are left out. If you are signed in, you can choose failed requests
+                  only, or none, in the extension&rsquo;s settings. Everyone sees the log, and
+                  can leave it out, before sending anything.
                 </li>
                 <li>
                   what you click and choose, as plain steps (&ldquo;Click the
@@ -349,10 +369,15 @@ export const PRIVACY_POLICY: LegalDocument = {
             until you choose to send it:
           </P>
           <UL>
-            <li>the step and error log: up to 20 minutes per tab, cleared when the tab closes</li>
+            <li>
+              the step and error log: up to 20 minutes per tab, cleared when the tab closes or
+              moves to another website (unless you switched recording on for both, one at a
+              time)
+            </li>
             <li>
               the session replay: the last 30 minutes at most per tab, wiped when you switch
-              recording off for the site, close the tab or restart your browser
+              recording off for the site, close the tab or restart your browser, and when the
+              tab moves to another website (with the same exception)
             </li>
             <li>screen recordings: those of the newest 3 sessions</li>
             <li>bug captures (screenshot, log and replay): the newest 8</li>

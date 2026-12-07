@@ -80,3 +80,14 @@ export interface ConnectMessage {
   tokens: { accessToken: string; refreshToken: string };
   email: string;
 }
+
+// Everything the web app sends (background/connect.ts). "hello": signed in as
+// this account, do you want a session? "signed-out": the website was signed out.
+export type ExternalMessage = ConnectMessage | { type: "servicedesk4u:hello"; email: string } | { type: "servicedesk4u:signed-out" };
+
+export interface ExternalReply {
+  ok: boolean;
+  error?: string;
+  wanted?: boolean; // to "hello"
+  state?: string; // send it back with the session
+}

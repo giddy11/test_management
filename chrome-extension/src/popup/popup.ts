@@ -8,6 +8,7 @@ import { $, clear, h, openTab } from "../shared/dom";
 import { duration } from "../shared/duration";
 import { PENDING_SITE_KEY, send, type SiteStatus } from "../shared/messages";
 import { pageAware } from "../shared/pageAware";
+import { openSettings } from "../shared/openSettings";
 import { recordEverySiteButton } from "../shared/recordEverywhere";
 import { EVERY_SITE, endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
@@ -17,7 +18,7 @@ import type { WorkItem } from "../shared/types";
 import { KIND_ICON, KIND_LABEL, SHOW_TAB_KEY, openSidePanel, workItemPath } from "../shared/work";
 
 const main = $("#main");
-$("#settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
+$("#settings").addEventListener("click", () => void openSettings());
 
 void render();
 onAuthChanged(() => void render());

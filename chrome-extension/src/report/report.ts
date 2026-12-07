@@ -10,6 +10,7 @@ import { ApiError, Client, errorText, getClient, onAuthChanged } from "../shared
 import { $, clear, h, openTab } from "../shared/dom";
 import { deleteCapture, getCapture } from "../shared/captureStore";
 import { send } from "../shared/messages";
+import { requestScreenshotAccess } from "../shared/recordEverywhere";
 import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
 import { confirmSite, siteWarning } from "../shared/projectPlaces";
@@ -202,7 +203,7 @@ async function retakeFromPage(fullPage: boolean): Promise<void> {
           {
             class: "small",
             onclick: async () => {
-              if (await chrome.permissions.request({ origins: ["<all_urls>"] })) void retakeFromPage(fullPage);
+              if (await requestScreenshotAccess()) void retakeFromPage(fullPage);
             },
           },
           "Allow screenshots on any site"

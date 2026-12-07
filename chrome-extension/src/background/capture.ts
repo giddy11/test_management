@@ -16,6 +16,7 @@ import type { ReplayChunk } from "../content/bridge";
 import { read } from "./logs";
 import { appendChunk, assemble } from "./replayStore";
 import { isRecording } from "./sites";
+import { forSite } from "./tabSite";
 
 export interface CaptureOptions {
   guide?: GuideContext | null;
@@ -29,6 +30,9 @@ export async function capture(tab: chrome.tabs.Tab, opts: CaptureOptions = {}): 
   if (tab.id === undefined) return { ok: false, error: "No page to capture." };
   const url = tab.url ?? "";
   const capturable = /^https?:/i.test(url);
+
+  // Nothing kept from a site this tab was on before comes into this report.
+  if (capturable) await forSite(tab.id, url);
 
   // The replay first: it's the moments *before* the click that matter.
   const replayPromise = capturable ? replayFrom(tab.id, url) : Promise.resolve(null);

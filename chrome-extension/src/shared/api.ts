@@ -88,6 +88,37 @@ export interface ShareFlowVideoFields {
 }
 const tokenKey = (apiUrl: string) => `tokens:${apiUrl}`;
 const emailKey = (apiUrl: string) => `email:${apiUrl}`;
+// Set when the person signs the extension out: the website mustn't sign it back in.
+const signedOutKey = (apiUrl: string) => `signedOut:${apiUrl}`;
+// Set while the session is one the website handed over by itself.
+const fromWebsiteKey = (apiUrl: string) => `fromWebsite:${apiUrl}`;
+
+const flag = async (key: string) => Boolean((await chrome.storage.local.get(key))[key]);
+export const signedOutByPerson = (apiUrl: string) => flag(signedOutKey(apiUrl));
+export const websiteSession = (apiUrl: string) => flag(fromWebsiteKey(apiUrl));
+
+// Ends a session on the server, once the extension has forgotten it. The refresh
+// token is enough; the access token goes too for a server not yet updated to
+// accept it alone. keepalive: the popup may close before the answer comes.
+// Best effort: offline, the session lapses by itself.
+async function endSession(apiUrl: string, tokens: Tokens | null): Promise<void> {
+  if (!tokens?.refreshToken) return;
+  await fetch(`${apiUrl}/api/v1/auth/logout`, {
+    method: "POST",
+    keepalive: true,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${tokens.accessToken}` },
+    body: JSON.stringify({ refreshToken: tokens.refreshToken }),
+  }).catch(() => undefined);
+}
+
+export async function storeSession(apiUrl: string, tokens: Tokens, email: string, fromWebsite = false): Promise<void> {
+  const replaced = await storedTokens(apiUrl);
+  // Desktop notifications start from now, not from the last time (notify.ts).
+  await chrome.storage.local.remove([`notifySeen:${apiUrl}`, signedOutKey(apiUrl), fromWebsiteKey(apiUrl)]);
+  await chrome.storage.local.set({ [tokenKey(apiUrl)]: tokens, [emailKey(apiUrl)]: email, ...(fromWebsite ? { [fromWebsiteKey(apiUrl)]: true } : {}) });
+  // Another account took over (the website's): the old session doesn't linger.
+  if (replaced && replaced.refreshToken !== tokens.refreshToken) void endSession(apiUrl, replaced);
+}
 
 export async function storedTokens(apiUrl: string): Promise<Tokens | null> {
   const t = (await chrome.storage.local.get(tokenKey(apiUrl)))[tokenKey(apiUrl)] as Tokens | undefined;
@@ -112,14 +143,26 @@ export async function signIn(email: string, password: string): Promise<void> {
   }
   const body = (await res.json().catch(() => null)) as ApiEnvelope<{ tokens: Tokens }> | null;
   if (!res.ok || !body?.data?.tokens) throw new ApiError(body?.message ?? `Sign-in failed (${res.status})`, res.status);
-  // Desktop notifications start from now, not from the last time (notify.ts).
-  await chrome.storage.local.remove(`notifySeen:${apiUrl}`);
-  await chrome.storage.local.set({ [tokenKey(apiUrl)]: body.data.tokens, [emailKey(apiUrl)]: email });
+  await storeSession(apiUrl, body.data.tokens, email);
 }
 
+// The person's own "Sign out". Forgotten here first, so the screen changes at
+// once, then ended on the server.
 export async function signOut(): Promise<void> {
   const { apiUrl } = await endpoints();
-  await chrome.storage.local.remove(tokenKey(apiUrl));
+  const tokens = await storedTokens(apiUrl);
+  await chrome.storage.local.set({ [signedOutKey(apiUrl)]: true });
+  await chrome.storage.local.remove([tokenKey(apiUrl), fromWebsiteKey(apiUrl)]);
+  await endSession(apiUrl, tokens);
+}
+
+// The website was signed out, so is a session it handed over by itself (not one
+// the person signed in to here).
+export async function signOutWebsiteSession(apiUrl: string): Promise<void> {
+  if (!(await websiteSession(apiUrl))) return;
+  const tokens = await storedTokens(apiUrl);
+  await chrome.storage.local.remove([tokenKey(apiUrl), fromWebsiteKey(apiUrl)]);
+  await endSession(apiUrl, tokens);
 }
 
 export async function isSignedIn(): Promise<boolean> {
@@ -456,6 +499,12 @@ export class Client {
         // The refresh token is spent or expired: sign out properly, so every
         // page shows the sign-in form instead of failing call after call.
         if (res.status === 401 || res.status === 403) await chrome.storage.local.remove(tokenKey(this.apiUrl));
+        return false;
+      }
+      // Signed out while this was on its way: the new pair mustn't bring the
+      // session back, so it's ended instead.
+      if ((await storedTokens(this.apiUrl))?.refreshToken !== current.refreshToken) {
+        await endSession(this.apiUrl, body.data.tokens);
         return false;
       }
       await chrome.storage.local.set({ [tokenKey(this.apiUrl)]: body.data.tokens });
