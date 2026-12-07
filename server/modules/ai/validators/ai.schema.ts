@@ -13,8 +13,12 @@ const modelId = z.string().trim().min(1, "Choose a model").max(200);
 const apiKey = z.string().trim().max(500);
 const baseUrl = z.string().trim().max(500);
 
-export const providerParamsSchema = z.object({
-  params: z.object({ provider }),
+// Optional label to tell several keys apart; blank = none.
+const keyName = z.string().trim().max(60, "Keep the name under 60 characters").nullable();
+const keyId = z.string().uuid();
+
+export const keyParamsSchema = z.object({
+  params: z.object({ id: keyId }),
 });
 
 export const statusSchema = z.object({
@@ -23,30 +27,69 @@ export const statusSchema = z.object({
   }),
 });
 
-export const saveCredentialSchema = z.object({
-  params: z.object({ provider }),
+const credentialFields = {
+  // Optional on update: change the model without retyping the key.
+  apiKey: apiKey.optional(),
+  // Omitted on update = keep the name.
+  name: keyName.optional(),
+  model: modelId,
+  chatModel: modelId.nullable().optional(),
+  baseUrl: baseUrl.nullable().optional(),
+  makeActive: z.boolean().optional(),
+};
+
+export const addCredentialSchema = z.object({
+  body: z.object({ provider, ...credentialFields }),
+});
+
+// A saved key's provider never changes, so it isn't accepted here.
+export const updateCredentialSchema = z.object({
+  params: z.object({ id: keyId }),
+  body: z.object(credentialFields),
+});
+
+// Models for a typed key, before it is saved.
+export const listModelsSchema = z.object({
   body: z.object({
-    // Optional on update: change the model without retyping the key.
+    provider,
     apiKey: apiKey.optional(),
-    model: modelId,
-    chatModel: modelId.nullable().optional(),
     baseUrl: baseUrl.nullable().optional(),
-    makeActive: z.boolean().optional(),
   }),
 });
 
-export const listModelsSchema = z.object({
-  params: z.object({ provider }),
+// Models for a saved key; apiKey / baseUrl try a replacement on it.
+export const savedKeyModelsSchema = z.object({
+  params: z.object({ id: keyId }),
   body: z.object({
-    // Omitted = use the saved key for this provider.
     apiKey: apiKey.optional(),
     baseUrl: baseUrl.nullable().optional(),
   }),
+});
+
+// Switching a saved key's model; nothing else about the key changes.
+export const setKeyModelSchema = z.object({
+  params: z.object({ id: keyId }),
+  body: z.object({ model: modelId }),
+});
+
+// Short on purpose: favourites are the handful worth switching between.
+const MAX_FAVORITE_MODELS = 8;
+
+export const setFavoriteModelsSchema = z.object({
+  params: z.object({ id: keyId }),
+  body: z.object({
+    models: z.array(modelId).max(MAX_FAVORITE_MODELS, `Choose up to ${MAX_FAVORITE_MODELS} favourite models`),
+  }),
+});
+
+// `since` is the viewer's midnight, so "today" is their day.
+export const keyUsageSchema = z.object({
+  query: z.object({ since: z.coerce.date() }),
 });
 
 export const setFeatureModelSchema = z.object({
   params: z.object({ feature }),
-  body: z.object({ provider, model: modelId }),
+  body: z.object({ keyId, model: modelId }),
 });
 
 export const featureParamsSchema = z.object({
@@ -241,5 +284,7 @@ export const creditMeteringSchema = z.object({
   body: z.object({ metered: z.boolean() }),
 });
 
-export type SaveCredentialBody = z.infer<typeof saveCredentialSchema>["body"];
+export type AddCredentialBody = z.infer<typeof addCredentialSchema>["body"];
+export type UpdateCredentialBody = z.infer<typeof updateCredentialSchema>["body"];
 export type ListModelsBody = z.infer<typeof listModelsSchema>["body"];
+export type SavedKeyModelsBody = z.infer<typeof savedKeyModelsSchema>["body"];

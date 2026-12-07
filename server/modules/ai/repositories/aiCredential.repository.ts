@@ -39,20 +39,24 @@ export class AiCredentialRepository {
     return this.repo.find({ where: this.where(owner), order: { createdAt: "ASC" } });
   }
 
-  async findFor(owner: AiKeyOwner, provider: AiProviderId): Promise<AiCredential | null> {
-    return this.repo.findOne({ where: { ...this.where(owner), provider } });
+  // Scoped to the owner, so another owner's key id finds nothing.
+  async findFor(owner: AiKeyOwner, id: string): Promise<AiCredential | null> {
+    return this.repo.findOne({ where: { ...this.where(owner), id } });
   }
 
-  // Insert or update one key. `makeActive` deactivates the owner's others.
+  // Updates the owner's key `id`, or adds a new one when id is null.
+  // `makeActive` deactivates the owner's others.
   async save(
     owner: AiKeyOwner,
+    id: string | null,
     values: Partial<AiCredential> & { provider: AiProviderId },
     makeActive: boolean,
     audit: AuditEntry
   ): Promise<AiCredential> {
     return AppDataSource.transaction(async (m) => {
       const repo = m.getRepository(AiCredential);
-      const existing = await repo.findOne({ where: { ...this.where(owner), provider: values.provider } });
+      // findOneOrFail: a key removed while it was being checked must not come back.
+      const existing = id ? await repo.findOneOrFail({ where: { ...this.where(owner), id } }) : null;
       if (makeActive) await this.deactivateAll(m, owner);
       const row = existing
         ? repo.merge(existing, values, makeActive ? { isActive: true } : {})
@@ -61,6 +65,7 @@ export class AiCredentialRepository {
             organizationId: owner.organizationId,
             userId: owner.userId,
             featureModels: values.featureModels ?? {},
+            favoriteModels: values.favoriteModels ?? [],
             isActive: makeActive,
           });
       const saved = await repo.save(row);
@@ -69,21 +74,27 @@ export class AiCredentialRepository {
     });
   }
 
-  async activate(owner: AiKeyOwner, provider: AiProviderId, audit: AuditEntry): Promise<void> {
+  async activate(owner: AiKeyOwner, id: string, audit: AuditEntry): Promise<void> {
     await AppDataSource.transaction(async (m) => {
       await this.deactivateAll(m, owner);
-      await m.getRepository(AiCredential).update({ ...this.where(owner), provider }, { isActive: true });
+      await m.getRepository(AiCredential).update({ ...this.where(owner), id }, { isActive: true });
       await m.insert(ActivityLog, audit);
     });
+  }
+
+  // Only a shortcut list in Settings — nothing about how AI runs changes, so
+  // there is no audit entry.
+  async setFavoriteModels(owner: AiKeyOwner, id: string, models: string[]): Promise<void> {
+    await this.repo.update({ ...this.where(owner), id }, { favoriteModels: models });
   }
 
   // Blanks the sealed key before soft-deleting, so a removed key is gone, not
   // merely hidden. If it was the active one, the owner's oldest remaining key
   // takes over, so removing a key never silently turns AI off while others exist.
-  async remove(owner: AiKeyOwner, provider: AiProviderId, audit: AuditEntry): Promise<void> {
+  async remove(owner: AiKeyOwner, id: string, audit: AuditEntry): Promise<void> {
     await AppDataSource.transaction(async (m) => {
       const repo = m.getRepository(AiCredential);
-      const row = await repo.findOne({ where: { ...this.where(owner), provider } });
+      const row = await repo.findOne({ where: { ...this.where(owner), id } });
       if (!row) return;
       await repo.update({ id: row.id }, { keyCiphertext: "", isActive: false, featureModels: {} });
       await repo.softDelete({ id: row.id });
@@ -95,13 +106,13 @@ export class AiCredentialRepository {
     });
   }
 
-  // Pins `feature` to the owner's key for `provider` (or unpins it everywhere
-  // when model is null). A feature is pinned to at most one key, so it's
+  // Pins `feature` to one of the owner's keys (or unpins it everywhere when
+  // target is null). A feature is pinned to at most one key, so it's
   // removed from every other key of this owner in the same transaction.
   async setFeatureModel(
     owner: AiKeyOwner,
     feature: string,
-    target: { provider: AiProviderId; model: string } | null,
+    target: { keyId: string; model: string } | null,
     audit: AuditEntry
   ): Promise<void> {
     await AppDataSource.transaction(async (m) => {
@@ -109,7 +120,7 @@ export class AiCredentialRepository {
       const rows = await repo.find({ where: this.where(owner) });
       for (const row of rows) {
         const next = { ...(row.featureModels ?? {}) };
-        const pinHere = target && row.provider === target.provider;
+        const pinHere = target && row.id === target.keyId;
         if (pinHere) next[feature] = target.model;
         else delete next[feature];
         if (JSON.stringify(next) !== JSON.stringify(row.featureModels ?? {})) {

@@ -9,6 +9,7 @@ import type {
   AiCredentialList,
   AiFeature,
   AiKeyScope,
+  AiKeyUsage,
   AiModelInfo,
   AiProviderId,
   AiStatus,
@@ -53,27 +54,51 @@ export const AiEndpoints = {
   // ── Keys ─────────────────────────────────────────────────────────────────────
   keys: (scope: AiKeyScope) => wrapCall<AiCredentialList>("GET", `${base(scope)}/credentials`),
 
+  keyUsage: (scope: AiKeyScope, since: string) =>
+    wrapCall<{ usage: AiKeyUsage[] }>("GET", `${base(scope)}/key-usage`, { since }),
+
+  // Models for a typed key that isn't saved yet.
   models: (scope: AiKeyScope, provider: AiProviderId, payload: ListAiModelsPayload) =>
     wrapCall<{ models: AiModelInfo[] }>(
       "POST",
-      `${base(scope)}/credentials/${provider}/models`,
+      `${base(scope)}/credentials/models`,
+      { provider, ...payload },
+      { timeoutMs: KEY_CHECK_TIMEOUT }
+    ),
+
+  // Models for a saved key (or a replacement typed over it).
+  savedKeyModels: (scope: AiKeyScope, id: string, payload: ListAiModelsPayload) =>
+    wrapCall<{ models: AiModelInfo[] }>(
+      "POST",
+      `${base(scope)}/credentials/${id}/models`,
       payload as unknown as Record<string, unknown>,
       { timeoutMs: KEY_CHECK_TIMEOUT }
     ),
 
-  saveKey: (scope: AiKeyScope, provider: AiProviderId, payload: SaveAiKeyPayload) =>
-    wrapCall<AiCredential>("PUT", `${base(scope)}/credentials/${provider}`, payload as unknown as Record<string, unknown>, {
+  addKey: (scope: AiKeyScope, provider: AiProviderId, payload: SaveAiKeyPayload) =>
+    wrapCall<AiCredential>("POST", `${base(scope)}/credentials`, { provider, ...payload }, {
       timeoutMs: KEY_CHECK_TIMEOUT,
     }),
 
-  activateKey: (scope: AiKeyScope, provider: AiProviderId) =>
-    wrapCall<null>("POST", `${base(scope)}/credentials/${provider}/activate`),
+  updateKey: (scope: AiKeyScope, id: string, payload: SaveAiKeyPayload) =>
+    wrapCall<AiCredential>("PUT", `${base(scope)}/credentials/${id}`, payload as unknown as Record<string, unknown>, {
+      timeoutMs: KEY_CHECK_TIMEOUT,
+    }),
 
-  removeKey: (scope: AiKeyScope, provider: AiProviderId) =>
-    wrapCall<null>("DELETE", `${base(scope)}/credentials/${provider}`),
+  activateKey: (scope: AiKeyScope, id: string) =>
+    wrapCall<null>("POST", `${base(scope)}/credentials/${id}/activate`),
 
-  setFeatureModel: (scope: AiKeyScope, feature: AiFeature, provider: AiProviderId, model: string) =>
-    wrapCall<null>("PUT", `${base(scope)}/feature-models/${feature}`, { provider, model }),
+  removeKey: (scope: AiKeyScope, id: string) =>
+    wrapCall<null>("DELETE", `${base(scope)}/credentials/${id}`),
+
+  setKeyModel: (scope: AiKeyScope, id: string, model: string) =>
+    wrapCall<AiCredential>("PUT", `${base(scope)}/credentials/${id}/model`, { model }),
+
+  setFavoriteModels: (scope: AiKeyScope, id: string, models: string[]) =>
+    wrapCall<null>("PUT", `${base(scope)}/credentials/${id}/favorite-models`, { models }),
+
+  setFeatureModel: (scope: AiKeyScope, feature: AiFeature, keyId: string, model: string) =>
+    wrapCall<null>("PUT", `${base(scope)}/feature-models/${feature}`, { keyId, model }),
 
   clearFeatureModel: (scope: AiKeyScope, feature: AiFeature) =>
     wrapCall<null>("DELETE", `${base(scope)}/feature-models/${feature}`),

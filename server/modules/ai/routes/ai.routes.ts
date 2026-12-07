@@ -21,9 +21,14 @@ import {
   grantCreditsSchema,
   myCreditsSchema,
   featureParamsSchema,
+  addCredentialSchema,
+  keyParamsSchema,
   listModelsSchema,
-  providerParamsSchema,
-  saveCredentialSchema,
+  savedKeyModelsSchema,
+  updateCredentialSchema,
+  setFavoriteModelsSchema,
+  setKeyModelSchema,
+  keyUsageSchema,
   setFeatureModelSchema,
   statusSchema,
 } from "../validators/ai.schema";
@@ -59,10 +64,16 @@ function keyRoutes(base: string, permission: string, scope: AiKeyScope) {
   const c = aiCredentialController(scope);
   const guard = [authMiddleware, requirePermission(permission)];
   router.get(`${base}/credentials`, ...guard, c.list);
-  router.put(`${base}/credentials/:provider`, ...guard, aiRateLimiter, validate(saveCredentialSchema), c.save);
-  router.post(`${base}/credentials/:provider/models`, ...guard, aiRateLimiter, validate(listModelsSchema), c.models);
-  router.post(`${base}/credentials/:provider/activate`, ...guard, validate(providerParamsSchema), c.activate);
-  router.delete(`${base}/credentials/:provider`, ...guard, validate(providerParamsSchema), c.remove);
+  router.get(`${base}/key-usage`, ...guard, validate(keyUsageSchema), c.keyUsage);
+  router.post(`${base}/credentials`, ...guard, aiRateLimiter, validate(addCredentialSchema), c.add);
+  router.post(`${base}/credentials/models`, ...guard, aiRateLimiter, validate(listModelsSchema), c.models);
+  router.put(`${base}/credentials/:id`, ...guard, aiRateLimiter, validate(updateCredentialSchema), c.update);
+  router.post(`${base}/credentials/:id/models`, ...guard, aiRateLimiter, validate(savedKeyModelsSchema), c.savedModels);
+  router.post(`${base}/credentials/:id/activate`, ...guard, validate(keyParamsSchema), c.activate);
+  // Neither calls the provider, so neither counts against the AI rate limit.
+  router.put(`${base}/credentials/:id/model`, ...guard, validate(setKeyModelSchema), c.setModel);
+  router.put(`${base}/credentials/:id/favorite-models`, ...guard, validate(setFavoriteModelsSchema), c.setFavoriteModels);
+  router.delete(`${base}/credentials/:id`, ...guard, validate(keyParamsSchema), c.remove);
   router.put(`${base}/feature-models/:feature`, ...guard, validate(setFeatureModelSchema), c.setFeatureModel);
   router.delete(`${base}/feature-models/:feature`, ...guard, validate(featureParamsSchema), c.clearFeatureModel);
 }

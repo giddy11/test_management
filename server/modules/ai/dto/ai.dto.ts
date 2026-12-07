@@ -9,11 +9,14 @@ import type { FeatureRequestDraft } from "../domain/featureRequestDraft";
 import type { TestCaseDraft } from "../domain/testCaseDraft";
 
 export interface AiCredentialDTO {
+  id: string;
   provider: AiProviderId;
   providerLabel: string;
+  name: string | null;
   model: string;
   chatModel: string | null;
   featureModels: Record<string, string>;
+  favoriteModels: string[];
   baseUrl: string | null;
   keyLast4: string;
   isActive: boolean;
@@ -22,11 +25,14 @@ export interface AiCredentialDTO {
 
 export function toCredentialDTO(row: AiCredential): AiCredentialDTO {
   return {
+    id: row.id,
     provider: row.provider,
     providerLabel: AI_PROVIDER_LABELS[row.provider],
+    name: row.name,
     model: row.model,
     chatModel: row.chatModel,
     featureModels: row.featureModels ?? {},
+    favoriteModels: row.favoriteModels ?? [],
     baseUrl: row.baseUrl,
     keyLast4: row.keyLast4,
     isActive: row.isActive,

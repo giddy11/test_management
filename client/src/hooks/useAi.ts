@@ -77,12 +77,22 @@ export function useAiKeys(scope: AiKeyScope, enabled = true) {
   })
 }
 
-// Models available on a SAVED key — loaded only when asked for.
-export function useAiKeyModels(scope: AiKeyScope, provider: AiProviderId | null, enabled: boolean) {
+// What ran on this scope's keys since the viewer's midnight.
+export function useAiKeyUsage(scope: AiKeyScope) {
+  const since = new Date(new Date().setHours(0, 0, 0, 0)).toISOString()
   return useQuery({
-    queryKey: [AI_MODELS_KEY, scope, provider],
-    queryFn: async () => unwrap(await AiEndpoints.models(scope, provider as AiProviderId, {})).models,
-    enabled: enabled && provider !== null,
+    queryKey: [AI_KEY, "key-usage", scope, since],
+    queryFn: async () => unwrap(await AiEndpoints.keyUsage(scope, since)).usage,
+    refetchInterval: 60_000,
+  })
+}
+
+// Models available on a SAVED key — loaded only when asked for.
+export function useAiKeyModels(scope: AiKeyScope, keyId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [AI_MODELS_KEY, scope, keyId],
+    queryFn: async () => unwrap(await AiEndpoints.savedKeyModels(scope, keyId as string, {})).models,
+    enabled: enabled && keyId !== null,
     staleTime: 10 * 60_000,
     retry: false,
   })
@@ -91,9 +101,13 @@ export function useAiKeyModels(scope: AiKeyScope, provider: AiProviderId | null,
 // Checks a TYPED key with the provider and returns its models.
 export function useCheckAiKey(scope: AiKeyScope) {
   return useMutation({
-    mutationFn: async (vars: { provider: AiProviderId } & ListAiModelsPayload) => {
-      const { provider, ...payload } = vars
-      return unwrap(await AiEndpoints.models(scope, provider, payload)).models
+    // id = the saved key being changed; null = a new key.
+    mutationFn: async (vars: { id: string | null; provider: AiProviderId } & ListAiModelsPayload) => {
+      const { id, provider, ...payload } = vars
+      const res = id
+        ? await AiEndpoints.savedKeyModels(scope, id, payload)
+        : await AiEndpoints.models(scope, provider, payload)
+      return unwrap(res).models
     },
   })
 }
@@ -101,13 +115,17 @@ export function useCheckAiKey(scope: AiKeyScope) {
 export function useSaveAiKey(scope: AiKeyScope) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (vars: { provider: AiProviderId } & SaveAiKeyPayload) => {
-      const { provider, ...payload } = vars
-      return unwrap(await AiEndpoints.saveKey(scope, provider, payload))
+    // id null = add a new key, even if one for that provider is already saved.
+    mutationFn: async (vars: { id: string | null; provider: AiProviderId } & SaveAiKeyPayload) => {
+      const { id, provider, ...payload } = vars
+      const res = id
+        ? await AiEndpoints.updateKey(scope, id, payload)
+        : await AiEndpoints.addKey(scope, provider, payload)
+      return unwrap(res)
     },
-    onSuccess: (_data, vars) => {
+    onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: [AI_KEY] })
-      qc.invalidateQueries({ queryKey: [AI_MODELS_KEY, scope, vars.provider] })
+      qc.invalidateQueries({ queryKey: [AI_MODELS_KEY, scope, data.id] })
     },
   })
 }
@@ -115,7 +133,7 @@ export function useSaveAiKey(scope: AiKeyScope) {
 export function useActivateAiKey(scope: AiKeyScope) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (provider: AiProviderId) => ok(await AiEndpoints.activateKey(scope, provider)),
+    mutationFn: async (id: string) => ok(await AiEndpoints.activateKey(scope, id)),
     onSuccess: () => qc.invalidateQueries({ queryKey: [AI_KEY] }),
   })
 }
@@ -123,11 +141,31 @@ export function useActivateAiKey(scope: AiKeyScope) {
 export function useRemoveAiKey(scope: AiKeyScope) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (provider: AiProviderId) => ok(await AiEndpoints.removeKey(scope, provider)),
-    onSuccess: (_d, provider) => {
+    mutationFn: async (id: string) => ok(await AiEndpoints.removeKey(scope, id)),
+    onSuccess: (_d, id) => {
       qc.invalidateQueries({ queryKey: [AI_KEY] })
-      qc.removeQueries({ queryKey: [AI_MODELS_KEY, scope, provider] })
+      qc.removeQueries({ queryKey: [AI_MODELS_KEY, scope, id] })
     },
+  })
+}
+
+// The one-click switch between a key's favourite models.
+export function useSetAiKeyModel(scope: AiKeyScope) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (vars: { id: string; model: string }) =>
+      unwrap(await AiEndpoints.setKeyModel(scope, vars.id, vars.model)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [AI_KEY] }),
+  })
+}
+
+export function useSetAiFavoriteModels(scope: AiKeyScope) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (vars: { id: string; models: string[] }) =>
+      ok(await AiEndpoints.setFavoriteModels(scope, vars.id, vars.models)),
+    // Stays pending until the list is back, so a second star can't undo the first.
+    onSuccess: () => qc.invalidateQueries({ queryKey: [AI_KEY, "keys", scope] }),
   })
 }
 
@@ -135,10 +173,10 @@ export function useRemoveAiKey(scope: AiKeyScope) {
 export function useSetAiFeatureModel(scope: AiKeyScope) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (vars: { feature: AiFeature; target: { provider: AiProviderId; model: string } | null }) =>
+    mutationFn: async (vars: { feature: AiFeature; target: { keyId: string; model: string } | null }) =>
       ok(
         vars.target
-          ? await AiEndpoints.setFeatureModel(scope, vars.feature, vars.target.provider, vars.target.model)
+          ? await AiEndpoints.setFeatureModel(scope, vars.feature, vars.target.keyId, vars.target.model)
           : await AiEndpoints.clearFeatureModel(scope, vars.feature)
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: [AI_KEY] }),

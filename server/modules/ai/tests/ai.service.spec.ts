@@ -2,8 +2,8 @@
 // AiService with everything faked: provider (via the resolver), credentials,
 // usage log and token balances. Covers charging only on the organisation's
 // key, taking the tokens a request really used (and nothing when it fails),
-// the one validation retry, the no-vision retry, and the provider-error →
-// user-message mapping.
+// the one validation retry, the no-vision retry, the move to a starred backup
+// when a model runs out, and the provider-error → user-message mapping.
 import { z } from "zod";
 import { AiProviderError, type AiErrorKind, type AiProvider } from "../../../infrastructure/ai/aiProvider";
 import { AiService, type AiCreditCharger } from "../services/ai.service";
@@ -20,6 +20,7 @@ const GOOD = JSON.stringify({ title: "Login works", steps: ["Open", "Sign in"] }
 
 function credential(overrides: Partial<ResolvedCredential> = {}): ResolvedCredential {
   return {
+    keyId: "key-1",
     apiKey: "sk-test-key-123456",
     provider: "anthropic",
     model: "claude-opus-5-5",
@@ -40,6 +41,7 @@ function setup(cred: ResolvedCredential | null = credential()) {
   const credentials = {
     resolveFor: jest.fn().mockResolvedValue(cred),
     statusFor: jest.fn(),
+    backupsFor: jest.fn().mockResolvedValue([]),
   };
   const usage = { create: jest.fn().mockResolvedValue(undefined) };
   // settle reports back what it took: the tokens it was asked for.
@@ -252,6 +254,76 @@ describe("AiService — provider failures become actionable messages", () => {
     const { service, provider } = setup(credential({ source: "user" }));
     provider.generate.mockRejectedValue(new AiProviderError("auth", "bad key", 401));
     await expect(service.generateJson(actor, request())).rejects.toThrow("Anthropic rejected your API key");
+  });
+});
+
+describe("AiService — a model that has run out", () => {
+  beforeEach(() => jest.spyOn(console, "warn").mockImplementation(() => undefined));
+
+  const BACKUP = credential({ model: "claude-sonnet-5-5" });
+  const outOfQuota = () => new AiProviderError("account", "You exceeded your current quota", 429);
+
+  it("answers with a starred backup, and logs both against their key", async () => {
+    const { service, provider, credentials, usage, credits } = setup();
+    credentials.backupsFor.mockResolvedValue([BACKUP]);
+    provider.generate.mockRejectedValueOnce(outOfQuota()).mockResolvedValueOnce(reply(GOOD));
+
+    const result = await service.generateJson(actor, request());
+
+    expect(result.model).toBe("claude-sonnet-5-5");
+    expect(usage.create.mock.calls.map(([row]) => row)).toMatchObject([
+      { credentialId: "key-1", model: "claude-opus-5-5", status: "error", errorKind: "account", superseded: true },
+      { credentialId: "key-1", model: "claude-sonnet-5-5", status: "ok", superseded: false },
+    ]);
+    expect(credits.charge).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes straight to the backup while the chosen model is cooling off", async () => {
+    const { service, provider, credentials } = setup();
+    credentials.backupsFor.mockResolvedValue([BACKUP]);
+    provider.generate.mockRejectedValueOnce(outOfQuota()).mockResolvedValue(reply(GOOD));
+    await service.generateJson(actor, request());
+    provider.generate.mockClear();
+
+    await service.generateJson(actor, request());
+
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(provider.generate.mock.calls[0][1].model).toBe("claude-sonnet-5-5");
+  });
+
+  it("when the backups fail too, says why the chosen model did", async () => {
+    const { service, provider, credentials, usage, settle } = setup();
+    credentials.backupsFor.mockResolvedValue([BACKUP]);
+    provider.generate.mockRejectedValueOnce(outOfQuota()).mockRejectedValueOnce(new AiProviderError("rate_limit", "slow down", 429));
+
+    const err = await service.generateJson(actor, request()).catch((e) => e);
+
+    expect(err).toMatchObject({ reason: "provider_account" });
+    expect(err.message).toContain("claude-opus-5-5");
+    expect(err.message).toContain("backup models you starred");
+    expect(usage.create.mock.calls.map(([row]) => row.superseded)).toEqual([true, false]);
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it("doesn't switch models for other failures", async () => {
+    const { service, provider, credentials } = setup();
+    provider.generate.mockRejectedValue(new AiProviderError("unavailable", "socket hang up"));
+    await expect(service.generateJson(actor, request())).rejects.toMatchObject({ reason: "unreachable" });
+    expect(credentials.backupsFor).not.toHaveBeenCalled();
+  });
+
+  it("doesn't start a streamed answer over once text has arrived", async () => {
+    const { service, provider, credentials } = setup();
+    credentials.backupsFor.mockResolvedValue([BACKUP]);
+    provider.stream.mockImplementation(async (_key, _req, onText) => {
+      onText("Hel");
+      throw outOfQuota();
+    });
+
+    await expect(
+      service.streamText(actor, { feature: "feature_request_draft", system: "s", messages: [] }, () => undefined)
+    ).rejects.toMatchObject({ reason: "provider_account" });
+    expect(provider.stream).toHaveBeenCalledTimes(1);
   });
 });
 

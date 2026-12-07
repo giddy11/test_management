@@ -8,6 +8,10 @@ export interface AiUsageLog {
   organizationId: string;
   userId: string;
   keySource: "user" | "organization";
+  // The saved key it ran on; null for requests logged before this was kept.
+  credentialId: string | null;
+  // A failed try that a backup model then took over — not a request of its own.
+  superseded: boolean;
   provider: string;
   model: string;
   feature: string;
@@ -31,6 +35,8 @@ const AiUsageLog = new EntitySchema<AiUsageLog>({
     organizationId: { name: "organization_id", type: "uuid" },
     userId: { name: "user_id", type: "uuid" },
     keySource: { name: "key_source", type: "varchar", length: 20 },
+    credentialId: { name: "credential_id", type: "uuid", nullable: true },
+    superseded: { type: "boolean", default: false },
     provider: { type: "varchar", length: 20 },
     model: { type: "varchar", length: 200 },
     feature: { type: "varchar", length: 50 },
@@ -60,6 +66,7 @@ const AiUsageLog = new EntitySchema<AiUsageLog>({
   indices: [
     { name: "idx_ai_usage_logs_org_created", columns: ["organizationId", "createdAt"] },
     { name: "idx_ai_usage_logs_user_created", columns: ["userId", "createdAt"] },
+    { name: "idx_ai_usage_logs_credential_created", columns: ["credentialId", "createdAt"] },
   ],
 });
 

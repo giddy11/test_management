@@ -1,5 +1,5 @@
 // components/ai/AiFeatureModels.tsx — optionally pin individual AI features to
-// a provider and model among the scope's saved keys. Unpinned features use the
+// saved key and model of the scope. Unpinned features use the
 // key in use. Saved as soon as a model is picked.
 import { useState } from "react"
 import { toast } from "sonner"
@@ -7,16 +7,15 @@ import { SlidersHorizontal } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ApiError } from "@/transport/http"
-import { useAiKeyModels, useAiKeys, useSetAiFeatureModel } from "@/hooks/useAi"
+import { useAiKeyModels, useAiKeys, useAiKeyUsage, useSetAiFeatureModel } from "@/hooks/useAi"
 import {
   AI_FEATURES,
-  providerLabel,
+  aiKeyLabel,
   type AiCredential,
   type AiFeature,
   type AiKeyScope,
-  type AiProviderId,
 } from "@/types/ai.types"
-import { modelOptionLabel } from "./modelLabels"
+import { ModelSelectItems } from "./ModelSelectItems"
 
 const DEFAULT = "__default__"
 
@@ -36,7 +35,7 @@ export function AiFeatureModels({ scope }: { scope: AiKeyScope }) {
         </CardTitle>
         <CardDescription>
           Optional. Choose a different saved key or model for a feature; anything left on default uses the
-          key in use{active ? ` (${active.providerLabel} · ${active.model})` : ""}.
+          key in use{active ? ` (${aiKeyLabel(active, keys)} · ${active.model})` : ""}.
         </CardDescription>
       </CardHeader>
       <CardContent className="divide-y">
@@ -59,14 +58,15 @@ interface FeatureRowProps {
 
 function FeatureRow({ scope, feature, label, description, keys, active }: FeatureRowProps) {
   const pinned = keys.find((k) => k.featureModels?.[feature])
-  // The provider picked in this row; a model must follow before it's saved.
-  const [chosen, setChosen] = useState<AiProviderId | null>(null)
-  const provider = chosen ?? pinned?.provider ?? null
+  // The key picked in this row; a model must follow before it's saved.
+  const [chosen, setChosen] = useState<string | null>(null)
+  const selected = keys.find((k) => k.id === chosen) ?? pinned ?? null
   const setModel = useSetAiFeatureModel(scope)
-  const models = useAiKeyModels(scope, provider, provider !== null)
-  const currentModel = provider && pinned?.provider === provider ? pinned.featureModels[feature] : undefined
+  const models = useAiKeyModels(scope, selected?.id ?? null, selected !== null)
+  const usage = useAiKeyUsage(scope).data ?? []
+  const currentModel = selected && pinned?.id === selected.id ? pinned.featureModels[feature] : undefined
 
-  const save = (target: { provider: AiProviderId; model: string } | null) =>
+  const save = (target: { keyId: string; model: string } | null) =>
     setModel.mutate(
       { feature, target },
       {
@@ -88,45 +88,47 @@ function FeatureRow({ scope, feature, label, description, keys, active }: Featur
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>
       <Select
-        value={provider ?? DEFAULT}
+        value={selected?.id ?? DEFAULT}
         onValueChange={(v) => {
           if (v === DEFAULT) {
             setChosen(null)
             if (pinned) save(null)
           } else {
-            setChosen(v as AiProviderId)
+            setChosen(v)
           }
         }}
         disabled={setModel.isPending}
       >
-        <SelectTrigger className="w-full sm:w-52" aria-label={`Provider for ${label}`}>
+        <SelectTrigger className="w-full sm:w-72" aria-label={`Key for ${label}`}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={DEFAULT}>Default{active ? ` (${active.providerLabel})` : ""}</SelectItem>
+          <SelectItem value={DEFAULT}>Default{active ? ` (${aiKeyLabel(active, keys)})` : ""}</SelectItem>
           {keys.map((k) => (
-            <SelectItem key={k.provider} value={k.provider}>
-              {providerLabel(k.provider)}
+            <SelectItem key={k.id} value={k.id}>
+              {aiKeyLabel(k, keys)}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      {provider && (
+      {selected && (
         <div className="grid w-full gap-1 sm:w-auto">
+          {/* Remounted per key, so another key's model never lingers in the box. */}
           <Select
+            key={selected.id}
             value={currentModel}
-            onValueChange={(model) => save({ provider, model })}
+            onValueChange={(model) => save({ keyId: selected.id, model })}
             disabled={setModel.isPending || models.isLoading}
           >
             <SelectTrigger className="w-full sm:w-64" aria-label={`Model for ${label}`}>
               <SelectValue placeholder={models.isLoading ? "Loading models…" : "Choose a model"} />
             </SelectTrigger>
             <SelectContent>
-              {withCurrent.map((m) => (
-                <SelectItem key={m.id} value={m.id}>
-                  {modelOptionLabel(m)}
-                </SelectItem>
-              ))}
+              <ModelSelectItems
+                models={withCurrent}
+                favorites={selected.favoriteModels}
+                usage={usage.filter((u) => u.keyId === selected.id)}
+              />
             </SelectContent>
           </Select>
           {models.error && (

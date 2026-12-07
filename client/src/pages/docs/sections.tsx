@@ -2041,7 +2041,12 @@ const ALL_SECTIONS: DocSection[] = [
             <Strong>Anthropic</Strong>, <Strong>OpenAI</Strong>, <Strong>Google Gemini</Strong> or{" "}
             <Strong>Ollama</Strong> (for Ollama, also its server address). The key is checked
             before it’s saved and stored encrypted; requests are billed to your account with that
-            provider.
+            provider. You can save several keys, including more than one for the same provider — give
+            them names to tell them apart. The one marked <Strong>In use</Strong> is used unless a
+            feature is set to another. Under <Strong>Favourites</Strong> on a key, star the models you
+            switch between; they then show on the key, one click to use. Starred models are also the
+            backups: if a model runs out of quota or is rate-limited, only starred models of the same
+            owner’s keys are tried instead. Each key shows which models ran on it today.
           </li>
           <li>Optionally choose a <Strong>model for each feature</Strong> — a faster one for drafts, a stronger one for triage.</li>
           <li>

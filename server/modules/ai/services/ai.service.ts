@@ -7,7 +7,8 @@
 //   1. resolve the key (feature pin → active key; own → organisation),
 //   2. check the token balance up front — only on the organisation's key, and
 //      only when the organisation meters AI use (AiCreditService),
-//   3. call the provider,
+//   3. call the provider; if that model is out of quota or rate-limited, move
+//      on to the models the key's owner starred as backups,
 //   4. log usage (counts only) — bookkeeping never fails the request,
 //   5. on ANY failure: refund, log the error, and throw a message the user can
 //      act on. A request that produced nothing usable costs nobody tokens.
@@ -97,6 +98,9 @@ interface AttemptOptions {
   projectId?: string | null;
   isChat: boolean;
   allowEmptyBalance?: boolean;
+  // False once part of an answer has reached the caller: another model can't
+  // start over then.
+  canStartOver?: () => boolean;
 }
 
 type ProviderCall<R> = (
@@ -109,8 +113,25 @@ type ProviderCall<R> = (
 const DEFAULT_JSON_TOKENS = 16_000;
 const DEFAULT_CHAT_TOKENS = 8_000;
 
+// Enough to get past a few exhausted models without outlasting the browser.
+const MAX_BACKUPS = 4;
+// How long a model that hit its limit is left until last.
+const COOL_OFF_MS = { account: 10 * 60_000, rate_limit: 60_000 };
+
+// Out of quota, balance or rate limit: another model or key may well work.
+const isLimit = (err: unknown): err is AiProviderError & { kind: "account" | "rate_limit" } =>
+  err instanceof AiProviderError && (err.kind === "account" || err.kind === "rate_limit");
+
+// A backup whose own key or model is broken mustn't stop the ones after it.
+const canTryNext = (err: unknown, isChosen: boolean) =>
+  isLimit(err) || (!isChosen && err instanceof AiProviderError && (err.kind === "auth" || err.kind === "invalid_request"));
+
 export class AiService {
   static Instance = new AiService();
+
+  // "keyId:model" → when it is worth asking first again. Per server instance;
+  // losing it only costs one more refused call.
+  private readonly coolingUntil = new Map<string, number>();
 
   constructor(
     private readonly credentials: AiCredentialService = AiCredentialService.Instance,
@@ -130,6 +151,7 @@ export class AiService {
 
     const outcome = await this.attempt<T>(actor, { feature: req.feature, projectId: req.projectId, isChat: false, allowEmptyBalance: req.allowEmptyBalance }, async (provider, apiKey, model, server) => {
       let images = req.images ?? [];
+      imagesIgnored = false; // a backup model may read what the last one couldn't
       const send = (prompt: string, pictures: AiImage[]) =>
         provider.generate(apiKey, {
           model,
@@ -201,7 +223,9 @@ export class AiService {
   }
 
   async streamText(actor: Actor, req: StreamTextRequest, onText: (delta: string) => void): Promise<StreamTextResult> {
-    const outcome = await this.attempt<string>(actor, { feature: req.feature, projectId: req.projectId, isChat: true }, async (provider, apiKey, model, server) => {
+    let started = false;
+    const options = { feature: req.feature, projectId: req.projectId, isChat: true, canStartOver: () => !started };
+    const outcome = await this.attempt<string>(actor, options, async (provider, apiKey, model, server) => {
       const usage = await provider.stream(
         apiKey,
         {
@@ -212,7 +236,10 @@ export class AiService {
           maxOutputTokens: req.maxOutputTokens ?? DEFAULT_CHAT_TOKENS,
           timeoutMs: req.timeoutMs,
         },
-        onText
+        (delta) => {
+          started = true;
+          onText(delta);
+        }
       );
       return { value: usage.text, usage };
     });
@@ -222,62 +249,101 @@ export class AiService {
   // ── The shared request lifecycle ────────────────────────────────────────────
 
   private async attempt<R>(actor: Actor, opts: AttemptOptions, call: ProviderCall<R>) {
-    const credential: ResolvedCredential | null = await this.credentials.resolveFor(actor, opts.feature);
-    if (!credential || !actor.organizationId) throw noKeyError();
-
-    const model = (opts.isChat && credential.chatModel) || credential.model;
-    const ctx = { provider: credential.provider, model, source: credential.source };
+    const resolved = await this.credentials.resolveFor(actor, opts.feature);
+    if (!resolved || !actor.organizationId) throw noKeyError();
+    const chosen: ResolvedCredential = { ...resolved, model: (opts.isChat && resolved.chatModel) || resolved.model };
 
     // Tokens are spent only on the organisation's key; a user's own key is never charged.
+    // Backups belong to the same owner, so this holds whichever model answers.
     const charge =
-      credential.source === "organization"
+      chosen.source === "organization"
         ? await this.credits.charge(actor, opts.feature, { projectId: opts.projectId ?? null, allowEmpty: opts.allowEmptyBalance })
         : null;
 
-    const started = Date.now();
-    const record = (status: "ok" | "error", usage: AiGenerateResult | null, errorKind: string | null) =>
-      this.usage
-        .create({
-          organizationId: actor.organizationId as string,
-          userId: actor.id,
-          keySource: credential.source,
-          provider: credential.provider,
+    let backups: ResolvedCredential[] | null = null;
+    const loadBackups = async () =>
+      (backups ??= (await this.credentials.backupsFor(actor, chosen)).filter((b) => !this.isCooling(b)).slice(0, MAX_BACKUPS));
+    // Known to be out: start on a backup and leave the chosen model until last.
+    const queue = this.isCooling(chosen) ? [...(await loadBackups()), chosen] : [chosen];
+    let chosenError: unknown;
+
+    for (let i = 0; ; i++) {
+      const credential = queue[i];
+      const { provider, model, source } = credential;
+      const started = Date.now();
+      const record = (status: "ok" | "error", usage: AiGenerateResult | null, errorKind: string | null, superseded = false) =>
+        this.usage
+          .create({
+            organizationId: actor.organizationId as string,
+            userId: actor.id,
+            keySource: source,
+            credentialId: credential.keyId,
+            provider,
+            model,
+            feature: opts.feature,
+            projectId: opts.projectId ?? null,
+            inputTokens: usage?.inputTokens ?? 0,
+            outputTokens: usage?.outputTokens ?? 0,
+            status,
+            errorKind,
+            superseded,
+            durationMs: Date.now() - started,
+          })
+          // Bookkeeping must never fail the request it describes.
+          .catch((e: unknown) => console.error("[ai] usage log failed:", e instanceof Error ? e.message : e));
+
+      try {
+        const { value, usage } = await call(
+          this.providers(provider),
+          credential.apiKey,
           model,
-          feature: opts.feature,
-          projectId: opts.projectId ?? null,
-          inputTokens: usage?.inputTokens ?? 0,
-          outputTokens: usage?.outputTokens ?? 0,
-          status,
-          errorKind,
-          durationMs: Date.now() - started,
-        })
-        // Bookkeeping must never fail the request it describes.
-        .catch((e: unknown) => console.error("[ai] usage log failed:", e instanceof Error ? e.message : e));
+          credential.baseUrl ? { baseUrl: credential.baseUrl } : {}
+        );
+        this.coolingUntil.delete(this.slot(credential));
+        await record("ok", usage, null);
+        // What the request really used (a retried reply counts both), taken from
+        // the person's balance now that it is known.
+        const tokensUsed = charge ? await charge.settle(usage.inputTokens + usage.outputTokens) : 0;
+        return { value, meta: { provider, model, source, creditsCharged: tokensUsed } };
+      } catch (err) {
+        const isChosen = credential === chosen;
+        if (isChosen) chosenError = err;
+        if (isLimit(err)) this.coolingUntil.set(this.slot(credential), Date.now() + COOL_OFF_MS[err.kind]);
 
-    try {
-      const { value, usage } = await call(
-        this.providers(credential.provider),
-        credential.apiKey,
-        model,
-        credential.baseUrl ? { baseUrl: credential.baseUrl } : {}
-      );
-      await record("ok", usage, null);
-      // What the request really used (a retried reply counts both), taken from
-      // the person's balance now that it is known.
-      const tokensUsed = charge ? await charge.settle(usage.inputTokens + usage.outputTokens) : 0;
-      return { value, meta: { ...ctx, creditsCharged: tokensUsed } };
-    } catch (err) {
-      const errorKind =
-        err instanceof UnusableReply ? err.errorKind : err instanceof AiProviderError ? err.kind : "unknown";
-      await record("error", err instanceof UnusableReply ? err.result : null, errorKind);
+        const mayMoveOn = canTryNext(err, isChosen) && (opts.canStartOver?.() ?? true);
+        if (mayMoveOn && isChosen && backups === null) queue.push(...(await loadBackups()));
+        const next = mayMoveOn ? queue[i + 1] : undefined;
 
-      const mapped = toRequestError(err, ctx);
-      console.warn(
-        `[ai] ${opts.feature} failed (${mapped.reason}) user=${actor.id} org=${actor.organizationId} ` +
-          `provider=${credential.provider} model=${model} source=${credential.source}` +
-          (mapped.provider ? ` status=${mapped.provider.status ?? "-"} detail=${mapped.provider.message}` : "")
-      );
-      throw mapped;
+        const errorKind =
+          err instanceof UnusableReply ? err.errorKind : err instanceof AiProviderError ? err.kind : "unknown";
+        await record("error", err instanceof UnusableReply ? err.result : null, errorKind, !!next);
+        const where = `provider=${provider} model=${model} key=${credential.keyId} source=${source}`;
+        if (next) {
+          console.warn(`[ai] ${opts.feature}: ${errorKind} on ${where}; trying ${next.provider} ${next.model}`);
+          continue;
+        }
+
+        // Out of options: say why the CHOSEN model failed, not the last backup.
+        const exhausted = mayMoveOn && chosenError !== undefined;
+        let mapped = exhausted ? toRequestError(chosenError, chosen) : toRequestError(err, credential);
+        if (exhausted && i > 0) {
+          const message = `${mapped.message} The backup models you starred couldn't run it either.`;
+          mapped = new AiRequestError(message, mapped.statusCode, mapped.reason, mapped.provider);
+        }
+        console.warn(
+          `[ai] ${opts.feature} failed (${mapped.reason}) user=${actor.id} org=${actor.organizationId} ${where}` +
+            (mapped.provider ? ` status=${mapped.provider.status ?? "-"} detail=${mapped.provider.message}` : "")
+        );
+        throw mapped;
+      }
     }
+  }
+
+  private slot(c: ResolvedCredential): string {
+    return `${c.keyId}:${c.model}`;
+  }
+
+  private isCooling(c: ResolvedCredential): boolean {
+    return (this.coolingUntil.get(this.slot(c)) ?? 0) > Date.now();
   }
 }

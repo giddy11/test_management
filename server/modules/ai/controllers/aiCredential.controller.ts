@@ -25,23 +25,48 @@ export function aiCredentialController(scope: AiKeyScope, service = AiCredential
       data: await service.list(req.user, scope),
     })),
 
+    keyUsage: handle(async (req) => ({
+      message: "AI key usage",
+      data: { usage: await service.keyUsage(req.user, scope, req.validated.query.since) },
+    })),
+
     models: handle(async (req) => ({
       message: "Models",
-      data: { models: await service.models(req.user, scope, req.validated.params.provider, req.validated.body) },
+      data: { models: await service.models(req.user, scope, req.validated.body) },
     })),
 
-    save: handle(async (req) => ({
-      message: "AI key saved",
-      data: await service.save(req.user, scope, req.validated.params.provider, req.validated.body),
+    savedModels: handle(async (req) => ({
+      message: "Models",
+      data: { models: await service.savedModels(req.user, scope, req.validated.params.id, req.validated.body) },
     })),
+
+    add: handle(async (req) => ({
+      message: "AI key saved",
+      data: await service.add(req.user, scope, req.validated.body),
+    })),
+
+    update: handle(async (req) => ({
+      message: "AI key saved",
+      data: await service.update(req.user, scope, req.validated.params.id, req.validated.body),
+    })),
+
+    setModel: handle(async (req) => ({
+      message: "Model switched",
+      data: await service.setModel(req.user, scope, req.validated.params.id, req.validated.body.model),
+    })),
+
+    setFavoriteModels: handle(async (req) => {
+      await service.setFavoriteModels(req.user, scope, req.validated.params.id, req.validated.body.models);
+      return { message: "Favourite models saved" };
+    }),
 
     activate: handle(async (req) => {
-      await service.activate(req.user, scope, req.validated.params.provider);
+      await service.activate(req.user, scope, req.validated.params.id);
       return { message: "AI key in use" };
     }),
 
     remove: handle(async (req) => {
-      await service.remove(req.user, scope, req.validated.params.provider);
+      await service.remove(req.user, scope, req.validated.params.id);
       return { message: "AI key removed" };
     }),
 

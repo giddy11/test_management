@@ -107,16 +107,36 @@ export interface AiModelInfo {
 }
 
 export interface AiCredential {
+  id: string
   provider: AiProviderId
   providerLabel: string
+  // The owner's own label, to tell several keys apart.
+  name: string | null
   model: string
   chatModel: string | null
   featureModels: Partial<Record<AiFeature, string>>
+  // Starred on this key: one-click switches, and listed first in model pickers.
+  favoriteModels: string[]
   baseUrl: string | null
   keyLast4: string
   isActive: boolean
   updatedAt: string
 }
+
+// What one model did on one saved key today.
+export interface AiKeyUsage {
+  keyId: string
+  model: string
+  requests: number
+  failed: number
+  tokens: number
+  lastUsedAt: string
+  // When it hit its quota or rate limit, unless it has answered since.
+  limitedAt: string | null
+}
+
+// Mirrors the limit in server/modules/ai/validators/ai.schema.ts.
+export const MAX_FAVORITE_MODELS = 8
 
 export interface AiCredentialList {
   // false when the server has no AI_KEYS_SECRET: keys can't be saved.
@@ -126,6 +146,7 @@ export interface AiCredentialList {
 
 export interface SaveAiKeyPayload {
   apiKey?: string
+  name?: string | null
   model: string
   chatModel?: string | null
   baseUrl?: string | null
@@ -313,6 +334,14 @@ export const formatTokens = (n: number) => `${n.toLocaleString("en-US")} token${
 
 export const featureLabel = (id: string | null) =>
   AI_FEATURES.find((f) => f.id === id)?.label ?? id ?? ""
+
+// How a saved key reads in lists and pickers. An unnamed key is just its
+// provider, unless there is another of that provider to tell it apart from.
+export function aiKeyLabel(key: AiCredential, all: AiCredential[]): string {
+  if (key.name) return `${key.providerLabel} · ${key.name}`
+  if (!all.some((k) => k.id !== key.id && k.provider === key.provider)) return key.providerLabel
+  return `${key.providerLabel} · ${key.keyLast4 ? `…${key.keyLast4}` : key.baseUrl}`
+}
 
 // Ollama Cloud — the default server when no address is given.
 export const OLLAMA_CLOUD = "https://ollama.com"

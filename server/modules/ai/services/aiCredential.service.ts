@@ -1,7 +1,8 @@
 // modules/ai/services/aiCredential.service.ts
 // Saved AI provider keys: saving (verified with the provider first), listing,
 // choosing the active one, pinning features to a model — and resolveFor, which
-// decides which key a request actually runs on.
+// decides which key a request actually runs on, with backupsFor for what to
+// try when that one has run out of quota.
 //
 // Two scopes share every method (and the same routes/controller):
 //   "org" — the organisation's keys, managed by holders of ai.managekeys;
@@ -25,7 +26,13 @@ import { AiCredentialRepository, type AiKeyOwner } from "../repositories/aiCrede
 import { toCredentialDTO, type AiCredentialListDTO } from "../dto/ai.dto";
 import type { AiFeature } from "../domain/features";
 import type { AiKeySource } from "../domain/aiErrors";
-import type { ListModelsBody, SaveCredentialBody } from "../validators/ai.schema";
+import { AiUsageRepository, type KeyUsageRow } from "../repositories/aiUsage.repository";
+import type {
+  AddCredentialBody,
+  ListModelsBody,
+  SavedKeyModelsBody,
+  UpdateCredentialBody,
+} from "../validators/ai.schema";
 
 const { AppError } = require("../../../shared/errors/AppError");
 const { can, assertPermission } = require("../../../shared/access/can");
@@ -41,6 +48,7 @@ const SCOPE_PERMISSION: Record<AiKeyScope, string> = { org: "ai.managekeys", own
 const MIN_HOSTED_KEY_LENGTH = 10;
 
 export interface ResolvedCredential {
+  keyId: string;
   apiKey: string;
   provider: AiProviderId;
   model: string;
@@ -72,7 +80,8 @@ export class AiCredentialService {
     private readonly providers: AiProviderResolver = providerFor,
     private readonly activity = ActivityService.Instance,
     private readonly secret: SecretConfig = env.ai,
-    private readonly allowPrivateServers: boolean = !env.isProduction
+    private readonly allowPrivateServers: boolean = !env.isProduction,
+    private readonly usageLog: AiUsageRepository = AiUsageRepository.Instance
   ) {}
 
   // ── Ownership ───────────────────────────────────────────────────────────────
@@ -150,33 +159,63 @@ export class AiCredentialService {
     return { storageReady: this.secret.configured, keys: rows.map(toCredentialDTO) };
   }
 
-  // Models for a typed key (to validate before saving), or for the saved key.
-  async models(actor: Actor, scope: AiKeyScope, provider: AiProviderId, body: ListModelsBody): Promise<AiModelInfo[]> {
+  // The owner's key with this id; someone else's id is simply not found.
+  private async existingKey(owner: AiKeyOwner, id: string): Promise<AiCredential> {
+    const row = await this.repo.findFor(owner, id);
+    if (!row) throw new AppError("That AI key is no longer saved", 404);
+    return row;
+  }
+
+  // Models for a typed key, to validate it before saving.
+  async models(actor: Actor, scope: AiKeyScope, body: ListModelsBody): Promise<AiModelInfo[]> {
+    this.ownerFor(actor, scope);
+    return this.modelsFor(body.provider, body.apiKey, this.serverFor(body.provider, body.baseUrl, null));
+  }
+
+  // Models for a saved key, or for a replacement typed over it.
+  async savedModels(actor: Actor, scope: AiKeyScope, id: string, body: SavedKeyModelsBody): Promise<AiModelInfo[]> {
     const owner = this.ownerFor(actor, scope);
-    const saved = await this.repo.findFor(owner, provider);
-    const baseUrl = this.serverFor(provider, body.baseUrl, saved?.baseUrl ?? null);
-    let apiKey = body.apiKey;
+    const saved = await this.existingKey(owner, id);
+    const baseUrl = this.serverFor(saved.provider, body.baseUrl, saved.baseUrl);
+    return this.modelsFor(saved.provider, body.apiKey ?? this.decrypt(owner, saved) ?? undefined, baseUrl);
+  }
+
+  private async modelsFor(provider: AiProviderId, apiKey: string | undefined, baseUrl: string | null) {
     if (apiKey === undefined) {
-      apiKey = saved ? this.decrypt(owner, saved) ?? undefined : undefined;
-      if (apiKey === undefined) {
-        const message = "Enter the API key to load its models.";
-        throw new AppError(message, 422, [{ field: "apiKey", message }]);
-      }
-    } else {
-      this.checkKeyShape(provider, apiKey);
+      const message = "Enter the API key to load its models.";
+      throw new AppError(message, 422, [{ field: "apiKey", message }]);
     }
+    // A blank Ollama key is allowed; hosted keys must look complete.
+    this.checkKeyShape(provider, apiKey);
     return this.withTiers(provider, await this.verify(provider, apiKey, baseUrl));
   }
 
-  async save(actor: Actor, scope: AiKeyScope, provider: AiProviderId, body: SaveCredentialBody) {
+  // Adds a key. A provider the owner already has a key for gets a second one.
+  async add(actor: Actor, scope: AiKeyScope, body: AddCredentialBody) {
     const owner = this.ownerFor(actor, scope);
+    return this.store(actor, scope, owner, body.provider, null, body);
+  }
+
+  async update(actor: Actor, scope: AiKeyScope, id: string, body: UpdateCredentialBody) {
+    const owner = this.ownerFor(actor, scope);
+    const existing = await this.existingKey(owner, id);
+    return this.store(actor, scope, owner, existing.provider, existing, body);
+  }
+
+  private async store(
+    actor: Actor,
+    scope: AiKeyScope,
+    owner: AiKeyOwner,
+    provider: AiProviderId,
+    existing: AiCredential | null,
+    body: UpdateCredentialBody
+  ) {
     if (!this.secret.configured) {
       throw new AppError(
         "AI keys can't be saved yet: the server has no AI_KEYS_SECRET set. Ask whoever runs ServiceDesk4u to add it.",
         503
       );
     }
-    const existing = await this.repo.findFor(owner, provider);
     const baseUrl = this.serverFor(provider, body.baseUrl, existing?.baseUrl ?? null);
 
     let apiKey = body.apiKey || undefined;
@@ -214,15 +253,17 @@ export class AiCredentialService {
       baseUrl,
       updatedById: actor.id,
     };
+    if (body.name !== undefined) values.name = body.name || null;
     if (apiKey !== undefined) {
       values.keyCiphertext = seal(apiKey, this.secret.keysSecret, this.contextOf(owner, provider));
       values.keyLast4 = apiKey.slice(-4);
     }
     const saved = await this.repo.save(
       owner,
+      existing?.id ?? null,
       values,
       makeActive,
-      this.audit(actor, scope, "ai_key.saved", `Saved the ${AI_PROVIDER_LABELS[provider]} AI key`, existing, {
+      this.audit(actor, scope, "ai_key.saved", `Saved the ${AI_PROVIDER_LABELS[provider]} AI key ending ${values.keyLast4 ?? existing?.keyLast4}`, existing, {
         provider,
         model: body.model,
         keyChanged: apiKey !== undefined,
@@ -231,25 +272,51 @@ export class AiCredentialService {
     return toCredentialDTO(saved);
   }
 
-  async activate(actor: Actor, scope: AiKeyScope, provider: AiProviderId): Promise<void> {
+  // The one-click switch: only the key's model changes.
+  async setModel(actor: Actor, scope: AiKeyScope, id: string, model: string) {
     const owner = this.ownerFor(actor, scope);
-    const row = await this.repo.findFor(owner, provider);
-    if (!row) throw new AppError("There is no saved key for that provider", 404);
+    const row = await this.existingKey(owner, id);
+    if (row.model === model) return toCredentialDTO(row);
+    const { provider, keyLast4 } = row;
+    const saved = await this.repo.save(
+      owner,
+      id,
+      { provider, model, updatedById: actor.id },
+      false,
+      this.audit(actor, scope, "ai_key.saved", `Switched the ${AI_PROVIDER_LABELS[provider]} AI key ending ${keyLast4} to ${model}`, row, {
+        provider,
+        model,
+        keyChanged: false,
+      })
+    );
+    return toCredentialDTO(saved);
+  }
+
+  async setFavoriteModels(actor: Actor, scope: AiKeyScope, id: string, models: string[]): Promise<void> {
+    const owner = this.ownerFor(actor, scope);
+    await this.existingKey(owner, id);
+    await this.repo.setFavoriteModels(owner, id, [...new Set(models)]);
+  }
+
+  async activate(actor: Actor, scope: AiKeyScope, id: string): Promise<void> {
+    const owner = this.ownerFor(actor, scope);
+    const row = await this.existingKey(owner, id);
+    const { provider, keyLast4 } = row;
     await this.repo.activate(
       owner,
-      provider,
-      this.audit(actor, scope, "ai_key.activated", `Switched AI to the ${AI_PROVIDER_LABELS[provider]} key`, row, { provider })
+      id,
+      this.audit(actor, scope, "ai_key.activated", `Switched AI to the ${AI_PROVIDER_LABELS[provider]} key ending ${keyLast4}`, row, { provider })
     );
   }
 
-  async remove(actor: Actor, scope: AiKeyScope, provider: AiProviderId): Promise<void> {
+  async remove(actor: Actor, scope: AiKeyScope, id: string): Promise<void> {
     const owner = this.ownerFor(actor, scope);
-    const row = await this.repo.findFor(owner, provider);
-    if (!row) throw new AppError("There is no saved key for that provider", 404);
+    const row = await this.existingKey(owner, id);
+    const { provider, keyLast4 } = row;
     await this.repo.remove(
       owner,
-      provider,
-      this.audit(actor, scope, "ai_key.removed", `Removed the ${AI_PROVIDER_LABELS[provider]} AI key`, row, { provider })
+      id,
+      this.audit(actor, scope, "ai_key.removed", `Removed the ${AI_PROVIDER_LABELS[provider]} AI key ending ${keyLast4}`, row, { provider })
     );
   }
 
@@ -258,12 +325,13 @@ export class AiCredentialService {
     actor: Actor,
     scope: AiKeyScope,
     feature: AiFeature,
-    target: { provider: AiProviderId; model: string } | null
+    target: { keyId: string; model: string } | null
   ): Promise<void> {
     const owner = this.ownerFor(actor, scope);
-    if (target && !(await this.repo.findFor(owner, target.provider))) {
-      const message = `Save a ${AI_PROVIDER_LABELS[target.provider]} key first.`;
-      throw new AppError(message, 422, [{ field: "provider", message }]);
+    const key = target ? await this.repo.findFor(owner, target.keyId) : null;
+    if (target && !key) {
+      const message = "Save that key first.";
+      throw new AppError(message, 422, [{ field: "keyId", message }]);
     }
     // What the feature ran on until now, so the log can show before → after.
     const previous = this.modelFor(await this.repo.listFor(owner), feature);
@@ -277,7 +345,7 @@ export class AiCredentialService {
         "ai_key.feature_model_set",
         target ? `Set the AI model for ${feature}` : `Reset the AI model for ${feature}`,
         null,
-        { feature, provider: target?.provider ?? null, model: target?.model ?? null, previous }
+        { feature, provider: key?.provider ?? null, model: target?.model ?? null, previous }
       )
     );
   }
@@ -288,6 +356,17 @@ export class AiCredentialService {
     if (pinned) return { provider: pinned.provider, model: pinned.featureModels[feature], pinned: true };
     const active = rows.find((r) => r.isActive);
     return active ? { provider: active.provider, model: active.model, pinned: false } : null;
+  }
+
+  // What ran on the owner's keys since `since` (the viewer's midnight): which
+  // models, how often, and whether one has hit its limit.
+  async keyUsage(actor: Actor, scope: AiKeyScope, since: Date): Promise<KeyUsageRow[]> {
+    const owner = this.ownerFor(actor, scope);
+    const ids = (await this.repo.listFor(owner)).map((r) => r.id);
+    if (ids.length === 0) return [];
+    // A day's view, whatever date is asked for.
+    const earliest = new Date(Date.now() - 2 * 86_400_000);
+    return this.usageLog.byKeyAndModel(ids, since > earliest ? since : earliest);
   }
 
   // ── Resolution ──────────────────────────────────────────────────────────────
@@ -317,6 +396,7 @@ export class AiCredentialService {
         }
         const featureModel = row === pinned && feature ? row.featureModels[feature] : null;
         return {
+          keyId: row.id,
           apiKey,
           provider: row.provider,
           // A feature pin is the whole choice: the separate chat model doesn't apply.
@@ -328,6 +408,32 @@ export class AiCredentialService {
       }
     }
     return null;
+  }
+
+  // What to try when `chosen` has run out of quota: the models its owner has
+  // starred, on the same key first and then on their other keys. Starring is
+  // the opt-in, so a key with nothing starred is never used this way. Backups
+  // stay with the same owner: a personal request never moves to the
+  // organisation's bill.
+  async backupsFor(actor: Actor, chosen: ResolvedCredential): Promise<ResolvedCredential[]> {
+    if (!this.secret.configured || !actor.organizationId) return [];
+    const owner: AiKeyOwner = { organizationId: actor.organizationId, userId: chosen.source === "user" ? actor.id : null };
+    const rows = await this.repo.listFor(owner);
+    const sameKeyFirst = [...rows].sort((a, b) => Number(b.id === chosen.keyId) - Number(a.id === chosen.keyId));
+    return sameKeyFirst.flatMap((row) => {
+      const models = (row.favoriteModels ?? []).filter((m) => !(row.id === chosen.keyId && m === chosen.model));
+      const apiKey = models.length ? this.decrypt(owner, row) : null;
+      if (apiKey === null) return [];
+      return models.map((model) => ({
+        keyId: row.id,
+        apiKey,
+        provider: row.provider,
+        model,
+        chatModel: null,
+        baseUrl: row.baseUrl,
+        source: chosen.source,
+      }));
+    });
   }
 
   async statusFor(actor: Actor, feature?: AiFeature): Promise<AiKeyStatus> {
