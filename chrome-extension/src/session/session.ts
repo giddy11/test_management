@@ -45,6 +45,7 @@ const FILTERS: [Filter, string, (e: SessionEvent) => boolean][] = [
 let s: ExploreSession;
 let video: VideoMeta | null = null; // the screen recording, if one was made
 let player: HTMLVideoElement | null = null;
+let stage: HTMLElement | null = null; // the player's place on the page
 let playing = 0; // which recording the player has loaded
 let filter: Filter = "all";
 const shotCache = new Map<string, Promise<SessionShot | undefined>>();
@@ -184,7 +185,16 @@ async function watchFrom(t: number): Promise<void> {
   if (playing !== at.n && !(await loadRecording(at.n))) return;
   player.currentTime = Math.max(0, at.seconds - LEAD_IN_SECONDS);
   void player.play().catch(() => undefined);
-  player.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  // Scrolled past the video: play it in the corner, so the timeline stays put.
+  const box = stage?.getBoundingClientRect();
+  if (box && (box.bottom < box.height / 2 || box.top > window.innerHeight - box.height / 2)) float(true);
+}
+
+// While it floats, its place on the page keeps its height, so nothing jumps.
+function float(on: boolean): void {
+  if (!stage || stage.classList.contains("floating") === on) return;
+  stage.style.height = on ? `${stage.offsetHeight}px` : "";
+  stage.classList.toggle("floating", on);
 }
 
 async function downloadVideo(): Promise<void> {
@@ -212,6 +222,21 @@ function videoBox(): HTMLElement | null {
   const bytes = recordings.reduce((n, r) => n + r.bytes, 0);
   const seconds = recordings.reduce((n, r) => n + recordingSeconds(r), 0);
   const shareBox = h("div", { class: "stack hidden" });
+  const close = h(
+    "button",
+    {
+      class: "small close",
+      title: "Close the small player",
+      onclick: () => {
+        player?.pause();
+        float(false);
+      },
+    },
+    "✕"
+  );
+  stage = h("div", { class: "stage" }, h("div", {}, player, close));
+  // Scrolled back up to its place: it goes back there.
+  new IntersectionObserver(([entry]) => entry!.intersectionRatio >= 0.5 && float(false), { threshold: 0.5 }).observe(stage);
   void loadRecording(recordings[0]!.n);
   return h(
     "div",
@@ -240,7 +265,7 @@ function videoBox(): HTMLElement | null {
         )
       )
     ),
-    player,
+    stage,
     shareBox,
     h("div", { class: "muted small" }, `Click a time in the timeline to watch from there. It's kept in this browser for your last ${KEEP_SESSIONS} sessions with a recording: download it to keep it, or share it to a project.`)
   );

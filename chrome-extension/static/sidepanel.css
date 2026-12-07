@@ -2,9 +2,6 @@ body { padding: 0 12px 24px; }
 .top { position: sticky; top: 0; background: var(--bg); padding: 10px 0; z-index: 2; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
 main { display: flex; flex-direction: column; gap: 10px; }
 
-.guide-row { display: flex; flex-direction: column; gap: 2px; text-align: left; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); cursor: pointer; }
-.guide-row:hover { border-color: var(--brand); }
-
 .progress { height: 6px; border-radius: 999px; background: var(--bg-soft); overflow: hidden; display: flex; }
 .progress .done { background: var(--ok); }
 .progress .issue { background: var(--bad); }

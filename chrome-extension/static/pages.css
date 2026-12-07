@@ -52,6 +52,13 @@ code { font: 12px ui-monospace, Consolas, monospace; background: var(--bg-soft);
 .case-card.saved { border-color: var(--ok); }
 
 /* The screen recording of a testing session (session.html) */
-.video-box { position: sticky; top: 58px; z-index: 2; background: var(--bg); display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--border); }
-.video-box .player { width: 100%; max-height: 300px; background: #000; border-radius: var(--radius); }
+/* The video scrolls with the page. A time clicked further down the timeline
+   plays it small in the corner (.floating), so it never covers the page. */
+.video-box { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.stage { scroll-margin-top: 66px; }
+.stage .player { display: block; width: 100%; max-height: 300px; background: #000; border-radius: var(--radius); }
+.stage .close { display: none; }
+.stage.floating > div { position: fixed; right: 16px; bottom: 16px; z-index: 5; width: min(340px, 60vw); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 28px rgb(0 0 0 / 0.45); }
+.stage.floating .player { max-height: 200px; }
+.stage.floating .close { display: inline-flex; position: absolute; top: 6px; right: 6px; }
 .ev .at.seek { cursor: pointer; color: var(--brand); text-decoration: underline; }

@@ -106,6 +106,12 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-weight: 600;
 label.field > span.hint { font-weight: 400; color: var(--muted); }
 
 .card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); padding: 10px 12px; }
+/* A ticket, run or guide in a list. It's a button, so undo the centring and
+   one-line text buttons get, or long lines spill out of the box. */
+.guide-row { display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left; white-space: normal; overflow-wrap: anywhere; width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); cursor: pointer; }
+.guide-row:hover { border-color: var(--brand); }
+.guide-row > .badge { align-self: flex-start; }
+.guide-row .row > .badge { flex: none; }
 .soft { background: var(--bg-soft); }
 .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: var(--bg-soft); color: var(--muted); border: 1px solid var(--border); }
 .badge.test { background: var(--test); border-color: var(--test); color: #fff; }
