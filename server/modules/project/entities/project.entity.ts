@@ -44,6 +44,9 @@ export interface Project {
   // Attached by ProjectService.fetchProjects — not a column. The project's
   // testing guides at a glance (see ProjectRepository.guideSummaries).
   guideSummary?: import("../repositories/project.repository").ProjectGuideSummary | null;
+  // Attached by ProjectService.fetchProjects — not a column. Open work and
+  // the last activity (see ProjectRepository.pulses).
+  pulse?: import("../repositories/project.repository").ProjectPulse;
 }
 
 const Project = new EntitySchema<Project>({

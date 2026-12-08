@@ -200,6 +200,34 @@ export const testCaseDraftSchema = z.object({
 
 export type TestCaseDraftBody = z.infer<typeof testCaseDraftSchema>["body"];
 
+// "Explain this failure" in the request inspector: one request from a browser
+// log, with the errors after it, the other requests around it and the steps.
+// Bodies are the extension's short copies (3,000 characters at most).
+export const failureExplainSchema = z.object({
+  body: z.object({
+    projectId: z.string().uuid(),
+    request: z.object({
+      method: z.string().trim().min(1).max(16),
+      url: z.string().trim().min(1).max(600),
+      status: z.number().int().min(0).max(999),
+      ms: z.number().int().min(0).max(10_000_000),
+      error: optionalText(300),
+      sent: z.string().max(4000).optional(),
+      sentCut: z.boolean().optional(),
+      answer: z.string().max(4000).optional(),
+      answerCut: z.boolean().optional(),
+    }),
+    consoleErrors: z.array(z.string().trim().max(1500)).max(8).optional(),
+    otherRequests: z.array(z.string().trim().max(300)).max(20).optional(),
+    steps: z.array(z.string().trim().max(300)).max(20).optional(),
+    ticket: z.object({ title: optionalText(200), description: optionalText(3000) }).optional(),
+    page: optionalText(500),
+    browser: optionalText(255),
+  }),
+});
+
+export type FailureExplainBody = z.infer<typeof failureExplainSchema>["body"];
+
 // "Run with AI" in the browser extension: one action of the agent that carries
 // out a test case in the tester's tab. Sized to fit the API's 1 MB body limit:
 // the page outline, one screenshot and the actions so far.

@@ -21,6 +21,39 @@ export interface ProjectGuideSummary {
   lastActivityAt: Date | null; // the latest tick on any of them
 }
 
+// What is happening in a project right now, for the projects list: the open
+// work in each area, and the last time anyone touched it. Counts follow the
+// same "pending" rules as the project's tab counts.
+export interface ProjectPulse {
+  openBugs: number;
+  criticalBugs: number; // open and Critical
+  myBugs: number; // open and assigned to the viewer
+  openTickets: number;
+  newTickets: number; // logged, nobody has acknowledged them yet
+  openRequests: number;
+  newRequests: number; // not reviewed yet
+  runsInProgress: number; // the ones the viewer may see
+  lastActivityAt: Date | null;
+}
+
+export const EMPTY_PULSE: ProjectPulse = {
+  openBugs: 0,
+  criticalBugs: 0,
+  myBugs: 0,
+  openTickets: 0,
+  newTickets: 0,
+  openRequests: 0,
+  newRequests: 0,
+  runsInProgress: 0,
+  lastActivityAt: null,
+};
+
+// Kept in step with OPEN_BUG_STATUSES (bug.repository), OPEN_FEEDBACK_STATUSES
+// (feedback.repository) and OPEN_FEATURE_REQUEST_STATUSES (featureRequest.repository).
+const OPEN_BUGS = ["Open", "In Progress", "Reopened"];
+const OPEN_TICKETS = ["logged", "acknowledged", "assigned", "investigating", "resolved"];
+const OPEN_REQUESTS = ["new", "under_review", "planned", "in_progress", "ready_for_review"];
+
 export interface FetchProjectsParams {
   organizationId?: string;
   page?: number;
@@ -49,12 +82,38 @@ export class ProjectRepository {
     restrictedUserId,
   }: FetchProjectsParams) {
     const offset = getOffset(page, limit);
+    const qb = this.filteredQuery({ organizationId, search, restrictedUserId }).skip(offset).take(limit);
+
+    const total = page === 1 ? await qb.getCount() : 0;
+    const data = await qb.getMany();
+    await this.attachSuiteCounts(data);
+
+    return { data, meta: buildMeta(page, limit, total, data.length) };
+  }
+
+  // Every project the viewer can see (no paging), newest first — for the
+  // projects list, which sorts and filters by each project's pulse.
+  async fetchAllFiltered(params: Omit<FetchProjectsParams, "page" | "limit">): Promise<Project[]> {
+    return this.filteredQuery(params).getMany();
+  }
+
+  async attachSuiteCounts(data: Project[]): Promise<void> {
+    if (!data.length) return;
+    const counts: { project_id: string; count: number }[] = await AppDataSource.query(
+      `SELECT project_id, COUNT(*)::int AS count FROM test_suites WHERE project_id = ANY($1::uuid[]) AND deleted_at IS NULL GROUP BY project_id`,
+      [data.map((p) => p.id)]
+    );
+    const countMap = new Map(counts.map((r) => [r.project_id, r.count]));
+    data.forEach((p) => {
+      p.suiteCount = countMap.get(p.id) ?? 0;
+    });
+  }
+
+  private filteredQuery({ organizationId, search, restrictedUserId }: Omit<FetchProjectsParams, "page" | "limit">) {
     const qb = this.repo
       .createQueryBuilder("project")
       .where("project.deleted_at IS NULL")
-      .orderBy("project.createdAt", "DESC")
-      .skip(offset)
-      .take(limit);
+      .orderBy("project.createdAt", "DESC");
 
     if (organizationId) {
       qb.andWhere("project.organization_id = :organizationId", { organizationId }); // indexed
@@ -79,23 +138,99 @@ export class ProjectRepository {
         { restrictedUserId }
       );
     }
+    return qb;
+  }
 
-    const total = page === 1 ? await qb.getCount() : 0;
-    const data = await qb.getMany();
-
-    if (data.length > 0) {
-      const ds = this.repo.manager.connection;
-      const counts: { project_id: string; count: number }[] = await ds.query(
-        `SELECT project_id, COUNT(*)::int AS count FROM test_suites WHERE project_id = ANY($1::uuid[]) AND deleted_at IS NULL GROUP BY project_id`,
-        [data.map((p) => p.id)]
+  // Each project's pulse, one query for all of them. Tickets follow the
+  // product-side rule (a client company's ticket shows once escalated). Runs
+  // in progress follow the Runs tab: everyone's in the projects listed in
+  // allRunsProjectIds (the viewer sees every project, or leads it), otherwise
+  // only runs the viewer started or recorded a result in. Projects with
+  // nothing at all are absent from the map.
+  async pulses(
+    projectIds: string[],
+    viewerId: string,
+    allRunsProjectIds: string[]
+  ): Promise<Map<string, ProjectPulse>> {
+    if (!projectIds.length) return new Map();
+    const rows: (Omit<ProjectPulse, "lastActivityAt"> & { projectId: string; lastActivityAt: Date | null })[] =
+      await AppDataSource.query(
+        `WITH b AS (
+           SELECT project_id,
+             count(*) FILTER (WHERE status::text = ANY($4::text[]))::int AS open,
+             count(*) FILTER (WHERE status::text = ANY($4::text[]) AND severity::text = 'Critical')::int AS critical,
+             count(*) FILTER (WHERE status::text = ANY($4::text[]) AND assigned_to_id = $2)::int AS mine,
+             max(GREATEST(created_at, COALESCE(status_updated_at, created_at))) AS last_at
+           FROM bugs
+           WHERE project_id = ANY($1::uuid[]) AND deleted_at IS NULL
+           GROUP BY project_id
+         ),
+         t AS (
+           SELECT project_id,
+             count(*) FILTER (WHERE status = ANY($5::text[]))::int AS open,
+             count(*) FILTER (WHERE status = 'logged')::int AS fresh,
+             max(GREATEST(created_at, COALESCE(status_updated_at, created_at))) AS last_at
+           FROM feedback
+           WHERE project_id = ANY($1::uuid[]) AND deleted_at IS NULL
+             AND (client_company_id IS NULL OR support_status = 'escalated')
+           GROUP BY project_id
+         ),
+         f AS (
+           SELECT project_id,
+             count(*) FILTER (WHERE status::text = ANY($6::text[]))::int AS open,
+             count(*) FILTER (WHERE status::text = 'new')::int AS fresh,
+             max(GREATEST(created_at, COALESCE(status_updated_at, created_at))) AS last_at
+           FROM feature_requests
+           WHERE project_id = ANY($1::uuid[]) AND deleted_at IS NULL
+           GROUP BY project_id
+         ),
+         r AS (
+           SELECT run.project_id,
+             count(*) FILTER (WHERE run.status::text = 'in_progress' AND (
+               run.project_id = ANY($3::uuid[]) OR run.created_by_id = $2 OR EXISTS (
+                 SELECT 1 FROM test_run_results res
+                 WHERE res.run_id = run.id AND res.executed_by_id = $2 AND res.status IS NOT NULL
+               )
+             ))::int AS in_progress,
+             max(run.created_at) AS last_at
+           FROM test_runs run
+           WHERE run.project_id = ANY($1::uuid[])
+           GROUP BY run.project_id
+         ),
+         rr AS (
+           SELECT run.project_id, max(res.executed_at) AS last_at
+           FROM test_run_results res
+           JOIN test_runs run ON run.id = res.run_id
+           WHERE run.project_id = ANY($1::uuid[]) AND res.executed_at IS NOT NULL
+           GROUP BY run.project_id
+         ),
+         g AS (
+           SELECT gd.project_id, max(c.updated_at) AS last_at
+           FROM test_guide_checks c
+           JOIN test_guides gd ON gd.id = c.guide_id AND gd.deleted_at IS NULL
+           WHERE gd.project_id = ANY($1::uuid[])
+           GROUP BY gd.project_id
+         )
+         SELECT p.id AS "projectId",
+           COALESCE(b.open, 0) AS "openBugs",
+           COALESCE(b.critical, 0) AS "criticalBugs",
+           COALESCE(b.mine, 0) AS "myBugs",
+           COALESCE(t.open, 0) AS "openTickets",
+           COALESCE(t.fresh, 0) AS "newTickets",
+           COALESCE(f.open, 0) AS "openRequests",
+           COALESCE(f.fresh, 0) AS "newRequests",
+           COALESCE(r.in_progress, 0) AS "runsInProgress",
+           GREATEST(b.last_at, t.last_at, f.last_at, r.last_at, rr.last_at, g.last_at) AS "lastActivityAt"
+         FROM unnest($1::uuid[]) AS p(id)
+         LEFT JOIN b ON b.project_id = p.id
+         LEFT JOIN t ON t.project_id = p.id
+         LEFT JOIN f ON f.project_id = p.id
+         LEFT JOIN r ON r.project_id = p.id
+         LEFT JOIN rr ON rr.project_id = p.id
+         LEFT JOIN g ON g.project_id = p.id`,
+        [projectIds, viewerId, allRunsProjectIds, OPEN_BUGS, OPEN_TICKETS, OPEN_REQUESTS]
       );
-      const countMap = new Map(counts.map((r) => [r.project_id, r.count]));
-      data.forEach((p) => {
-        p.suiteCount = countMap.get(p.id) ?? 0;
-      });
-    }
-
-    return { data, meta: buildMeta(page, limit, total, data.length) };
+    return new Map(rows.map(({ projectId, ...pulse }) => [projectId, { ...pulse, lastActivityAt: pulse.lastActivityAt ?? null }]));
   }
 
   // Guide counts and step results per project. Drafts count only where the

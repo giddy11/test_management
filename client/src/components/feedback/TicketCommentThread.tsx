@@ -4,7 +4,7 @@
 // so the server can enforce staff/tier access rules and the submitter's
 // email+code credential before anything is ever written.
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
-import { FileText, Paperclip, PlayCircle, Reply, Send, X } from "lucide-react"
+import { FileText, Network, Paperclip, PlayCircle, Reply, Send, X } from "lucide-react"
 import { toast } from "sonner"
 import { ATTACHMENT_ACCEPT } from "@/lib/attachments"
 import { Button } from "@/components/ui/button"
@@ -22,9 +22,11 @@ import { useUsers } from "@/hooks/useUsers"
 import { useAuth } from "@/contexts/AuthContext"
 import { ApiError } from "@/transport/http"
 import { groupIntoThreads } from "@/lib/commentThreads"
+import { isBrowserLogFile } from "@/lib/browserLog"
 import type { FeedbackComment, FeedbackCommentAttachment } from "@/types/feedback.types"
 
 const SessionReplayDialog = lazy(() => import("@/components/bugs/SessionReplayDialog"))
+const BrowserLogDialog = lazy(() => import("@/components/browserLog/BrowserLogDialog"))
 
 const MAX_ATTACHMENTS = 5
 const MAX_FILE_MB = 25
@@ -49,10 +51,12 @@ function AttachmentChip({
   attachment,
   apiPath,
   onWatchReplay,
+  onInspectLog,
 }: {
   attachment: FeedbackCommentAttachment
   apiPath: string
   onWatchReplay: () => void
+  onInspectLog: () => void
 }) {
   if (attachment.mimeType?.startsWith("image/")) {
     return (
@@ -88,6 +92,20 @@ function AttachmentChip({
       </button>
     )
   }
+  if (isBrowserLogFile(attachment.name)) {
+    return (
+      <button
+        type="button"
+        onClick={onInspectLog}
+        className="flex items-center gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-500/20 dark:text-sky-400"
+        data-cy="inspect-browser-log"
+      >
+        <Network className="size-4 shrink-0" />
+        <span>Inspect browser log</span>
+        {attachment.bytes != null && <span className="font-normal text-muted-foreground">{formatBytes(attachment.bytes)}</span>}
+      </button>
+    )
+  }
   return (
     <FileLink
       fileName={attachment.name ?? ""}
@@ -118,6 +136,7 @@ function CommentRow({
   isMine,
   onReply,
   onWatchReplay,
+  onInspectLog,
 }: {
   feedbackId: string
   support: boolean
@@ -125,6 +144,7 @@ function CommentRow({
   isMine: boolean
   onReply: () => void
   onWatchReplay: (apiPath: string, title: string) => void
+  onInspectLog: (apiPath: string, title: string) => void
 }) {
   return (
     <div className="flex items-start gap-3">
@@ -158,6 +178,7 @@ function CommentRow({
                   attachment={a}
                   apiPath={apiPath}
                   onWatchReplay={() => onWatchReplay(apiPath, a.name ?? "Session replay")}
+                  onInspectLog={() => onInspectLog(apiPath, a.name ?? "browser-log.txt")}
                 />
               )
             })}
@@ -171,7 +192,19 @@ function CommentRow({
   )
 }
 
-export function TicketCommentThread({ feedbackId, support = false }: { feedbackId: string; support?: boolean }) {
+// projectId and ticket: for "Explain this failure" in an attached browser log
+// or replay (the AI request is made in the ticket's project).
+export function TicketCommentThread({
+  feedbackId,
+  support = false,
+  projectId,
+  ticket,
+}: {
+  feedbackId: string
+  support?: boolean
+  projectId?: string
+  ticket?: { title?: string; description?: string }
+}) {
   const { user } = useAuth()
 
   const { data: comments, isLoading, isError } = useFeedbackCommentThread(feedbackId)
@@ -197,6 +230,7 @@ export function TicketCommentThread({ feedbackId, support = false }: { feedbackI
   const [replyTo, setReplyTo] = useState<FeedbackComment | null>(null)
   const [mentionedIds, setMentionedIds] = useState<string[]>([])
   const [watchingReplay, setWatchingReplay] = useState<{ apiPath: string; title: string } | null>(null)
+  const [inspectingLog, setInspectingLog] = useState<{ apiPath: string; title: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -271,6 +305,7 @@ export function TicketCommentThread({ feedbackId, support = false }: { feedbackI
               isMine={root.authorType === "staff" && root.authorId === user?.id}
               onReply={() => setReplyTo(root)}
               onWatchReplay={(apiPath, title) => setWatchingReplay({ apiPath, title })}
+              onInspectLog={(apiPath, title) => setInspectingLog({ apiPath, title })}
             />
             <CollapsibleReplies
               replies={replies}
@@ -283,6 +318,7 @@ export function TicketCommentThread({ feedbackId, support = false }: { feedbackI
                   isMine={r.authorType === "staff" && r.authorId === user?.id}
                   onReply={() => setReplyTo(r)}
                   onWatchReplay={(apiPath, title) => setWatchingReplay({ apiPath, title })}
+                  onInspectLog={(apiPath, title) => setInspectingLog({ apiPath, title })}
                 />
               )}
             />
@@ -356,10 +392,21 @@ export function TicketCommentThread({ feedbackId, support = false }: { feedbackI
         </div>
       </div>
 
+      {inspectingLog && (
+        <Suspense fallback={null}>
+          <BrowserLogDialog
+            source={{ apiPath: inspectingLog.apiPath }}
+            origin={{ projectId, ticket }}
+            title={inspectingLog.title}
+            onOpenChange={(o) => !o && setInspectingLog(null)}
+          />
+        </Suspense>
+      )}
       {watchingReplay && (
         <Suspense fallback={null}>
           <SessionReplayDialog
             replay={{ apiPath: watchingReplay.apiPath }}
+            origin={{ projectId, ticket }}
             title={watchingReplay.title}
             onOpenChange={(o) => !o && setWatchingReplay(null)}
           />

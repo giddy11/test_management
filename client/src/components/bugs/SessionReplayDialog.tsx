@@ -1,7 +1,8 @@
 // components/bugs/SessionReplayDialog.tsx — plays a session-replay.zip that the
 // Chrome extension attached to a bug: what was on screen and what the reporter
 // did in the 30–60 seconds before they reported it, with the steps, console
-// errors and failed requests alongside. Click one to jump to that moment.
+// errors and requests alongside. Click one to jump to that moment; a request
+// also opens below the player with what it sent and got back.
 // Loaded lazily: rrweb-player is only fetched when someone opens a replay.
 import { useEffect, useMemo, useRef, useState } from "react"
 import Player from "rrweb-player"
@@ -12,13 +13,16 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { InlineLoader } from "@/components/shared/PageLoader"
 import { BugAttachmentEndpoints } from "@/endpoints/bug.endpoints"
 import { readZipEntry } from "@/lib/zipReader"
+import { errorsAfter, fromPageLog, type LogConsole, type LogRequest, type LogStep } from "@/lib/browserLog"
+import { RequestDetail } from "@/components/browserLog/RequestDetail"
+import { InspectorContext, type LogOrigin } from "@/components/browserLog/inspectorContext"
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
 
 interface PageLog {
-  console: { t: number; level: string; message: string }[]
-  network: { t: number; method: string; url: string; status: number; ms?: number; error?: string; response?: string; responseCut?: boolean }[]
-  steps: { t: number; text: string }[]
+  console: LogConsole[]
+  network: LogRequest[]
+  steps: LogStep[]
 }
 
 interface Moment {
@@ -26,6 +30,7 @@ interface Moment {
   kind: "step" | "error" | "request"
   text: string
   detail?: string
+  request?: LogRequest
 }
 
 // Which attachment to play: downloaded through the API (signed in) using either
@@ -36,11 +41,13 @@ type ReplayRef =
 
 interface Props {
   replay: ReplayRef | null
+  /** The bug or ticket it's attached to, for "Explain this failure". */
+  origin?: LogOrigin
   title: string
   onOpenChange: (open: boolean) => void
 }
 
-export default function SessionReplayDialog({ replay, title, onOpenChange }: Props) {
+export default function SessionReplayDialog({ replay, title, origin, onOpenChange }: Props) {
   return (
     <Dialog open={Boolean(replay)} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-6xl">
@@ -50,13 +57,13 @@ export default function SessionReplayDialog({ replay, title, onOpenChange }: Pro
             {title ? `${title} · ` : ""}What the reporter saw and did, recorded by the ServiceDesk4u browser extension. Typed text is hidden.
           </DialogDescription>
         </DialogHeader>
-        {replay && <ReplayBody replay={replay} />}
+        {replay && <ReplayBody replay={replay} origin={origin} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function ReplayBody({ replay }: { replay: ReplayRef }) {
+function ReplayBody({ replay, origin }: { replay: ReplayRef; origin?: LogOrigin }) {
   const [data, setData] = useState<{ events: eventWithTime[]; log: PageLog | null } | null>(null)
   const [error, setError] = useState("")
   const path = "apiPath" in replay ? replay.apiPath : BugAttachmentEndpoints.filePath(replay.bugId, replay.attachmentId)
@@ -87,13 +94,15 @@ function ReplayBody({ replay }: { replay: ReplayRef }) {
 
   if (error) return <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
   if (!data) return <InlineLoader className="py-16" />
-  return <ReplayPlayer events={data.events} log={data.log} />
+  return <ReplayPlayer events={data.events} log={data.log} origin={origin} />
 }
 
-function ReplayPlayer({ events, log }: { events: eventWithTime[]; log: PageLog | null }) {
+function ReplayPlayer({ events, log, origin }: { events: eventWithTime[]; log: PageLog | null; origin?: LogOrigin }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const playerRef = useRef<Player | null>(null)
   const [offset, setOffset] = useState(0)
+  const [inspected, setInspected] = useState<LogRequest | null>(null)
+  const fullLog = useMemo(() => (log ? fromPageLog(log) : null), [log])
   const start = events[0]!.timestamp
   const end = events[events.length - 1]!.timestamp
 
@@ -107,6 +116,7 @@ function ReplayPlayer({ events, log }: { events: eventWithTime[]; log: PageLog |
         kind: "request" as const,
         text: `${n.method} ${n.url.replace(/^https?:\/\/[^/]+/, "")} → ${n.status || "no response"}${n.ms != null ? ` (${n.ms}ms)` : ""}`,
         detail: n.response ? `${n.response}${n.responseCut ? " …" : ""}` : n.error,
+        request: n,
       })),
     ]
       .filter((m) => m.t >= start - 1000 && m.t <= end + 1000)
@@ -146,11 +156,15 @@ function ReplayPlayer({ events, log }: { events: eventWithTime[]; log: PageLog |
           <button
             key={`${m.t}-${i}`}
             type="button"
-            title="Jump here"
-            onClick={() => playerRef.current?.goto(Math.max(0, m.t - start - 1500), true)}
+            title={m.request ? "Jump here and see what it sent and got back" : "Jump here"}
+            onClick={() => {
+              playerRef.current?.goto(Math.max(0, m.t - start - 1500), true)
+              if (m.request) setInspected(m.request)
+            }}
             className={cn(
               "flex w-full items-start gap-2 border-b px-3 py-2 text-left text-xs last:border-b-0 hover:bg-muted/60",
               i === current && "bg-primary/10",
+              m.request && m.request === inspected && "ring-1 ring-inset ring-primary",
               m.kind === "error" && "text-destructive",
               m.kind === "request" && "text-amber-600 dark:text-amber-400"
             )}
@@ -170,6 +184,13 @@ function ReplayPlayer({ events, log }: { events: eventWithTime[]; log: PageLog |
           </button>
         ))}
       </div>
+      {inspected && fullLog && (
+        <div className="rounded-md border p-3 lg:col-span-2" data-cy="replay-request-detail">
+          <InspectorContext.Provider value={{ ...origin, log: fullLog }}>
+            <RequestDetail key={`${inspected.t}-${inspected.url}`} r={inspected} errors={errorsAfter(fullLog, inspected)} />
+          </InspectorContext.Provider>
+        </div>
+      )}
     </div>
   )
 }

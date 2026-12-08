@@ -80,5 +80,13 @@ export const fetchProjectsSchema = z.object({
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(20),
     search: z.string().optional(),
+    // How the projects list is ordered and narrowed (ProjectService.fetchProjects).
+    sort: z.enum(["attention", "activity", "name", "newest"]).default("newest"),
+    show: z.enum(["all", "attention", "quiet"]).default("all"),
+    // The viewer's pinned projects (kept in their browser), listed first.
+    pinned: z
+      .string()
+      .optional()
+      .transform((s) => (s ? s.split(",").filter((id) => z.string().uuid().safeParse(id).success).slice(0, 50) : [])),
   }),
 });

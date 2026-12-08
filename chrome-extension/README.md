@@ -24,7 +24,7 @@ New in v4:
 - **It picks the project for you, and warns about the wrong one.** On every page that files something, the project is picked by itself: first a project that lists the site (team leads add a project's websites on its page in the web app), then the one you last used on that site, then the project the site's recent bugs were filed in. If you pick a project that lists other websites, a warning says so, and **Create bug**, **File bugs** and **Save test case** ask before going ahead. See [Which project](#which-project).
 - **Run a test case with AI.** In the Runs tab, **🤖 Run with AI** has an AI agent carry out the case on the page in front of you, clicking, typing and choosing like a tester, and say whether it passed. You watch it work, it asks before anything that can't be undone, and you decide whether to save its verdict. See [Running a case with AI](#running-a-case-with-ai).
 
-**Status:** v0.3.4. v0.3.0 was submitted to the Chrome Web Store. 0.3.4 is the next upload, to both stores, and has everything since:
+**Status:** v0.3.5. 0.3.4 is published in the Chrome Web Store. 0.3.5 is the next upload, to both stores, and has everything since 0.3.0:
 - Microsoft Edge (see [Microsoft Edge](#microsoft-edge)).
 - **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first. It waits up to 3 minutes for each action and shows the wait.
 - The session replay from the moment recording was turned on (surviving page loads, reset when the site is turned off), and response bodies in the browser log.
@@ -34,6 +34,7 @@ New in v4:
 - **New in 0.3.2:** a tab's log and replay are thrown away when it moves to another site, so one website's activity can't be attached to a report about another; and a shorter Settings page for customers, with a Back button. Also in 0.3.2: signed in on the website, signed in here, with nothing to click (see [Signing in by itself](#signing-in-by-itself)). Needs the web app deployed with `VITE_CHROME_EXTENSION_IDS` set. Signing out also ends the session on the server, not only in the browser; for an extension that sat idle that needs the server's `POST /api/v1/auth/logout` accepting the refresh token alone. 0.3.1 has none of this, so replace it wherever it was uploaded.
 - **New in 0.3.3:** a session's video no longer stays pinned over the page (a time clicked further down the timeline plays it small in the corner), and long text stays inside the ticket, run and guide cards.
 - **New in 0.3.4:** the browser log also keeps what each request sent, with sensitive fields hidden.
+- **0.3.5:** the same code as 0.3.4 under a new version number.
 
 (Versions 0.4.0–0.4.2 were built while this was in progress but never uploaded; the numbering went back to 0.3.1 so the stores get the next number after 0.3.0.)
 

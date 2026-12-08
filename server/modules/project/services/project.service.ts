@@ -1,7 +1,8 @@
 // modules/project/services/project.service.ts
 import { PlanLimitsService } from "../../subscription/services/planLimits.service";
 import { Project } from "../entities/project.entity";
-import { ProjectRepository } from "../repositories/project.repository";
+import { EMPTY_PULSE, ProjectRepository, type ProjectPulse } from "../repositories/project.repository";
+import { arrangeProjects, overviewOf, type ProjectShow, type ProjectSort } from "../domain/projectPulse";
 import {
   ProjectMemberRepository,
   MemberInput,
@@ -17,6 +18,7 @@ const { AppError } = require("../../../shared/errors/AppError");
 const { ProjectMemberRole } = require("../../../config/constants");
 const { can, assertPermission } = require("../../../shared/access/can");
 const { seesAllProjects } = require("../../../shared/access/scope");
+const { buildMetaFromTotal } = require("../../../shared/pagination/paginate");
 
 // What a person can be IN one project — see ProjectService.getProjectRole.
 export const ProjectRole = { LEAD: "lead", MEMBER: "member", VIEWER: "viewer" } as const;
@@ -144,11 +146,27 @@ export class ProjectService {
     }
   }
 
-  async fetchProjects(actor: Actor, params: Record<string, unknown>) {
-    const result = await this.projectRepo.fetchPaginated({
-      ...params,
+  // The projects list: every project the viewer can see gets its pulse (open
+  // bugs, tickets, requests, runs, last activity), so the list can be ranked
+  // and narrowed by what is happening, with pinned projects first, and the
+  // whole portfolio summed up in meta.overview. Only the page shown gets
+  // suite counts and guide summaries.
+  async fetchProjects(
+    actor: Actor,
+    {
+      page = 1,
+      limit = 20,
+      search,
+      sort = "newest",
+      show = "all",
+      pinned = [],
+    }: { page?: number; limit?: number; search?: string; sort?: ProjectSort; show?: ProjectShow; pinned?: string[] }
+  ) {
+    const seesAll = seesAllProjects(actor);
+    const all: Project[] = await this.projectRepo.fetchAllFiltered({
       organizationId: actor.organizationId,
-      restrictedUserId: seesAllProjects(actor) ? undefined : actor.id,
+      search,
+      restrictedUserId: seesAll ? undefined : actor.id,
     });
 
     // Lets a client-side picker (e.g. the Contact support widget) know which
@@ -156,24 +174,42 @@ export class ProjectService {
     const isPlatformManager = can(actor, "project.manageall");
     const leadProjectIds = isPlatformManager
       ? null
-      : new Set(await this.memberRepo.findLeadProjectIds(actor.id));
-    result.data.forEach((p: Project) => {
+      : new Set<string>(await this.memberRepo.findLeadProjectIds(actor.id));
+    all.forEach((p) => {
       p.canManage = isPlatformManager || (leadProjectIds?.has(p.id) ?? false);
     });
 
+    const ids = all.map((p) => p.id);
+    // Same rule as the Runs tab: everyone's runs for org-wide viewers and the
+    // project's lead, otherwise only the viewer's own.
+    const allRunsProjectIds = seesAll ? ids : ids.filter((id) => leadProjectIds?.has(id));
+    const pulses: Map<string, ProjectPulse> = await this.projectRepo.pulses(ids, actor.id, allRunsProjectIds);
+    all.forEach((p) => {
+      p.pulse = pulses.get(p.id) ?? { ...EMPTY_PULSE };
+    });
+
+    const now = Date.now();
+    const pulsed = all as (Project & { pulse: ProjectPulse })[];
+    const overview = overviewOf(pulsed, now);
+    const arranged = arrangeProjects(pulsed, { sort, show, pinned }, now);
+    const data = arranged.slice((page - 1) * limit, page * limit);
+    const meta = { ...buildMetaFromTotal(page, limit, arranged.length), overview };
+
+    if (!data.length) return { data, meta };
+    await this.projectRepo.attachSuiteCounts(data);
+
     // Each card's testing guides: counts and step results. Drafts count only
     // where this viewer may see them (their own, or all in projects they manage).
-    if (!result.data.length) return result;
     const guides: Map<string, unknown> = await this.projectRepo.guideSummaries(
-      result.data.map((p: Project) => p.id),
+      data.map((p) => p.id),
       actor.id,
-      result.data.filter((p: Project) => p.canManage).map((p: Project) => p.id)
+      data.filter((p) => p.canManage).map((p) => p.id)
     );
-    result.data.forEach((p: Project) => {
+    data.forEach((p) => {
       p.guideSummary = (guides.get(p.id) as Project["guideSummary"]) ?? null;
     });
 
-    return result;
+    return { data, meta };
   }
 
   // Which of the caller's projects a website or repository belongs to, so the

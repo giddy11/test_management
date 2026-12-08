@@ -1,11 +1,13 @@
 // hooks/useProjects.ts — React Query bridge for projects.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ProjectEndpoints } from "@/endpoints/project.endpoints"
 import { ApiError } from "@/transport/http"
 import { useAuth } from "@/contexts/AuthContext"
+import type { PaginationMeta } from "@/types/api.types"
 import type {
   CreateProjectPayload,
   FetchProjectsParams,
+  ProjectsOverview,
   UpdateProjectPayload,
 } from "@/types/project.types"
 
@@ -20,6 +22,23 @@ export function useProjects(params: FetchProjectsParams, enabled = true) {
       return { data: res.data ?? [], meta: res.meta }
     },
     enabled,
+  })
+}
+
+// The projects page: like useProjects, plus the portfolio totals in
+// meta.overview. Keeps the last page on screen while a new sort, filter or
+// page loads, and refreshes every minute so the counts stay live.
+export function useProjectsBoard(params: FetchProjectsParams) {
+  return useQuery({
+    queryKey: [PROJECTS_KEY, "board", params],
+    queryFn: async () => {
+      const res = await ProjectEndpoints.fetchAll(params)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      const meta = res.meta as (PaginationMeta & { overview?: ProjectsOverview }) | undefined
+      return { data: res.data ?? [], meta, overview: meta?.overview ?? null }
+    },
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
   })
 }
 

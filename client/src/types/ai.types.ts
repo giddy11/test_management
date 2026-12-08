@@ -86,6 +86,12 @@ export const AI_FEATURES = [
       "For your customers, without an account: in the ServiceDesk4u browser extension, writes up their bug, feature request or complaint about your product from their own words, screenshot and the page's errors. Runs on the organisation's key only, where the project lets customers report from the extension.",
   },
   {
+    id: "failure_explain",
+    label: "Explain a failed request",
+    description:
+      "In the request inspector on a bug or ticket: reads a failed request from the browser log (what was sent, the answer, the errors after it and the tester's steps) and says the likely cause, which side to fix, where to look and how to confirm it.",
+  },
+  {
     id: "browser_test_agent",
     label: "Run test cases with AI (Chrome, Edge)",
     description:
@@ -251,6 +257,43 @@ export interface FeatureRequestDraftPayload {
   form: { title?: string; description?: string; category?: string }
   suiteId?: string
   requestId?: string
+}
+
+// ── Explain a failed request (request inspector) ─────────────────────────────
+
+export interface FailureExplainPayload {
+  projectId: string
+  request: {
+    method: string
+    url: string
+    status: number
+    ms: number
+    error?: string
+    sent?: string
+    sentCut?: boolean
+    answer?: string
+    answerCut?: boolean
+  }
+  consoleErrors?: string[]
+  otherRequests?: string[]
+  steps?: string[]
+  ticket?: { title?: string; description?: string }
+  page?: string
+  browser?: string
+}
+
+export type FailureSide = "frontend" | "backend" | "both" | "network" | "unclear"
+
+export interface FailureExplanation extends AiDraftMeta {
+  summary: string
+  likelyCause: string
+  side: FailureSide
+  confidence: "high" | "medium" | "low"
+  evidence: string[]
+  whereToLook: string[]
+  suggestedFix: string
+  howToConfirm: string[]
+  regressionTest: string
 }
 
 // ── Usage report ──────────────────────────────────────────────────────────────

@@ -446,7 +446,7 @@ export function SupportItemDialog({ feedback, onOpenChange }: Props) {
           </div>
 
             <div className="min-w-0 overflow-x-hidden border-t pt-4 md:max-h-[65vh] md:overflow-y-auto md:border-l md:border-t-0 md:pl-6 md:pt-0">
-              <TicketCommentThread feedbackId={feedback.id} support />
+              <TicketCommentThread feedbackId={feedback.id} support projectId={feedback.projectId} ticket={{ title: feedback.title, description: feedback.description }} />
             </div>
           </div>
         )}

@@ -11,6 +11,7 @@ import type {
   AiProviderId,
   AiUsagePeriod,
   BugReportDraftPayload,
+  FailureExplainPayload,
   FeatureRequestDraftPayload,
   GrantAiCreditsPayload,
   ListAiModelsPayload,
@@ -55,6 +56,15 @@ export function useFeatureRequestDraft() {
   return useMutation({
     mutationFn: async (payload: FeatureRequestDraftPayload) => unwrap(await AiEndpoints.featureRequestDraft(payload)),
     onSettled: () => qc.invalidateQueries({ queryKey: [AI_KEY] }),
+  })
+}
+
+export function useExplainFailure() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: FailureExplainPayload) => unwrap(await AiEndpoints.explainFailure(payload)),
+    // The token balance changes.
+    onSettled: () => qc.invalidateQueries({ queryKey: [AI_KEY, "status"] }),
   })
 }
 

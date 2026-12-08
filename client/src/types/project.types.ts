@@ -34,8 +34,42 @@ export interface Project {
   // Only populated by the list endpoint: the project's testing guides at a
   // glance. null = no guides the viewer can see.
   guideSummary?: ProjectGuideSummary | null
+  // Only populated by the list endpoint: open work and the last activity.
+  pulse?: ProjectPulse
   createdAt: string
 }
+
+// What is happening in a project right now. Counts follow the same "pending"
+// rules as the project's tab counts; runs are the ones the viewer may see.
+export interface ProjectPulse {
+  openBugs: number
+  criticalBugs: number // open and Critical
+  myBugs: number // open and assigned to the viewer
+  openTickets: number
+  newTickets: number // logged, not acknowledged yet
+  openRequests: number
+  newRequests: number // not reviewed yet
+  runsInProgress: number
+  lastActivityAt: string | null
+}
+
+// Sums over every project the viewer can see (before the show filter), sent
+// in the list's meta.overview.
+export interface ProjectsOverview {
+  projects: number
+  attention: number // a critical bug open, or a ticket nobody acknowledged
+  quiet: number // nothing happened for 14 days
+  openBugs: number
+  criticalBugs: number
+  myBugs: number
+  openTickets: number
+  newTickets: number
+  openRequests: number
+  runsInProgress: number
+}
+
+export type ProjectSort = "attention" | "activity" | "name" | "newest"
+export type ProjectShow = "all" | "attention" | "quiet"
 
 // Step counts cover published guides; each step's state is its latest mark
 // from anyone (passed, failing, retest once its bug is fixed, or untested).
@@ -76,4 +110,8 @@ export interface FetchProjectsParams {
   page?: number
   limit?: number
   search?: string
+  sort?: ProjectSort
+  show?: ProjectShow
+  // Comma-separated project ids, listed first.
+  pinned?: string
 }

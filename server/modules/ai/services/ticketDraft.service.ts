@@ -39,10 +39,17 @@ import {
   type CustomerReportDraft,
   type CustomerReportType,
 } from "../domain/customerReportDraft";
+import {
+  FAILURE_EXPLAIN_SYSTEM_PROMPT,
+  buildFailureExplainPrompt,
+  failureExplainJsonSchema,
+  failureExplainReplySchema,
+  finishFailureExplanation,
+} from "../domain/failureExplain";
 import { AiRequestError } from "../domain/aiErrors";
 import type { FollowUpAnswer, SuiteContext, TestCaseContext } from "../domain/draftContext";
-import type { BugReportDraftDTO, FeatureRequestDraftDTO, TestCaseDraftDTO } from "../dto/ai.dto";
-import type { BugReportDraftBody, FeatureRequestDraftBody, TestCaseDraftBody } from "../validators/ai.schema";
+import type { BugReportDraftDTO, FailureExplanationDTO, FeatureRequestDraftDTO, TestCaseDraftDTO } from "../dto/ai.dto";
+import type { BugReportDraftBody, FailureExplainBody, FeatureRequestDraftBody, TestCaseDraftBody } from "../validators/ai.schema";
 import type { Actor } from "../../../shared/types/actor";
 
 // Used to find similar earlier tickets: the title if there is one, else the
@@ -209,6 +216,41 @@ export class TicketDraftService {
       }
       throw err;
     }
+  }
+
+  // "Explain this failure" in the web app's request inspector: one request
+  // from a browser log attached to a bug or ticket. Same access as filing a
+  // ticket in the project. Nothing is saved.
+  async explainFailure(actor: Actor, body: FailureExplainBody): Promise<FailureExplanationDTO> {
+    const project = await this.context.assertCanDraft(actor, body.projectId);
+
+    const result = await this.ai.generateJson(actor, {
+      feature: "failure_explain",
+      projectId: body.projectId,
+      system: FAILURE_EXPLAIN_SYSTEM_PROMPT,
+      prompt: buildFailureExplainPrompt({
+        projectDescription: project.description,
+        request: body.request,
+        consoleErrors: body.consoleErrors,
+        otherRequests: body.otherRequests,
+        steps: body.steps,
+        ticket: body.ticket,
+        page: body.page,
+        browser: body.browser,
+      }),
+      schema: failureExplainReplySchema,
+      schemaName: "failure_explanation",
+      jsonSchema: failureExplainJsonSchema as unknown as Record<string, unknown>,
+      maxOutputTokens: 6000,
+      rejectionHints: [
+        {
+          includes: "was empty",
+          message: "The AI couldn't explain this one. Try again, or pick a request with a copy of its answer.",
+        },
+      ],
+    });
+
+    return { ...finishFailureExplanation(result.data), provider: result.provider, model: result.model, creditsCharged: result.creditsCharged };
   }
 
   // Test cases from the Chrome extension (a recorded flow or a testing

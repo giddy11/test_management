@@ -211,7 +211,7 @@ export default function BugDetailPage() {
         </div>
       )}
 
-      <BugAttachmentsSection bugId={bug.id} />
+      <BugAttachmentsSection bugId={bug.id} projectId={bug.projectId} title={bug.title} description={bug.description} />
 
       <BugGuidesPanel projectId={bug.projectId} bugId={bug.id} bugStatus={bug.status} />
 

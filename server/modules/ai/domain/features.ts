@@ -48,6 +48,10 @@ export const AI_FEATURES = [
   // feature request or a complaint about one of the organisation's products,
   // written up for the team. Runs on the organisation's key only.
   "customer_report_draft",
+  // "Explain this failure" in the web app's request inspector: a failed
+  // request from the browser log on a bug or ticket, with what it sent, the
+  // answer and the errors after it; says the likely cause and where to look.
+  "failure_explain",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
