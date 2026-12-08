@@ -3,7 +3,8 @@
 // grouped with a count, "Explain" on one, and the agent prompt it copies.
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { errorAgentPrompt, errorExplainContext, errorSignature, groupConsole, headline, parseBrowserLog, stackFrames, type LogConsole } from "@/lib/browserLog"
+import { errorAgentPrompt } from "@/lib/agentPrompt"
+import { errorExplainContext, errorSignature, groupConsole, headline, parseBrowserLog, stackFrames, type LogConsole } from "@/lib/browserLog"
 import type { ErrorExplainPayload, FailureExplanation } from "@/types/ai.types"
 import BrowserLogDialog from "./BrowserLogDialog"
 

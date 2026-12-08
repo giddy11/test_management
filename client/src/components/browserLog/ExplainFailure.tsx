@@ -14,14 +14,13 @@ import { Bot, Copy, Loader2, MessageSquarePlus, RefreshCw, Sparkles } from "luci
 import { Button } from "@/components/ui/button"
 import { useAddBugComment } from "@/hooks/useBugComments"
 import { useAiStatus, useExplainError, useExplainFailure } from "@/hooks/useAi"
+import { errorAgentPrompt } from "@/lib/agentPrompt"
 import {
-  errorAgentPrompt,
   errorExplainContext,
   explainContext,
   headline,
   isFailed,
   splitUrl,
-  type BrowserLog,
   type ConsoleGroup,
   type LogRequest,
 } from "@/lib/browserLog"
@@ -29,10 +28,9 @@ import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
 import type { FailureExplanation, FailureSide } from "@/types/ai.types"
 import { copyText } from "./actions"
+import { answers, errorAnswers } from "./explanationCache"
 import { useInspector } from "./inspectorContext"
 
-// Kept while the page is open, so switching between requests doesn't lose an answer.
-const answers = new WeakMap<LogRequest, FailureExplanation>()
 
 const SIDE: Record<FailureSide, { label: string; tone: string }> = {
   frontend: { label: "Fix in the page's code", tone: "bg-sky-500/15 text-sky-700 dark:text-sky-400" },
@@ -168,7 +166,6 @@ export function ExplainFailure({ r }: { r: LogRequest }) {
 // ── A console error (the AI error detective) ─────────────────────────────────
 
 // Kept while the page is open, per log and kind of error.
-const errorAnswers = new WeakMap<BrowserLog, Map<string, FailureExplanation>>()
 
 function errorExplanationText(e: FailureExplanation, g: ConsoleGroup, markdown: boolean): string {
   const h = (title: string) => (markdown ? `**${title}**` : `${title}:`)

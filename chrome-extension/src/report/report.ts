@@ -25,6 +25,9 @@ import { showDone } from "./done";
 import { buildEvidenceForm } from "./evidence";
 import { browserLogForAi, environmentLine, logSummaryForAi, pageAddress, recordedSteps } from "./logText";
 import { buildGuestForm } from "./guest";
+import { reportAgentPrompt, reportPromptKinds } from "./agentPrompt";
+import { PROMPT_KINDS, type PromptKind } from "../../../client/src/lib/agentPrompt";
+import { VSCODE_MESSAGES, openPromptInVsCode } from "../shared/agentPromptLink";
 import { type GuestReportType, guestMode, setGuestMode } from "../shared/guest";
 
 const captureId = location.hash.slice(1);
@@ -456,6 +459,48 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
     void checkSimilar();
   }
 
+  // Prompt Studio: a prompt for the developer's coding agent, from this form and
+  // the capture. Built when a button is pressed, so it has the latest edits.
+  const promptKind = h(
+    "select",
+    { class: "small", title: "What the coding agent should do" },
+    reportPromptKinds(capture).map((k) => h("option", { value: k }, `${PROMPT_KINDS[k].icon} ${PROMPT_KINDS[k].label}`))
+  );
+  const promptNote = h("span", { class: "muted small", role: "status" });
+  let promptNoteTimer: ReturnType<typeof setTimeout> | undefined;
+  const sayPrompt = (text: string) => {
+    promptNote.textContent = text;
+    clearTimeout(promptNoteTimer);
+    promptNoteTimer = setTimeout(() => (promptNote.textContent = ""), 2500);
+  };
+  const promptNow = () =>
+    reportAgentPrompt(promptKind.value as PromptKind, capture, {
+      title: title.value,
+      description: description.value,
+      rough: rough.value,
+      steps: stepLines(steps.value),
+      expected: expected.value,
+      actual: actual.value,
+      evidence: stepLines(evidence.value),
+      investigation: stepLines(investigation.value),
+    });
+  const copyPrompt = h("button", { class: "small", title: "A ready prompt with the evidence, expected and actual behaviour and testing requirements, for Claude Code, Cursor, Copilot…" }, "🤖 Copy agent prompt");
+  copyPrompt.addEventListener("click", () =>
+    navigator.clipboard.writeText(promptNow()).then(
+      () => sayPrompt("Agent prompt copied"),
+      () => sayPrompt("The browser blocked the clipboard")
+    )
+  );
+  const vscodePrompt = h("button", { class: "small", title: "Needs the ServiceDesk4u VS Code extension: it opens the prompt and can send it to the editor's chat" }, "Open in VS Code");
+  vscodePrompt.addEventListener("click", () => void openPromptInVsCode(promptNow(), promptKind.value as PromptKind).then((done) => sayPrompt(VSCODE_MESSAGES[done])));
+  const promptBox = h(
+    "div",
+    { class: "field agent-prompt" },
+    "Agent prompt",
+    h("span", { class: "hint" }, "For a developer's coding agent: this report, the page, its size and the browser log (already redacted). Nothing is sent anywhere."),
+    h("div", { class: "row wrap" }, promptKind, copyPrompt, vscodePrompt, promptNote)
+  );
+
   // Open bugs already reported on this page (page awareness).
   const onPageBox = h("div", { class: "similar" });
   let onPageSeq = 0;
@@ -608,6 +653,7 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
     h("div", { class: "two" }, labels.expectedBehavior, labels.actualBehavior),
     evidenceLabel,
     investigationLabel,
+    promptBox,
     labels.environment,
     h("div", { class: "two" }, labels.severity, labels.priority),
     attach.element,

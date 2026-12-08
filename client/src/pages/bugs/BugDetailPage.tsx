@@ -14,6 +14,7 @@ import { BugAttachmentsSection } from "@/components/bugs/BugAttachmentsSection"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
 import { BugGuidesPanel } from "@/components/testGuides/BugGuidesPanel"
 import { BugCodeChecksPanel } from "@/components/bugs/BugCodeChecks"
+import { BugAgentPrompts } from "@/components/bugs/BugAgentPrompts"
 import { OccurrenceBadge } from "@/components/tickets/RepeatBadges"
 import { CommentThread } from "@/components/bugs/CommentThread"
 import { StatusTimeline } from "@/components/shared/StatusTimeline"
@@ -114,6 +115,7 @@ export default function BugDetailPage() {
           <Button variant="outline" onClick={handleShare} data-cy="bug-share">
             <Share2 className="mr-1 size-4" /> Share
           </Button>
+          <BugAgentPrompts bug={bug} />
           {canEdit && (
             // Shown but disabled once the bug moves on, so people can see why — the
             // wrapper carries the explanation because a disabled button takes no hover.

@@ -1,6 +1,7 @@
 // components/browserLog/RequestDetail.tsx — one request from the browser log:
 // what the page sent, what came back, the errors that followed, and ways to
-// take it into your own tools (cURL, fetch, a mock for Cypress, Playwright or MSW).
+// take it into your own tools (cURL, fetch, a mock for Cypress, Playwright or
+// MSW) or to a coding agent (a ready prompt with the evidence, FR-20261208-422).
 import { AlertTriangle, ChevronDown, Copy, FlaskConical, Terminal } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -12,11 +13,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { buildAgentPrompt, kindsForRequest, requestEvidence, type PromptKind } from "@/lib/agentPrompt"
 import { asCurl, asFetch, asMock, isFailed, operationName, splitUrl, type LogConsole, type LogRequest } from "@/lib/browserLog"
 import { cn } from "@/lib/utils"
 import { clockTime, copyText } from "./actions"
+import { AgentPromptMenu } from "./AgentPromptMenu"
 import { BodyView } from "./BodyView"
 import { ExplainFailure } from "./ExplainFailure"
+import { requestExplanation } from "./explanationCache"
+import { useInspector } from "./inspectorContext"
 
 export function StatusBadge({ r, className }: { r: LogRequest; className?: string }) {
   return (
@@ -41,6 +46,17 @@ export function StatusBadge({ r, className }: { r: LogRequest; className?: strin
 export function RequestDetail({ r, errors }: { r: LogRequest; errors: LogConsole[] }) {
   const { origin, path, hadQuery } = splitUrl(r.url)
   const op = operationName(r)
+  const { log, ticket } = useInspector()
+  // Built on click: it includes the AI explanation if one was given since.
+  const agentPrompt = (kind: PromptKind) =>
+    buildAgentPrompt({
+      kind,
+      ...(ticket?.title ? { title: ticket.title } : {}),
+      evidence: {
+        ...(log ? requestEvidence(log, r) : { request: r, consoleErrors: errors.map((e) => `${e.level}: ${e.message}`.slice(0, 1500)) }),
+        analysis: requestExplanation(r) ?? null,
+      },
+    })
   const slug = path.replace(/^\/+/, "").replace(/[^\w-]+/g, "-").replace(/-+$/, "").slice(-40) || "request"
 
   return (
@@ -63,6 +79,7 @@ export function RequestDetail({ r, errors }: { r: LogRequest; errors: LogConsole
       </div>
 
       <div className="flex flex-wrap gap-1.5">
+        <AgentPromptMenu kinds={kindsForRequest(r)} build={agentPrompt} dataCy="request-agent-prompt" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" data-cy="replay-request">

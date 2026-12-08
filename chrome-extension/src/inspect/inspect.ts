@@ -4,7 +4,9 @@
 // what was clicked. Bodies can be taken away as formatted JSON or a TypeScript
 // type, a request as cURL, fetch or a mock, everything as a HAR file, and the
 // AI can explain a failure or a console error (similar errors show once, with
-// a count), with a bug-fix prompt for a coding agent. It only reads what
+// a count). Prompt Studio copies a ready prompt for a coding agent (fix this
+// error, investigate this request, a regression test…) or opens it in VS Code.
+// It only reads what
 // recording already keeps in the browser (background/logs.ts), already
 // redacted; nothing is sent anywhere unless "Explain" is pressed.
 //
@@ -16,7 +18,6 @@ import {
   asMock,
   asTypeScript,
   bodyShape,
-  errorAgentPrompt,
   errorExplainContext,
   errorsAfter,
   explainContext,
@@ -33,6 +34,16 @@ import {
   type ConsoleGroup,
   type LogRequest,
 } from "../../../client/src/lib/browserLog";
+import {
+  buildAgentPrompt,
+  consoleEvidence,
+  errorAgentPrompt,
+  kindsForRequest,
+  PROMPT_KINDS,
+  requestEvidence,
+  type PromptKind,
+} from "../../../client/src/lib/agentPrompt";
+import { VSCODE_MESSAGES, openPromptInVsCode } from "../shared/agentPromptLink";
 import { errorText, getClient, type Client } from "../shared/api";
 import { $, clear, h } from "../shared/dom";
 import { send } from "../shared/messages";
@@ -332,7 +343,14 @@ function consoleList(): void {
               ),
               h("pre", {}, c.message),
               cause ? h("button", { class: "small cause", onclick: () => show(cause) }, "Probably from ", statusBadge(cause), `${cause.method} ${splitUrl(cause.url).path}`) : null,
-              explainErrorBox(g)
+              h(
+                "div",
+                { class: "row wrap" },
+                agentPromptRow(["console_error", "regression_test", "broken_interaction"], (kind) =>
+                  buildAgentPrompt({ kind, evidence: { ...consoleEvidence(state.log, g), browser: navigator.userAgent, analysis: errorExplanations.get(g.key) ?? null } })
+                ),
+                explainErrorBox(g)
+              )
             );
           }),
         ]
@@ -413,6 +431,9 @@ function detail(): void {
     h("div", { class: "row wrap" }, h("strong", {}, r.method), statusBadge(r), h("span", { class: "muted small" }, `${took(r.ms)} · answered ${clock(r.t)}`), h("span", { class: "grow" }), copyAs),
     h("div", { class: "address" }, h("span", { class: "muted" }, origin), path, hadQuery ? h("span", { class: "muted", title: "The query string isn't recorded" }, "?…") : null),
     r.error ? h("div", { class: "notice bad" }, r.error) : null,
+    agentPromptRow(kindsForRequest(r), (kind) =>
+      buildAgentPrompt({ kind, evidence: { ...requestEvidence(state.log, r), browser: navigator.userAgent, analysis: explanations.get(keyOf(r)) ?? null } })
+    ),
     explainBox(r),
     h("div", { class: "tabs" }, part("sent", r.request ? "Sent" : "Sent (none)"), part("answer", r.response ? "Answer" : "Answer (none)"), part("errors", `Errors after${errors.length ? ` (${errors.length})` : ""}`)),
     state.part === "sent"
@@ -472,6 +493,31 @@ function bodyView(body: string | undefined, cut: boolean | undefined, typeName: 
     ),
     h("div", { class: "body" }, json !== undefined ? tree(json, null, 0) : h("pre", {}, marked(pretty)))
   );
+}
+
+// ── Agent prompts (Prompt Studio) ────────────────────────────────────────────
+
+// "Copy agent prompt" for the kind that fits best, and a menu with the others
+// and "Open in VS Code" (the ServiceDesk4u VS Code extension takes it to the
+// editor's chat). Built on click, so an AI explanation given since is included.
+function agentPromptRow(kinds: PromptKind[], build: (kind: PromptKind) => string): HTMLElement {
+  const first = kinds[0] ?? "failed_request";
+  const main = h("button", { class: "small agent-prompt", title: `${PROMPT_KINDS[first].label}: a ready prompt with the evidence, expected and actual behaviour and testing requirements, for Claude Code, Cursor, Copilot…` }, "🤖 Copy agent prompt");
+  main.addEventListener("click", () => copy(build(first), "Agent prompt"));
+  const more = h(
+    "select",
+    { class: "small prompt-for", title: "Other prompts for your coding agent" },
+    h("option", { value: "" }, "Prompt for…"),
+    kinds.map((k) => h("option", { value: k }, `${PROMPT_KINDS[k].icon} ${PROMPT_KINDS[k].label}`)),
+    h("option", { value: "vscode" }, `Open in VS Code: ${PROMPT_KINDS[first].label.toLowerCase()}`)
+  );
+  more.addEventListener("change", () => {
+    const pick = more.value;
+    more.value = "";
+    if (pick === "vscode") void openPromptInVsCode(build(first), first).then((done) => toast(VSCODE_MESSAGES[done]));
+    else if (pick) copy(build(pick as PromptKind), "Agent prompt");
+  });
+  return h("div", { class: "row wrap agent-prompts" }, main, more);
 }
 
 // ── Explain this failure ─────────────────────────────────────────────────────

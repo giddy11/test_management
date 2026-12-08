@@ -7,6 +7,7 @@ import { FeaturePanel } from "./vscode/featurePanel";
 import { TicketPanel } from "./vscode/ticketPanel";
 import { PromptPanel } from "./vscode/promptPanel";
 import { ChatPanel } from "./vscode/chatPanel";
+import { PromptUriHandler } from "./vscode/promptUri";
 import { createEnvironmentStatusBar, switchEnvironment } from "./vscode/environment";
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -22,6 +23,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     log,
+    // Prompt Studio's "Open in VS Code" links from the web app and the Chrome extension.
+    vscode.window.registerUriHandler(new PromptUriHandler(log)),
     vscode.window.registerWebviewViewProvider(GuidePanel.viewId, panel, {
       webviewOptions: { retainContextWhenHidden: false },
     }),

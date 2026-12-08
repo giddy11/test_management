@@ -25,10 +25,13 @@ import {
   type BrowserLog,
   type LogRequest,
 } from "@/lib/browserLog"
+import { buildAgentPrompt, consoleEvidence } from "@/lib/agentPrompt"
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
 import { clockTime, copyText, downloadText } from "./actions"
+import { AgentPromptMenu } from "./AgentPromptMenu"
 import { ExplainConsoleError } from "./ExplainFailure"
+import { consoleExplanation } from "./explanationCache"
 import { InspectorContext, type LogOrigin } from "./inspectorContext"
 import { RequestDetail, StatusBadge } from "./RequestDetail"
 
@@ -360,7 +363,16 @@ function ConsoleView({ log, onShow }: { log: BrowserLog; onShow: (r: LogRequest)
                   </span>
                 </button>
               )}
-              <ExplainConsoleError group={g} />
+              <div className="flex flex-wrap items-start gap-2">
+                <AgentPromptMenu
+                  kinds={["console_error", "regression_test", "broken_interaction"]}
+                  build={(kind) => buildAgentPrompt({ kind, evidence: { ...consoleEvidence(log, g), analysis: consoleExplanation(log, g) ?? null } })}
+                  size="xs"
+                  label="Agent prompt"
+                  dataCy="console-agent-prompt"
+                />
+                <ExplainConsoleError group={g} />
+              </div>
             </div>
             <Button type="button" size="icon" variant="ghost" className="size-6 shrink-0" aria-label="Copy the message" onClick={() => copyText(c.message, "Message")}>
               <Copy className="size-3" />

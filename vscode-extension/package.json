@@ -47,7 +47,9 @@
     "prompt generator",
     "AI prompts"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onUri"
+  ],
   "contributes": {
     "viewsContainers": {
       "activitybar": [
