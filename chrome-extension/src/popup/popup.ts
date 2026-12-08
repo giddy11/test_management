@@ -8,6 +8,7 @@ import { $, clear, h, openTab } from "../shared/dom";
 import { duration } from "../shared/duration";
 import { PENDING_SITE_KEY, send, type SiteStatus } from "../shared/messages";
 import { pageAware } from "../shared/pageAware";
+import { openInspector } from "../shared/openInspector";
 import { openSettings } from "../shared/openSettings";
 import { recordEverySiteButton } from "../shared/recordEverywhere";
 import { EVERY_SITE, endpoints } from "../shared/settings";
@@ -107,6 +108,16 @@ async function render(): Promise<void> {
     ),
     h("div", { class: "stack" }, h("div", { class: "split" }, report, whole), h("div", { class: "muted small" }, "Shortcut: ", h("span", { class: "kbd" }, "Alt"), "+", h("span", { class: "kbd" }, "Shift"), "+", h("span", { class: "kbd" }, "B"), " · 📜 whole page · or right-click the page")),
     site,
+    h(
+      "button",
+      {
+        class: "block",
+        disabled: !capturable,
+        title: "See what this page's requests send and get back, as it happens",
+        onclick: () => tab?.id !== undefined && void openInspector(tab.id).then(() => window.close()),
+      },
+      "🔍 Inspect requests (developers)"
+    ),
     tab ? pageAware(client, tab) : null,
     retest,
     h(

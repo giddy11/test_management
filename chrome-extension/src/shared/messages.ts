@@ -22,6 +22,7 @@ export type Message =
   | { type: "capture"; tabId?: number; guide?: GuideContext | null; run?: RunContext | null; evidenceFor?: EvidenceTarget | null; fullPage?: boolean }
   | { type: "capture:retake"; captureId: string; fullPage: boolean }
   | { type: "site:status"; tabId: number }
+  | { type: "log:clear"; tabId: number } // the developer inspector's "Clear"
   | { type: "site:enable"; pattern: string; tabId?: number }
   | { type: "site:disable"; pattern: string }
   | { type: "sites:list" }
@@ -49,6 +50,7 @@ export interface Replies {
   capture: CaptureReply;
   "capture:retake": RetakeReply;
   "site:status": SiteStatus;
+  "log:clear": void;
   "site:enable": { ok: boolean; error?: string };
   "site:disable": { ok: boolean };
   "sites:list": string[];

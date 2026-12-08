@@ -746,3 +746,26 @@ export interface BrowserTestStepReply {
   creditsCharged: number;
   imagesIgnored: boolean;
 }
+
+// "Explain this failure" in the developer inspector (POST /ai/explain-failure).
+export interface FailureExplainBody {
+  projectId: string;
+  request: { method: string; url: string; status: number; ms: number; error?: string; sent?: string; sentCut?: boolean; answer?: string; answerCut?: boolean };
+  consoleErrors?: string[];
+  otherRequests?: string[];
+  steps?: string[];
+  page?: string;
+}
+
+export interface FailureExplanation {
+  summary: string;
+  likelyCause: string;
+  side: "frontend" | "backend" | "both" | "network" | "unclear";
+  confidence: "high" | "medium" | "low";
+  evidence: string[];
+  whereToLook: string[];
+  suggestedFix: string;
+  howToConfirm: string[];
+  regressionTest: string;
+  model: string;
+}

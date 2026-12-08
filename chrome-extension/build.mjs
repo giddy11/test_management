@@ -29,6 +29,7 @@ const options = {
     flow: "src/flow/flow.ts",
     session: "src/session/session.ts",
     recorder: "src/recorder/recorder.ts",
+    inspect: "src/inspect/inspect.ts",
     // Content scripts: the hook runs in the page's own world (to see its
     // console and requests), the recorder in the extension's isolated world.
     "content/pageHook": "src/content/pageHook.ts",

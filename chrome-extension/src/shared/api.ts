@@ -22,6 +22,8 @@ import type {
   CatalogCategory,
   CreateBugBody,
   CreateTestCaseBody,
+  FailureExplainBody,
+  FailureExplanation,
   FeatureDraft,
   FeatureRequestItem,
   GuideDetail,
@@ -316,6 +318,11 @@ export class Client {
 
   draftTestCases(body: TestCaseDraftBody): Promise<TestCaseDraft> {
     return this.call("POST", "/api/v1/ai/test-case-draft", body, 120_000);
+  }
+
+  // "Explain this failure" in the developer inspector.
+  async explainFailure(body: FailureExplainBody): Promise<FailureExplanation> {
+    return this.call("POST", "/api/v1/ai/explain-failure", body, 120_000);
   }
 
   // "Run with AI": the agent's next action on the page (or its verdict).

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Developer inspector · ServiceDesk4u</title>
+    <link rel="icon" href="icons/icon32.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="inspect.css" />
+  </head>
+  <body>
+    <header class="brandbar top">
+      <img src="icons/icon32.png" alt="" />
+      <span class="name">Inspector</span>
+      <span id="live" class="badge"></span>
+      <span id="page" class="muted small ellipsis grow"></span>
+      <button id="pause" class="small">❚❚ Pause</button>
+      <button id="clear" class="small" title="Empties this tab's log, for the next bug report too">Clear</button>
+      <button id="har" class="small" title="For Chrome DevTools (Network → Import HAR), Postman or Charles">⬇ HAR</button>
+    </header>
+    <div id="banner"></div>
+    <div class="bar">
+      <nav id="views" class="tabs"></nav>
+      <div id="filters" class="row">
+        <input id="search" type="text" placeholder="Search addresses and bodies" />
+        <div id="chips" class="row"></div>
+      </div>
+    </div>
+    <main>
+      <section id="list"></section>
+      <section id="detail"></section>
+    </main>
+    <div id="toast" role="status"></div>
+    <script src="inspect.js"></script>
+  </body>
+</html>

@@ -4,6 +4,7 @@
 // desktop notifications.
 import { PENDING_SITE_KEY, type Message, type Replies, type SiteStatus } from "../shared/messages";
 import { onAuthChanged } from "../shared/api";
+import { openInspector } from "../shared/openInspector";
 import { STORE_PAGE } from "../shared/browser";
 import { saveDraft } from "../shared/captureStore";
 import { EVERY_SITE, getSettings, onSettingsChanged, sitePattern } from "../shared/settings";
@@ -26,6 +27,7 @@ const MENU_FEATURE = "feature-from-selection";
 const MENU_IT = "it-from-selection";
 const MENU_GUIDES = "open-guides";
 const MENU_A11Y = "check-accessibility";
+const MENU_INSPECT = "inspect-requests";
 const BADGE_ALARM = "my-work";
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -38,6 +40,7 @@ chrome.runtime.onInstalled.addListener(() => {
     chrome.contextMenus.create({ id: MENU_FEATURE, parentId: MENU_ROOT, title: "New feature request from “%s”", contexts: ["selection"] });
     chrome.contextMenus.create({ id: MENU_IT, parentId: MENU_ROOT, title: "New IT request from “%s”", contexts: ["selection"] });
     chrome.contextMenus.create({ id: "sep-2", parentId: MENU_ROOT, type: "separator", contexts: ["page"] });
+    chrome.contextMenus.create({ id: MENU_INSPECT, parentId: MENU_ROOT, title: "Inspect this page's requests (developers)", contexts: ["page"] });
     chrome.contextMenus.create({ id: MENU_A11Y, parentId: MENU_ROOT, title: "Check accessibility of this page", contexts: ["page"] });
     chrome.contextMenus.create({ id: MENU_GUIDES, parentId: MENU_ROOT, title: "Open the side panel", contexts: ["page"] });
   });
@@ -96,6 +99,9 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     case MENU_FEATURE:
     case MENU_IT:
       void openCreate(info.menuItemId === MENU_FEATURE ? "feature" : "it", info.selectionText ?? "", tab.url ?? "", tab.title ?? "");
+      break;
+    case MENU_INSPECT:
+      if (tab.id !== undefined) void openInspector(tab.id);
       break;
     case MENU_A11Y:
       void scanAccessibility(tab);
@@ -171,6 +177,9 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
       return retake(message.captureId, message.fullPage, sender.tab?.id);
     case "site:status":
       return siteStatus(message.tabId);
+    case "log:clear":
+      await forget(message.tabId);
+      return;
     case "site:enable":
       return enableSite(message.pattern, message.tabId);
     case "site:disable":
