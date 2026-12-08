@@ -202,6 +202,28 @@ export interface BugDraftBody {
     environment?: string;
   };
   images?: { mimeType: "image/jpeg" | "image/png" | "image/webp"; data: string }[];
+  // A visual bug: the page, the viewport and what was marked on the screenshot
+  // (CSS pixels from its top-left corner).
+  visual?: VisualBugContext;
+}
+
+export interface VisualBugContext {
+  page: string;
+  viewport: { width: number; height: number };
+  devicePixelRatio?: number;
+  fullPage?: boolean;
+  marks?: { kind: "box" | "arrow" | "pen" | "text"; x: number; y: number; width?: number; height?: number; text?: string }[];
+}
+
+// The visual bug report in one piece, as the AI drafted it.
+export interface VisualBugReport {
+  issue: string;
+  page: string;
+  viewport: string;
+  expected: string;
+  actual: string;
+  evidence: string[];
+  suggestedInvestigation: string[];
 }
 
 export interface BugDraft {
@@ -215,6 +237,10 @@ export interface BugDraft {
   priority: BugPriority | null;
   severityReason: string;
   evidenceSuggestion: string;
+  // Older servers don't send these.
+  evidence?: string[];
+  suggestedInvestigation?: string[];
+  visualReport?: VisualBugReport | null;
   followUpQuestions: string[];
   needsConfirmation: BugDraftField[];
   imagesIgnored: boolean;

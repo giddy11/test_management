@@ -38,6 +38,8 @@ const bugReply = (overrides: Partial<BugReportReply> = {}): BugReportReply => ({
   priority: "unknown",
   severityReason: "Bugs with evidence can't be filed.",
   evidenceSuggestion: "A screen recording of the submit click.",
+  evidence: [],
+  suggestedInvestigation: [],
   followUpQuestions: ["Is an error message displayed?", "Does it submit without the screenshot?"],
   needsConfirmation: ["title", "made_up_field"],
   ...overrides,

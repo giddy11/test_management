@@ -123,6 +123,31 @@ export const draftImages = z
   .max(2)
   .optional();
 
+// A visual bug from the browser extension: the page, the viewport and what
+// the tester marked on the screenshot, in CSS pixels from its top-left corner.
+const coordinate = z.number().finite().min(-100_000).max(100_000);
+const visualBugContext = z
+  .object({
+    page: z.string().trim().min(1).max(500),
+    viewport: z.object({ width: z.number().int().min(1).max(20_000), height: z.number().int().min(1).max(20_000) }),
+    devicePixelRatio: z.number().min(0.1).max(10).optional(),
+    fullPage: z.boolean().optional(),
+    marks: z
+      .array(
+        z.object({
+          kind: z.enum(["box", "arrow", "pen", "text"]),
+          x: coordinate,
+          y: coordinate,
+          width: coordinate.min(0).optional(),
+          height: coordinate.min(0).optional(),
+          text: z.string().trim().max(200).optional(),
+        })
+      )
+      .max(20)
+      .optional(),
+  })
+  .optional();
+
 export const bugReportDraftSchema = z.object({
   body: z
     .object({
@@ -144,6 +169,7 @@ export const bugReportDraftSchema = z.object({
       suiteId: z.string().uuid().optional(),
       bugId: z.string().uuid().optional(),
       images: draftImages,
+      visual: visualBugContext,
     })
     .refine((b) => Boolean(b.roughDescription || b.form.title || b.form.description || b.images?.length), {
       message: "Describe the problem first",

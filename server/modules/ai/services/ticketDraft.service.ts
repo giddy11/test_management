@@ -14,6 +14,7 @@ import {
   bugReportJsonSchema,
   bugReportReplySchema,
   buildBugReportPrompt,
+  evidenceText,
   finishBugReport,
 } from "../domain/bugReportDraft";
 import {
@@ -85,20 +86,22 @@ export class TicketDraftService {
       excludeId: body.bugId,
     });
 
+    const input = {
+      roughDescription: body.roughDescription,
+      form: { ...body.form, stepsToReproduce: body.form.stepsToReproduce?.filter((s) => s.length > 0) },
+      answers: body.answers,
+      projectDescription: project.description,
+      suite,
+      testCase,
+      similar,
+      screenshots: body.images?.length ?? 0,
+      visual: body.visual ?? null,
+    };
     const result = await this.ai.generateJson(actor, {
       feature: "bug_report_draft",
       projectId: body.projectId,
       system: BUG_REPORT_SYSTEM_PROMPT,
-      prompt: buildBugReportPrompt({
-        roughDescription: body.roughDescription,
-        form: { ...body.form, stepsToReproduce: body.form.stepsToReproduce?.filter((s) => s.length > 0) },
-        answers: body.answers,
-        projectDescription: project.description,
-        suite,
-        testCase,
-        similar,
-        screenshots: body.images?.length ?? 0,
-      }),
+      prompt: buildBugReportPrompt(input),
       images: body.images,
       schema: bugReportReplySchema,
       schemaName: "bug_report",
@@ -113,7 +116,8 @@ export class TicketDraftService {
     });
 
     return {
-      ...finishBugReport(result.data),
+      // Suggested investigation may cite only what the tester and the extension sent.
+      ...finishBugReport(result.data, { text: evidenceText(input), screenshots: input.screenshots, visual: input.visual }),
       provider: result.provider,
       model: result.model,
       creditsCharged: result.creditsCharged,

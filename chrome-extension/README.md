@@ -51,6 +51,7 @@ Already signed in on the ServiceDesk4u website? Open or reload it once and the e
    - click the icon → **Report a bug on this page**, or **📜** for the whole page
    - right-click → **ServiceDesk4u** → **Report a bug**, or **Report a bug (whole page screenshot)**
 4. Mark up the screenshot with **Box**, **Arrow**, **Pen**, **Text** or **Hide** (Hide pixelates anything private). **📷 Retake** and **📜 Whole page** take a new one from the tab you were on. **▶ Watch it first** plays the replay before you send it.
+   **✨ Draft with AI** turns it into a visual bug report: the AI gets the screenshot, where you marked it (as positions on the page, not the hidden areas), the page's address and viewport size, and the browser log. It fills in the title (the issue), expected and actual, **Evidence** (what the screenshot and the log show) and **Suggested investigation** (where a developer could start: the layout or CSS properties that would explain it, the breakpoint near this viewport width, a related failed request). The suggestions only cite what the evidence shows: one that names a file, a CSS class or id, or a component you didn't show or write is dropped. Evidence and Suggested investigation go into the bug's description, with the page and the viewport.
 5. Click **Create bug**. Three attachments are uploaded:
    - the screenshot
    - `browser-log.txt`

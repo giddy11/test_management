@@ -72,6 +72,8 @@ export const PROMPT_TAGS = [
   // "Explain" on a console error (the AI error detective)
   "console_error",
   "likely_request",
+  // A visual bug from the browser extension: page, viewport, marked areas
+  "visual_evidence",
 ] as const;
 
 const TAG_PATTERN = new RegExp(`<\\/?(${PROMPT_TAGS.join("|")})\\b`, "gi");

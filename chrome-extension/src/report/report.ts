@@ -1,7 +1,9 @@
 // src/report/report.ts
 // report.html#<captureId>: the tester marks up the screenshot and writes the
 // bug, with the AI's draft if they want it, a check for similar tickets, and
-// the browser log and session replay attached. Creates the bug in
+// the browser log and session replay attached. A visual bug: the AI is told
+// the page, the viewport and what was marked on the screenshot, and drafts the
+// evidence and where a developer could start looking. Creates the bug in
 // ServiceDesk4u, uploads the attachments, and links it to the guide step or
 // test case it came from. In evidence mode (a fix that didn't work) it adds
 // the new capture to the existing bug instead.
@@ -15,7 +17,7 @@ import { endpoints } from "../shared/settings";
 import { signInForm } from "../shared/signin";
 import { confirmSite, siteWarning } from "../shared/projectPlaces";
 import { bugsOnPage, PICK_REASON, sitePick } from "../shared/siteProject";
-import { BUG_PRIORITIES, BUG_SEVERITIES, type BugDraft, type BugDraftField, type Capture, type Project, type SimilarTicket } from "../shared/types";
+import { BUG_PRIORITIES, BUG_SEVERITIES, type BugDraft, type BugDraftField, type Capture, type Project, type SimilarTicket, type VisualBugContext } from "../shared/types";
 import { GUIDE_CHANGED_KEY, bugPath } from "../shared/work";
 import { Annotator, COLORS, blobToDataUrl, loadImage, screenshotByScreenShare, type Tool } from "./annotate";
 import { attachBlock, type AttachBlock } from "./attachments";
@@ -34,6 +36,9 @@ const guestType: GuestReportType = ((t) => (t === "feature_request" || t === "co
 const guestPage = /^https?:/i.test(query.get("page") ?? "") ? (query.get("page") as string) : "";
 let capture: Capture;
 let annotator: Annotator | null = null;
+// The screenshot is the capture's own (not uploaded, pasted or picked), so its
+// pixels line up with the page's viewport.
+let shotFromPage = false;
 let signedIn: boolean | null = null;
 let submitted = false;
 let dirty = false;
@@ -90,6 +95,7 @@ function blankCapture(expired: boolean): Capture {
 // ── Screenshot ───────────────────────────────────────────────────────────────
 
 async function setScreenshot(dataUrl: string | null): Promise<void> {
+  shotFromPage = Boolean(dataUrl) && dataUrl === capture.screenshot;
   const wrap = $("#shot");
   const toolbar = $("#toolbar");
   const hint = $("#shot-hint");
@@ -327,6 +333,9 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
   const actual = h("textarea", { rows: 2, maxlength: 2000, placeholder: "What happened instead" });
   actual.value = g?.note ?? r?.actualResult ?? "";
   const environment = h("input", { type: "text", maxlength: 255, value: capture.url ? environmentLine(capture) : "" });
+  // A visual bug's evidence and where to start looking: drafted by the AI, one per line.
+  const evidence = h("textarea", { rows: 2, maxlength: 1200, placeholder: "What the screenshot and the log show, one per line" });
+  const investigation = h("textarea", { rows: 3, maxlength: 1200, placeholder: "Where a developer could start: layout, CSS, breakpoints, a failed request…" });
   const severity = h("select", {}, BUG_SEVERITIES.map((s) => h("option", { value: s }, s)));
   severity.value = "Minor";
   const priority = h("select", {}, BUG_PRIORITIES.map((p) => h("option", { value: p }, p)));
@@ -342,7 +351,15 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
     severity: h("label", { class: "field" }, "Severity", severity),
     priority: h("label", { class: "field" }, "Priority", priority),
   };
-  for (const label of Object.values(labels)) {
+  const evidenceLabel = h("label", { class: "field" }, "Evidence", evidence);
+  const investigationLabel = h(
+    "label",
+    { class: "field" },
+    "Suggested investigation",
+    h("span", { class: "hint" }, "From what the screenshot and the log show; the AI hasn't seen the code. Edit freely."),
+    investigation
+  );
+  for (const label of [...Object.values(labels), evidenceLabel, investigationLabel]) {
     label.addEventListener("input", () => {
       label.classList.remove("ai-check");
       dirty = true;
@@ -380,7 +397,15 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
     aiStatus.className = "small muted";
     aiStatus.textContent = "The AI is writing the report. This takes a few seconds.";
     try {
-      const draft = await client.draftBug({ projectId: project.value, roughDescription: roughText || undefined, form, answers: answers.length ? answers : undefined, images: images.length ? images : undefined });
+      const visual = visualContext(images.length > 0);
+      const draft = await client.draftBug({
+        projectId: project.value,
+        roughDescription: roughText || undefined,
+        form,
+        answers: answers.length ? answers : undefined,
+        images: images.length ? images : undefined,
+        ...(visual ? { visual } : {}),
+      });
       applyDraft(draft);
     } catch (e) {
       aiStatus.className = "notice bad";
@@ -400,8 +425,14 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
     if (!environment.value.trim() && d.environment) environment.value = d.environment;
     if (d.severity) severity.value = d.severity;
     if (d.priority) priority.value = d.priority;
-    Object.values(labels).forEach((l) => l.classList.remove("ai-check"));
+    const found = d.visualReport?.evidence ?? d.evidence ?? [];
+    if (found.length) evidence.value = found.join("\n");
+    const leads = d.visualReport?.suggestedInvestigation ?? d.suggestedInvestigation ?? [];
+    if (leads.length) investigation.value = leads.join("\n");
+    [...Object.values(labels), evidenceLabel, investigationLabel].forEach((l) => l.classList.remove("ai-check"));
     for (const f of d.needsConfirmation) labels[f]?.classList.add("ai-check");
+    // Where to look is always the AI's suggestion.
+    if (leads.length) investigationLabel.classList.add("ai-check");
     dirty = true;
 
     const notes = [
@@ -511,13 +542,15 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
       g ? `Found while testing the guide "${g.guideTitle}", step "${g.checkTitle}".` : "",
       r ? `Found in the test run "${r.runName}", test case "${r.caseTitle}".` : "",
       capture.url ? `Page: ${pageAddress(capture.url)}` : "",
+      capture.url && capture.page ? `Viewport: ${capture.page.viewport.width} × ${capture.page.viewport.height}` : "",
       `Reported with the ServiceDesk4u ${BROWSER} extension.`,
     ].filter(Boolean);
+    const sections = [listSection("Evidence", evidence.value), listSection("Suggested investigation", investigation.value)].filter(Boolean);
     try {
       const bug = await client.createBug({
         projectId: project.value,
         title: title.value.trim().slice(0, 200),
-        description: `${desc}\n\n${footer.join("\n")}`.slice(0, 3000),
+        description: composeDescription(desc, sections, footer),
         stepsToReproduce: stepLines(steps.value),
         expectedBehavior: expected.value.trim() || undefined,
         actualBehavior: actual.value.trim() || undefined,
@@ -567,12 +600,14 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
     h("label", { class: "field" }, "Project", project),
     siteNote,
     onPageBox,
-    h("div", { class: "ai-box" }, h("label", { class: "field" }, "What went wrong?", rough), h("div", { class: "row" }, draftButton, h("span", { class: "muted small" }, "Uses the screenshot and the browser log.")), aiStatus, followUps),
+    h("div", { class: "ai-box" }, h("label", { class: "field" }, "What went wrong?", rough), h("div", { class: "row" }, draftButton, h("span", { class: "muted small" }, "Uses the screenshot, what you marked on it, the page's size and the browser log.")), aiStatus, followUps),
     labels.title,
     similarBox,
     labels.description,
     labels.stepsToReproduce,
     h("div", { class: "two" }, labels.expectedBehavior, labels.actualBehavior),
+    evidenceLabel,
+    investigationLabel,
     labels.environment,
     h("div", { class: "two" }, labels.severity, labels.priority),
     attach.element,
@@ -584,6 +619,46 @@ async function buildForm(right: HTMLElement, client: Client, projects: Project[]
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+// The page, its viewport and what's marked on the screenshot, for the AI's
+// draft. Marks go only with the screenshot itself, and only when it's the
+// page's own capture: then its pixels map to the page's CSS pixels.
+function visualContext(withScreenshot: boolean): VisualBugContext | undefined {
+  if (!capture.page || !/^https?:/i.test(capture.url)) return undefined;
+  const { viewport, devicePixelRatio } = capture.page;
+  if (!(viewport.width >= 1 && viewport.height >= 1)) return undefined;
+  const scale = withScreenshot && shotFromPage && annotator ? viewport.width / annotator.canvas.width : 0;
+  const round = (n: number | undefined) => (n === undefined ? undefined : Math.round(n * scale));
+  const marks = scale
+    ? annotator!
+        .marks()
+        .slice(0, 20)
+        .map((m) => ({ kind: m.kind, x: round(m.x)!, y: round(m.y)!, width: round(m.width), height: round(m.height), text: m.text?.slice(0, 200) }))
+    : undefined;
+  return {
+    page: pageAddress(capture.url).slice(0, 500),
+    viewport: { width: Math.round(viewport.width), height: Math.round(viewport.height) },
+    ...(devicePixelRatio > 0 && devicePixelRatio <= 10 ? { devicePixelRatio } : {}),
+    fullPage: capture.fullPage,
+    ...(marks ? { marks } : {}),
+  };
+}
+
+// "Evidence:\n- …" from one item per line; nothing when it's empty.
+function listSection(title: string, text: string): string {
+  const items = stepLines(text);
+  return items.length ? `${title}:\n${items.map((i) => `- ${i}`).join("\n")}` : "";
+}
+
+// The bug's description: the tester's text, the evidence and investigation,
+// then where it came from. The sections give way first to the 3,000 limit.
+function composeDescription(desc: string, sections: string[], footer: string[]): string {
+  const tail = footer.join("\n");
+  let middle = sections.join("\n\n");
+  const room = 3000 - desc.length - tail.length - (middle ? 4 : 2);
+  if (middle.length > room) middle = room > 40 ? `${middle.slice(0, room - 1)}…` : "";
+  return [desc, middle, tail].filter(Boolean).join("\n\n").slice(0, 3000);
+}
 
 function stepLines(text: string): string[] {
   return text

@@ -18,6 +18,15 @@ type Shape =
 
 export const COLORS = ["#e5322d", "#f59e0b", "#16a34a", "#2563eb", "#111827"];
 
+export interface ScreenshotMark {
+  kind: "box" | "arrow" | "pen" | "text";
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+  text?: string;
+}
+
 export class Annotator {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -45,6 +54,27 @@ export class Annotator {
 
   get hasMarks(): boolean {
     return this.shapes.length > 0;
+  }
+
+  // What the tester marked, in the screenshot's own pixels, for the AI: boxes,
+  // arrows (where they point), freehand marks (the area they cover) and text
+  // notes. Hidden areas are left out: they're private.
+  marks(): ScreenshotMark[] {
+    const out: ScreenshotMark[] = [];
+    for (const s of this.shapes) {
+      if (s.tool === "box") {
+        const { x, y, w, h: ht } = rect(s.from, s.to);
+        out.push({ kind: "box", x, y, width: w, height: ht });
+      } else if (s.tool === "arrow") out.push({ kind: "arrow", x: s.to.x, y: s.to.y });
+      else if (s.tool === "pen") {
+        const xs = s.points.map((p) => p.x);
+        const ys = s.points.map((p) => p.y);
+        const x = Math.min(...xs);
+        const y = Math.min(...ys);
+        out.push({ kind: "pen", x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y });
+      } else if (s.tool === "text") out.push({ kind: "text", x: s.at.x, y: s.at.y, text: s.text });
+    }
+    return out;
   }
 
   undo(): void {
