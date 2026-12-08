@@ -4,13 +4,27 @@
 // says what most likely went wrong, which side to fix, where to look, how to
 // confirm it and a test that would catch it. The developer can copy it, or post
 // it to the bug as a comment. Nothing is saved unless they do.
+//
+// Also "Explain" on a console error (the AI error detective): the problem, the
+// likely cause, where to investigate (from the stack frames only) and a fix,
+// plus a bug-fix prompt for a coding agent.
 import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { Copy, Loader2, MessageSquarePlus, RefreshCw, Sparkles } from "lucide-react"
+import { Bot, Copy, Loader2, MessageSquarePlus, RefreshCw, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useAddBugComment } from "@/hooks/useBugComments"
-import { useAiStatus, useExplainFailure } from "@/hooks/useAi"
-import { explainContext, isFailed, splitUrl, type LogRequest } from "@/lib/browserLog"
+import { useAiStatus, useExplainError, useExplainFailure } from "@/hooks/useAi"
+import {
+  errorAgentPrompt,
+  errorExplainContext,
+  explainContext,
+  headline,
+  isFailed,
+  splitUrl,
+  type BrowserLog,
+  type ConsoleGroup,
+  type LogRequest,
+} from "@/lib/browserLog"
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
 import type { FailureExplanation, FailureSide } from "@/types/ai.types"
@@ -115,9 +129,189 @@ export function ExplainFailure({ r }: { r: LogRequest }) {
     )
   }
 
+  return (
+    <ExplanationCard answer={answer} error={error} dataCy="failure-explanation">
+      <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => copyText(explanationText(answer, r, true), "Explanation")}>
+        <Copy className="mr-1 size-3.5" /> Copy
+      </Button>
+      {bugId && (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-7 px-2 text-xs"
+          disabled={comment.isPending || posted}
+          onClick={() =>
+            comment.mutate(
+              { body: explanationText(answer, r, false) },
+              {
+                onSuccess: () => {
+                  setPosted(true)
+                  toast.success("Posted to the bug's comments")
+                },
+                onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't post the comment"),
+              }
+            )
+          }
+          data-cy="post-explanation"
+        >
+          <MessageSquarePlus className="mr-1 size-3.5" /> {posted ? "Posted" : "Post to the bug"}
+        </Button>
+      )}
+      <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={explain.isPending} onClick={run} title="Ask again">
+        {explain.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+      </Button>
+    </ExplanationCard>
+  )
+}
+
+// ── A console error (the AI error detective) ─────────────────────────────────
+
+// Kept while the page is open, per log and kind of error.
+const errorAnswers = new WeakMap<BrowserLog, Map<string, FailureExplanation>>()
+
+function errorExplanationText(e: FailureExplanation, g: ConsoleGroup, markdown: boolean): string {
+  const h = (title: string) => (markdown ? `**${title}**` : `${title}:`)
+  const list = (items: string[]) => items.map((i) => `- ${i}`).join("\n")
+  const what = `${headline(g.first.message).slice(0, 120)}${g.count > 1 ? ` (×${g.count})` : ""}`
+  const parts = [
+    markdown ? `### AI explanation: \`${what}\`` : `AI explanation of the console error: ${what}`,
+    `${h("Problem")}\n${e.summary}`,
+    `${SIDE[e.side].label} · ${e.confidence} confidence`,
+    e.likelyCause && `${h("Likely cause")}\n${e.likelyCause}`,
+    e.evidence.length ? `${h("Evidence")}\n${list(e.evidence)}` : "",
+    e.whereToLook.length ? `${h("Where to investigate")}\n${list(e.whereToLook)}` : "",
+    e.suggestedFix && `${h("Suggested fix")}\n${e.suggestedFix}`,
+    e.howToConfirm.length ? `${h("How to confirm")}\n${list(e.howToConfirm)}` : "",
+    e.regressionTest && `${h("Test to add")}\n${e.regressionTest}`,
+  ]
+  return parts.filter(Boolean).join("\n\n")
+}
+
+/** "Explain" on a group of console messages: on demand, since each answer costs AI credits. */
+export function ExplainConsoleError({ group }: { group: ConsoleGroup }) {
+  const { projectId, bugId, ticket, log } = useInspector()
+  const status = useAiStatus("failure_explain", Boolean(projectId))
+  const explain = useExplainError()
+  const comment = useAddBugComment(bugId ?? "")
+  const [answer, setAnswer] = useState<FailureExplanation | undefined>(() => (log ? errorAnswers.get(log)?.get(group.key) : undefined))
+  const [error, setError] = useState("")
+  const [posted, setPosted] = useState(false)
+
+  if (!projectId || !log) return null
+  const unavailable = status.data && !status.data.available
+
+  const run = () => {
+    setError("")
+    setPosted(false)
+    explain.mutate(
+      {
+        projectId,
+        ...errorExplainContext(log, group),
+        ...(ticket ? { ticket: { title: ticket.title?.slice(0, 200), description: ticket.description?.slice(0, 3000) } } : {}),
+        ...(log.page ? { page: log.page.slice(0, 500) } : {}),
+        ...(log.browser ? { browser: log.browser.slice(0, 255) } : {}),
+      },
+      {
+        onSuccess: (data) => {
+          const forLog = errorAnswers.get(log) ?? new Map<string, FailureExplanation>()
+          forLog.set(group.key, data)
+          errorAnswers.set(log, forLog)
+          setAnswer(data)
+        },
+        onError: (e) => setError(e instanceof ApiError || e instanceof Error ? e.message : "The AI couldn't answer. Try again."),
+      }
+    )
+  }
+
+  if (!answer) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-6 px-2 text-[11px]"
+          disabled={explain.isPending || unavailable}
+          onClick={run}
+          title="The problem, the likely cause, where to investigate and a fix, from this error, its stack and what happened just before"
+          data-cy="explain-error"
+        >
+          {explain.isPending ? <Loader2 className="mr-1 size-3 animate-spin" /> : <Sparkles className="mr-1 size-3" />}
+          {explain.isPending ? "Reading the error…" : "Explain"}
+        </Button>
+        {unavailable && <span className="text-[11px] text-muted-foreground">AI isn't set up for you. An admin can add a key in Settings → AI.</span>}
+        {error && <p className="w-full text-destructive">{error}</p>}
+      </div>
+    )
+  }
+
+  return (
+    <ExplanationCard answer={answer} error={error} dataCy="error-explanation" problem>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="h-7 px-2 text-xs"
+        title="A bug-fix prompt with the error, its stack, what happened before it and this explanation, for Claude Code, Cursor, Copilot…"
+        onClick={() => copyText(errorAgentPrompt(log, group, answer), "Agent prompt")}
+        data-cy="copy-agent-prompt"
+      >
+        <Bot className="mr-1 size-3.5" /> Agent prompt
+      </Button>
+      <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => copyText(errorExplanationText(answer, group, true), "Explanation")}>
+        <Copy className="mr-1 size-3.5" /> Copy
+      </Button>
+      {bugId && (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-7 px-2 text-xs"
+          disabled={comment.isPending || posted}
+          onClick={() =>
+            comment.mutate(
+              { body: errorExplanationText(answer, group, false) },
+              {
+                onSuccess: () => {
+                  setPosted(true)
+                  toast.success("Posted to the bug's comments")
+                },
+                onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't post the comment"),
+              }
+            )
+          }
+          data-cy="post-error-explanation"
+        >
+          <MessageSquarePlus className="mr-1 size-3.5" /> {posted ? "Posted" : "Post to the bug"}
+        </Button>
+      )}
+      <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={explain.isPending} onClick={run} title="Ask again">
+        {explain.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+      </Button>
+    </ExplanationCard>
+  )
+}
+
+// ── The answer ───────────────────────────────────────────────────────────────
+
+function ExplanationCard({
+  answer,
+  error,
+  dataCy,
+  problem,
+  children,
+}: {
+  answer: FailureExplanation
+  error: string
+  dataCy: string
+  /** A console error: the summary is "the problem", the places are "where to investigate". */
+  problem?: boolean
+  children: ReactNode
+}) {
   const side = SIDE[answer.side]
   return (
-    <div className="space-y-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-xs" data-cy="failure-explanation">
+    <div className="space-y-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-xs" data-cy={dataCy}>
       <div className="flex flex-wrap items-center gap-2">
         <Sparkles className="size-4 text-primary" />
         <span className="font-semibold">AI explanation</span>
@@ -130,44 +324,13 @@ export function ExplainFailure({ r }: { r: LogRequest }) {
         >
           {answer.confidence} confidence
         </span>
-        <div className="ml-auto flex flex-wrap gap-1">
-          <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => copyText(explanationText(answer, r, true), "Explanation")}>
-            <Copy className="mr-1 size-3.5" /> Copy
-          </Button>
-          {bugId && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
-              disabled={comment.isPending || posted}
-              onClick={() =>
-                comment.mutate(
-                  { body: explanationText(answer, r, false) },
-                  {
-                    onSuccess: () => {
-                      setPosted(true)
-                      toast.success("Posted to the bug's comments")
-                    },
-                    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't post the comment"),
-                  }
-                )
-              }
-              data-cy="post-explanation"
-            >
-              <MessageSquarePlus className="mr-1 size-3.5" /> {posted ? "Posted" : "Post to the bug"}
-            </Button>
-          )}
-          <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={explain.isPending} onClick={run} title="Ask again">
-            {explain.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-          </Button>
-        </div>
+        <div className="ml-auto flex flex-wrap gap-1">{children}</div>
       </div>
 
-      <p className="text-sm font-medium">{answer.summary}</p>
+      {problem ? <Part title="Problem">{answer.summary}</Part> : <p className="text-sm font-medium">{answer.summary}</p>}
       {answer.likelyCause && <Part title="Likely cause">{answer.likelyCause}</Part>}
       {answer.evidence.length > 0 && <Part title="Evidence from the log" items={answer.evidence} />}
-      {answer.whereToLook.length > 0 && <Part title="Where to look" items={answer.whereToLook} mono />}
+      {answer.whereToLook.length > 0 && <Part title={problem ? "Where to investigate" : "Where to look"} items={answer.whereToLook} mono />}
       {answer.suggestedFix && <Part title="Suggested fix">{answer.suggestedFix}</Part>}
       {answer.howToConfirm.length > 0 && <Part title="How to confirm" items={answer.howToConfirm} />}
       {answer.regressionTest && <Part title="Test to add">{answer.regressionTest}</Part>}

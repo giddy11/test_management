@@ -45,6 +45,15 @@ export class AiController {
     }
   }
 
+  static async explainError(req: any, res: any, next: any) {
+    try {
+      const data = await TicketDraftService.Instance.explainError(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Error explained", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async browserTestStep(req: any, res: any, next: any) {
     try {
       const data = await BrowserTestAgentService.Instance.step(req.user, req.validated.body);

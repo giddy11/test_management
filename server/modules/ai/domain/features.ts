@@ -51,6 +51,8 @@ export const AI_FEATURES = [
   // "Explain this failure" in the web app's request inspector: a failed
   // request from the browser log on a bug or ticket, with what it sent, the
   // answer and the errors after it; says the likely cause and where to look.
+  // Also "Explain" on a console error (the AI error detective): one error and
+  // its stack, with where to look taken from the stack frames only.
   "failure_explain",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];

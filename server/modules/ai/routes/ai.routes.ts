@@ -14,6 +14,7 @@ import {
   featureRequestDraftSchema,
   testCaseDraftSchema,
   failureExplainSchema,
+  errorExplainSchema,
   browserTestStepSchema,
   usageReportSchema,
   clearCreditHistorySchema,
@@ -51,6 +52,8 @@ router.post("/feature-request-draft", authMiddleware, requirePermission("ai.use"
 router.post("/test-case-draft", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(testCaseDraftSchema), AiController.testCaseDraft);
 // "Explain this failure": a failed request from a bug's or ticket's browser log.
 router.post("/explain-failure", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(failureExplainSchema), AiController.explainFailure);
+// "Explain" on a console error (the AI error detective): one error and its stack.
+router.post("/explain-error", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(errorExplainSchema), AiController.explainError);
 
 // "Run with AI" in the browser extension. A run takes one request per action,
 // so it has its own allowance (like the VS Code agents) rather than the shared

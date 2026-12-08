@@ -40,16 +40,20 @@ import {
   type CustomerReportType,
 } from "../domain/customerReportDraft";
 import {
+  ERROR_EXPLAIN_SYSTEM_PROMPT,
   FAILURE_EXPLAIN_SYSTEM_PROMPT,
+  buildErrorExplainPrompt,
   buildFailureExplainPrompt,
+  errorExplainJsonSchema,
   failureExplainJsonSchema,
   failureExplainReplySchema,
+  finishErrorExplanation,
   finishFailureExplanation,
 } from "../domain/failureExplain";
 import { AiRequestError } from "../domain/aiErrors";
 import type { FollowUpAnswer, SuiteContext, TestCaseContext } from "../domain/draftContext";
 import type { BugReportDraftDTO, FailureExplanationDTO, FeatureRequestDraftDTO, TestCaseDraftDTO } from "../dto/ai.dto";
-import type { BugReportDraftBody, FailureExplainBody, FeatureRequestDraftBody, TestCaseDraftBody } from "../validators/ai.schema";
+import type { BugReportDraftBody, ErrorExplainBody, FailureExplainBody, FeatureRequestDraftBody, TestCaseDraftBody } from "../validators/ai.schema";
 import type { Actor } from "../../../shared/types/actor";
 
 // Used to find similar earlier tickets: the title if there is one, else the
@@ -251,6 +255,45 @@ export class TicketDraftService {
     });
 
     return { ...finishFailureExplanation(result.data), provider: result.provider, model: result.model, creditsCharged: result.creditsCharged };
+  }
+
+  // "Explain" on a console error in a browser log (the AI error detective):
+  // the problem, the likely cause, where to look (from the stack frames only:
+  // any other file name is taken out) and a fix. Same feature, access and
+  // pricing as "Explain this failure". Nothing is saved.
+  async explainError(actor: Actor, body: ErrorExplainBody): Promise<FailureExplanationDTO> {
+    const project = await this.context.assertCanDraft(actor, body.projectId);
+
+    const result = await this.ai.generateJson(actor, {
+      feature: "failure_explain",
+      projectId: body.projectId,
+      system: ERROR_EXPLAIN_SYSTEM_PROMPT,
+      prompt: buildErrorExplainPrompt({
+        projectDescription: project.description,
+        error: body.error,
+        likelyRequest: body.likelyRequest,
+        otherErrors: body.otherErrors,
+        otherRequests: body.otherRequests,
+        steps: body.steps,
+        ticket: body.ticket,
+        page: body.page,
+        browser: body.browser,
+      }),
+      schema: failureExplainReplySchema,
+      schemaName: "error_explanation",
+      jsonSchema: errorExplainJsonSchema as unknown as Record<string, unknown>,
+      maxOutputTokens: 6000,
+      rejectionHints: [
+        {
+          includes: "was empty",
+          message: "The AI couldn't explain this error. Try again.",
+        },
+      ],
+    });
+
+    // File names may only come from the stacks the model was shown.
+    const stacks = [body.error.message, ...(body.otherErrors ?? [])];
+    return { ...finishErrorExplanation(result.data, stacks), provider: result.provider, model: result.model, creditsCharged: result.creditsCharged };
   }
 
   // Test cases from the Chrome extension (a recorded flow or a testing

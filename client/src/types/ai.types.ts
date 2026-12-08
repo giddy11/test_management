@@ -87,9 +87,9 @@ export const AI_FEATURES = [
   },
   {
     id: "failure_explain",
-    label: "Explain a failed request",
+    label: "Explain a failed request or console error",
     description:
-      "In the request inspector on a bug or ticket: reads a failed request from the browser log (what was sent, the answer, the errors after it and the tester's steps) and says the likely cause, which side to fix, where to look and how to confirm it.",
+      "In the request inspector on a bug or ticket, and in the extension's developer inspector: reads a failed request (what was sent, the answer, the errors after it and the tester's steps) or a console error with its stack, and says the likely cause, which side to fix, where to look and how to confirm it, with a prompt for your coding agent.",
   },
   {
     id: "browser_test_agent",
@@ -275,6 +275,20 @@ export interface FailureExplainPayload {
     answerCut?: boolean
   }
   consoleErrors?: string[]
+  otherRequests?: string[]
+  steps?: string[]
+  ticket?: { title?: string; description?: string }
+  page?: string
+  browser?: string
+}
+
+// ── Explain a console error (the AI error detective) ─────────────────────────
+
+export interface ErrorExplainPayload {
+  projectId: string
+  error: { level: "error" | "warn" | "exception" | "rejection"; message: string; count: number; cut?: boolean }
+  likelyRequest?: string
+  otherErrors?: string[]
   otherRequests?: string[]
   steps?: string[]
   ticket?: { title?: string; description?: string }

@@ -51,6 +51,10 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px
 .msg.bad { background: var(--bad-soft); }
 .msg.warn { background: var(--warn-soft); }
 .cause { align-self: flex-start; white-space: normal; text-align: left; }
+.msg .explain { align-self: flex-start; }
+.msg .badge.count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.console-ai { margin: 8px 8px 0; gap: 6px; }
+.console-ai select.project { max-width: 200px; }
 .moment { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; padding: 4px 12px; border-bottom: 1px solid var(--border); font-size: 12px; overflow-wrap: anywhere; }
 button.moment { width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; white-space: normal; justify-content: initial; align-items: center; }
 .moment.bad { color: var(--bad); }

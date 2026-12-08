@@ -77,7 +77,7 @@ export function logText(c: Capture): string {
 
 // The errors and failed requests, briefly, for the AI's "what went wrong".
 export function logSummaryForAi(c: Capture, max = 1400): string {
-  const errors = c.log.console.filter((e) => e.level !== "warn").slice(-6).map((e) => `- ${e.level}: ${e.message.slice(0, 200)}`);
+  const errors = c.log.console.filter((e) => e.level !== "warn").slice(-6).map((e) => `- ${e.level}: ${e.message.replace(/\s*\n\s*/g, " ").slice(0, 200)}`); // stack frames on one line, as a list item
   const failed = c.log.network.filter(isFailed).slice(-6).map((n) => `- ${n.method} ${n.url.replace(/^https?:\/\/[^/]+/, "")} → ${n.status || "no response"}`);
   if (!errors.length && !failed.length) return "";
   const text = [errors.length ? `Console errors:\n${errors.join("\n")}` : "", failed.length ? `Failed requests:\n${failed.join("\n")}` : ""].filter(Boolean).join("\n");

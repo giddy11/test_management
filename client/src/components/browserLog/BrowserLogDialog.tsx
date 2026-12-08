@@ -14,6 +14,7 @@ import { InlineLoader } from "@/components/shared/PageLoader"
 import {
   asHar,
   errorsAfter,
+  groupConsole,
   isFailed,
   likelyCause,
   operationName,
@@ -27,6 +28,7 @@ import {
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
 import { clockTime, copyText, downloadText } from "./actions"
+import { ExplainConsoleError } from "./ExplainFailure"
 import { InspectorContext, type LogOrigin } from "./inspectorContext"
 import { RequestDetail, StatusBadge } from "./RequestDetail"
 
@@ -319,19 +321,35 @@ function NetworkView({
   )
 }
 
+// Similar messages (same text once ids and numbers are taken out, same top
+// stack frame) show once, with how many times they came up.
 function ConsoleView({ log, onShow }: { log: BrowserLog; onShow: (r: LogRequest) => void }) {
+  const groups = useMemo(() => groupConsole(log.console), [log])
   if (!log.console.length) return <p className="py-10 text-center text-sm text-muted-foreground">No console errors or warnings were recorded.</p>
   return (
     <ul className="max-h-[60dvh] space-y-1.5 overflow-auto" data-cy="console-list">
-      {log.console.map((c, i) => {
+      {groups.map((g) => {
+        const c = g.first
         const cause = c.level === "warn" ? undefined : likelyCause(log, c)
         const warn = c.level === "warn"
         return (
-          <li key={i} className={cn("flex gap-2 rounded-md border p-2 text-xs", warn ? "border-amber-500/30 bg-amber-500/5" : "border-destructive/30 bg-destructive/5")}>
+          <li key={g.key} className={cn("flex gap-2 rounded-md border p-2 text-xs", warn ? "border-amber-500/30 bg-amber-500/5" : "border-destructive/30 bg-destructive/5")} data-cy="console-row">
             <AlertTriangle className={cn("mt-0.5 size-3.5 shrink-0", warn ? "text-amber-600" : "text-destructive")} />
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-[10px] text-muted-foreground">
-                {clockTime(c.t)} · {c.level}
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                <span>
+                  {clockTime(c.t)}
+                  {g.count > 1 && ` – ${clockTime(g.last.t)}`} · {c.level}
+                </span>
+                {g.count > 1 && (
+                  <span
+                    className={cn("rounded-full px-1.5 font-semibold tabular-nums", warn ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-destructive/15 text-destructive")}
+                    title={`Happened ${g.count} times`}
+                    data-cy="console-count"
+                  >
+                    ×{g.count}
+                  </span>
+                )}
               </p>
               <pre className="font-mono whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{c.message}</pre>
               {cause && (
@@ -342,6 +360,7 @@ function ConsoleView({ log, onShow }: { log: BrowserLog; onShow: (r: LogRequest)
                   </span>
                 </button>
               )}
+              <ExplainConsoleError group={g} />
             </div>
             <Button type="button" size="icon" variant="ghost" className="size-6 shrink-0" aria-label="Copy the message" onClick={() => copyText(c.message, "Message")}>
               <Copy className="size-3" />

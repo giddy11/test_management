@@ -3,9 +3,10 @@
 // happens, what the tab's requests sent and got back, its console errors and
 // what was clicked. Bodies can be taken away as formatted JSON or a TypeScript
 // type, a request as cURL, fetch or a mock, everything as a HAR file, and the
-// AI can explain a failure. It only reads what recording already keeps in the
-// browser (background/logs.ts), already redacted; nothing is sent anywhere
-// unless "Explain this failure" is pressed.
+// AI can explain a failure or a console error (similar errors show once, with
+// a count), with a bug-fix prompt for a coding agent. It only reads what
+// recording already keeps in the browser (background/logs.ts), already
+// redacted; nothing is sent anywhere unless "Explain" is pressed.
 //
 // The parsing and copy-as code is shared with the web app's inspector.
 import {
@@ -15,9 +16,13 @@ import {
   asMock,
   asTypeScript,
   bodyShape,
+  errorAgentPrompt,
+  errorExplainContext,
   errorsAfter,
   explainContext,
   fromPageLog,
+  groupConsole,
+  headline,
   isFailed,
   likelyCause,
   operationName,
@@ -25,6 +30,7 @@ import {
   splitUrl,
   startOf,
   type BrowserLog,
+  type ConsoleGroup,
   type LogRequest,
 } from "../../../client/src/lib/browserLog";
 import { errorText, getClient, type Client } from "../shared/api";
@@ -53,6 +59,10 @@ const state = {
   closed: false,
 };
 const explanations = new Map<string, FailureExplanation>();
+// Console errors, by kind of error (ConsoleGroup.key): explained, being explained, failed.
+const errorExplanations = new Map<string, FailureExplanation>();
+const explaining = new Set<string>();
+const explainFailed = new Map<string, string>();
 
 const keyOf = (r: LogRequest) => `${r.t}|${r.method}|${r.url}`;
 const selected = () => state.log.network.find((r) => keyOf(r) === state.selected);
@@ -228,6 +238,8 @@ $("#clear").addEventListener("click", async () => {
   await send({ type: "log:clear", tabId });
   state.selected = "";
   explanations.clear();
+  errorExplanations.clear();
+  explainFailed.clear();
   use(undefined);
 });
 $("#har").addEventListener("click", () => {
@@ -291,20 +303,39 @@ function networkList(): void {
   if (atEnd) list.scrollTop = list.scrollHeight;
 }
 
+// Similar messages (same text once ids and numbers are taken out, same top
+// stack frame) show once, with how many times they came up.
 function consoleList(): void {
+  const groups = groupConsole(state.log.console);
   clear(
     $("#list"),
-    state.log.console.length
-      ? state.log.console.map((c) => {
-          const cause = c.level === "warn" ? undefined : likelyCause(state.log, c);
-          return h(
-            "div",
-            { class: `msg ${c.level === "warn" ? "warn" : "bad"}` },
-            h("div", { class: "row between muted small" }, h("span", {}, `${clock(c.t)} · ${c.level}`), h("button", { class: "link small", onclick: () => copy(c.message, "Message") }, "Copy")),
-            h("pre", {}, c.message),
-            cause ? h("button", { class: "small cause", onclick: () => show(cause) }, "Probably from ", statusBadge(cause), `${cause.method} ${splitUrl(cause.url).path}`) : null
-          );
-        })
+    groups.length
+      ? [
+          client && projects.length > 1 ? h("div", { class: "row wrap muted small console-ai" }, "Explain errors in", projectPicker()) : null,
+          ...groups.map((g) => {
+            const c = g.first;
+            const warn = c.level === "warn";
+            const cause = warn ? undefined : likelyCause(state.log, c);
+            return h(
+              "div",
+              { class: `msg ${warn ? "warn" : "bad"}`, "data-key": g.key },
+              h(
+                "div",
+                { class: "row between muted small" },
+                h(
+                  "span",
+                  {},
+                  `${clock(c.t)}${g.count > 1 ? ` – ${clock(g.last.t)}` : ""} · ${c.level} `,
+                  g.count > 1 ? h("span", { class: `badge ${warn ? "warn" : "bad"} count`, title: `Happened ${g.count} times` }, `×${g.count}`) : null
+                ),
+                h("button", { class: "link small", onclick: () => copy(c.message, "Message") }, "Copy")
+              ),
+              h("pre", {}, c.message),
+              cause ? h("button", { class: "small cause", onclick: () => show(cause) }, "Probably from ", statusBadge(cause), `${cause.method} ${splitUrl(cause.url).path}`) : null,
+              explainErrorBox(g)
+            );
+          }),
+        ]
       : empty("No console errors or warnings.")
   );
 }
@@ -459,20 +490,28 @@ async function loadProjects(): Promise<void> {
     projectId = pick && projects.some((p) => p.id === pick.projectId) ? pick.projectId : (projects[0]?.id ?? "");
   }
   shown = "";
-  detail();
+  render();
 }
 
-function explainBox(r: LogRequest): HTMLElement {
-  const answer = explanations.get(keyOf(r));
-  if (answer) return explanationCard(r, answer);
-  if (!client) return h("div", { class: "muted small" }, "Sign in from the extension's icon to have AI explain failures.");
-  if (!projects.length) return h("div");
+function projectPicker(): HTMLSelectElement {
   const picker = h("select", { class: "small project", title: "The project the AI request is made in" }, projects.map((p) => h("option", { value: p.id }, p.name)));
   picker.value = projectId;
   picker.addEventListener("change", async () => {
     projectId = picker.value;
     await setSiteProject(await tabUrl(), projectId);
   });
+  return picker;
+}
+
+function explainBox(r: LogRequest): HTMLElement {
+  const answer = explanations.get(keyOf(r));
+  if (answer) return explanationCard(answer, requestHeading(r), false, [], () => {
+    explanations.delete(keyOf(r));
+    detail();
+  });
+  if (!client) return h("div", { class: "muted small" }, "Sign in from the extension's icon to have AI explain failures.");
+  if (!projects.length) return h("div");
+  const picker = projectPicker();
   const status = h("div");
   const go = h("button", { class: `small explain${isFailed(r) ? " primary" : ""}` }, isFailed(r) ? "✨ Explain this failure" : "✨ Ask AI about this request");
   go.addEventListener("click", () => void explain(r, go, status));
@@ -515,28 +554,74 @@ async function explain(r: LogRequest, button: HTMLButtonElement, status: HTMLEle
   }
 }
 
+// ── Explain a console error (the AI error detective) ─────────────────────────
+
+function explainErrorBox(g: ConsoleGroup): HTMLElement | null {
+  const answer = errorExplanations.get(g.key);
+  if (answer) {
+    const prompt = h("button", { class: "small primary", title: "A bug-fix prompt with the error, its stack, what happened before it and this explanation, for Claude Code, Cursor, Copilot…" }, "🤖 Agent prompt");
+    prompt.addEventListener("click", () => copy(errorAgentPrompt(state.log, g, answer), "Agent prompt"));
+    const what = `${headline(g.first.message).slice(0, 120)}${g.count > 1 ? ` (×${g.count})` : ""}`;
+    return explanationCard(answer, `\`${what}\``, true, [prompt], () => {
+      errorExplanations.delete(g.key);
+      consoleList();
+    });
+  }
+  if (!client || !projects.length) return null;
+  const pending = explaining.has(g.key);
+  const go = h("button", { class: "small explain", disabled: pending, title: "The problem, the likely cause, where to investigate and a fix, from this error, its stack and what happened just before" }, pending ? "Reading the error…" : "✨ Explain");
+  go.addEventListener("click", () => void explainError(g));
+  const failed = explainFailed.get(g.key);
+  return h("div", { class: "row wrap" }, go, failed ? h("div", { class: "notice bad small" }, failed) : null);
+}
+
+async function explainError(g: ConsoleGroup): Promise<void> {
+  if (!client || explaining.has(g.key)) return;
+  explaining.add(g.key);
+  explainFailed.delete(g.key);
+  consoleList();
+  try {
+    const answer = await client.explainError({
+      projectId,
+      ...errorExplainContext(state.log, g),
+      ...(state.log.page ? { page: state.log.page.slice(0, 500) } : {}),
+      browser: navigator.userAgent.slice(0, 255),
+    });
+    errorExplanations.set(g.key, answer);
+  } catch (e) {
+    explainFailed.set(g.key, errorText(e));
+  } finally {
+    explaining.delete(g.key);
+    if (state.view === "console") consoleList();
+  }
+}
+
+// ── The answer ───────────────────────────────────────────────────────────────
+
 const SIDE = { frontend: "Fix in the page's code", backend: "Fix on the server", both: "Fix on both sides", network: "Network or setup", unclear: "Side unclear" };
 
-function explanationCard(r: LogRequest, e: FailureExplanation): HTMLElement {
+const requestHeading = (r: LogRequest) => `\`${r.method} ${splitUrl(r.url).path}\` → ${r.status || "no answer"}`;
+
+/** An explanation: of a failed request, or of a console error (problem: the summary is "the problem"). */
+function explanationCard(e: FailureExplanation, heading: string, problem: boolean, actions: HTMLElement[], close: () => void): HTMLElement {
   const sections: [string, string | string[]][] = [
+    ...(problem ? ([["Problem", e.summary]] as [string, string][]) : []),
     ["Likely cause", e.likelyCause],
     ["Evidence from the log", e.evidence],
-    ["Where to look", e.whereToLook],
+    [problem ? "Where to investigate" : "Where to look", e.whereToLook],
     ["Suggested fix", e.suggestedFix],
     ["How to confirm", e.howToConfirm],
     ["Test to add", e.regressionTest],
   ];
   const filled = sections.filter(([, value]) => value.length);
   const markdown = [
-    `### AI explanation: \`${r.method} ${splitUrl(r.url).path}\` → ${r.status || "no answer"}`,
-    e.summary,
+    `### AI explanation: ${heading}`,
+    problem ? "" : e.summary,
     `${SIDE[e.side]} · ${e.confidence} confidence`,
     ...filled.map(([title, value]) => `**${title}**\n${Array.isArray(value) ? value.map((v) => `- ${v}`).join("\n") : value}`),
-  ].join("\n\n");
-  const close = () => {
-    explanations.delete(keyOf(r));
-    detail();
-  };
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   return h(
     "div",
     { class: "ai-card explanation" },
@@ -547,10 +632,11 @@ function explanationCard(r: LogRequest, e: FailureExplanation): HTMLElement {
       h("span", { class: "badge brand" }, SIDE[e.side]),
       h("span", { class: `badge ${e.confidence === "high" ? "ok" : e.confidence === "medium" ? "warn" : ""}` }, `${e.confidence} confidence`),
       h("span", { class: "grow" }),
+      actions,
       h("button", { class: "small", onclick: () => copy(markdown, "Explanation") }, "Copy"),
       h("button", { class: "small", onclick: close }, "Close")
     ),
-    h("div", {}, h("strong", {}, e.summary)),
+    problem ? null : h("div", {}, h("strong", {}, e.summary)),
     filled.map(([title, value]) => h("div", {}, h("div", { class: "heading" }, title), Array.isArray(value) ? h("ul", {}, value.map((v) => h("li", {}, v))) : h("div", { class: "prose" }, value))),
     h("div", { class: "muted small" }, `Written by ${e.model} from the log only; it hasn't seen your code.`)
   );

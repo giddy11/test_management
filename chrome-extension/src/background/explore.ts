@@ -150,7 +150,7 @@ export function sessionRecorderEvent(tab: chrome.tabs.Tab | undefined, event: Re
       text = event.text;
     } else if (event.kind === "console" && event.level !== "warn") {
       kind = "error";
-      text = event.message.slice(0, 500);
+      text = event.message.replace(/\s*\n\s*/g, " ").slice(0, 500); // an error's stack frames on one line
     } else if (event.kind === "network" && (event.status === 0 || event.status >= 400)) {
       kind = "request";
       text = `${event.method} ${event.url} → ${event.status || event.error || "no response"}`;

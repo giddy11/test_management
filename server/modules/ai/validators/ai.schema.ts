@@ -228,6 +228,31 @@ export const failureExplainSchema = z.object({
 
 export type FailureExplainBody = z.infer<typeof failureExplainSchema>["body"];
 
+// "Explain" on a console error (the AI error detective): one error from a
+// browser log with its stack, how often it happened (similar errors are
+// grouped), the request that likely caused it and what came just before.
+// The extension keeps a message and its stack frames to 2,000 characters.
+export const errorExplainSchema = z.object({
+  body: z.object({
+    projectId: z.string().uuid(),
+    error: z.object({
+      level: z.enum(["error", "warn", "exception", "rejection"]),
+      message: z.string().trim().min(1).max(4000),
+      count: z.number().int().min(1).max(100_000),
+      cut: z.boolean().optional(),
+    }),
+    likelyRequest: optionalText(600),
+    otherErrors: z.array(z.string().trim().max(1500)).max(8).optional(),
+    otherRequests: z.array(z.string().trim().max(300)).max(20).optional(),
+    steps: z.array(z.string().trim().max(300)).max(20).optional(),
+    ticket: z.object({ title: optionalText(200), description: optionalText(3000) }).optional(),
+    page: optionalText(500),
+    browser: optionalText(255),
+  }),
+});
+
+export type ErrorExplainBody = z.infer<typeof errorExplainSchema>["body"];
+
 // "Run with AI" in the browser extension: one action of the agent that carries
 // out a test case in the tester's tab. Sized to fit the API's 1 MB body limit:
 // the page outline, one screenshot and the actions so far.

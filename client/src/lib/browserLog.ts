@@ -392,6 +392,215 @@ export function explainContext(log: BrowserLog, r: LogRequest) {
   }
 }
 
+// ── Console errors: stack frames, grouping, "Explain" and the agent prompt ───
+// The AI error detective (FR-20261208-409). The extension keeps up to 8 stack
+// frames under an error's message (content/pageHook.ts); older logs have the
+// first frame on the message's own line.
+
+export interface StackFrame {
+  fn?: string
+  file: string // the address without host or query: /src/components/UserList.tsx
+  line: number
+  col?: number
+}
+
+// "at fn (https://app/src/a.tsx?t=1:12:5)", "at https://app/a.js:3:9", "at async fn (…)"
+const V8_FRAME = /\bat (?:(.+?) \()?([^\s()]+?):(\d+)(?::(\d+))?\)?(?=\s|$)/g
+// "fn@https://app/a.js:3:9" (Firefox, Safari)
+const FIREFOX_FRAME = /^\s*([^@\s]*)@(\S+?):(\d+)(?::(\d+))?\s*$/
+// An uncaught error's location the extension adds: "… (https://app/a.js:3:9)"
+const WHERE = /\(([^\s()]+?):(\d+):(\d+)\)\s*$/
+
+const fileOf = (address: string) => address.replace(/^[a-z][\w+.-]*:\/\/[^/]*/i, "").replace(/[?#].*$/, "") || address
+
+function frameOf(fn: string | undefined, address: string, line: string, col: string | undefined): StackFrame {
+  return { ...(fn?.trim() ? { fn: fn.trim() } : {}), file: fileOf(address), line: Number(line), ...(col ? { col: Number(col) } : {}) }
+}
+
+/** The stack frames in a console message, top first. Empty when it has none. */
+export function stackFrames(message: string): StackFrame[] {
+  const frames: StackFrame[] = []
+  for (const line of message.split("\n")) {
+    for (const m of line.matchAll(V8_FRAME)) frames.push(frameOf(m[1], m[2]!, m[3]!, m[4]))
+    const ff = FIREFOX_FRAME.exec(line)
+    if (ff && !line.trimStart().startsWith("at ")) frames.push(frameOf(ff[1], ff[2]!, ff[3]!, ff[4]))
+  }
+  if (!frames.length) {
+    const m = WHERE.exec(message.split("\n")[0] ?? "")
+    if (m) frames.push(frameOf(undefined, m[1]!, m[2]!, m[3]))
+  }
+  return frames
+}
+
+/** The first line of a message without a stack frame or location stuck to its end. */
+export function headline(message: string): string {
+  return (message.split("\n")[0] ?? "")
+    .replace(/\s+at\s+(?:.+? \()?[^\s()]+:\d+(?::\d+)?\)?\s*$/, "")
+    .replace(WHERE, "")
+    .trim()
+}
+
+/**
+ * What makes two console messages "the same error": the level, the first line
+ * with ids and numbers taken out, and the top stack frame.
+ */
+export function errorSignature(c: LogConsole): string {
+  const text = headline(c.message)
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "<id>")
+    .replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{8,}\b/gi, "<id>")
+    .replace(/\d+(?:\.\d+)?/g, "#")
+    .replace(/\s+/g, " ")
+  const top = stackFrames(c.message)[0]
+  return `${c.level}|${text}|${top ? `${top.file}:${top.line}` : ""}`
+}
+
+export interface ConsoleGroup {
+  key: string
+  level: string
+  first: LogConsole
+  last: LogConsole
+  entries: LogConsole[]
+  count: number
+  frames: StackFrame[] // the first occurrence's
+}
+
+/** Console messages with similar ones together, in the order each first came up. */
+export function groupConsole(messages: LogConsole[]): ConsoleGroup[] {
+  const groups = new Map<string, ConsoleGroup>()
+  for (const c of messages) {
+    const key = errorSignature(c)
+    const group = groups.get(key)
+    if (group) {
+      group.entries.push(c)
+      group.count++
+      if (c.t >= group.last.t) group.last = c
+      if (c.t < group.first.t) group.first = c
+    } else groups.set(key, { key, level: c.level, first: c, last: c, entries: [c], count: 1, frames: stackFrames(c.message) })
+  }
+  return [...groups.values()].sort((a, b) => a.first.t - b.first.t)
+}
+
+/** What the AI gets to explain a console error: the error (its first occurrence) and what came just before it. */
+export function errorExplainContext(log: BrowserLog, g: ConsoleGroup) {
+  const c = g.first
+  const cause = c.level === "warn" ? undefined : likelyCause(log, c)
+  return {
+    error: {
+      level: g.level as "error" | "warn" | "exception" | "rejection",
+      message: c.message.trim().slice(0, 4000) || "(an empty message)",
+      count: g.count,
+      ...(c.message.length > 4000 || c.message.endsWith("…") ? { cut: true } : {}),
+    },
+    ...(cause ? { likelyRequest: shortRequest(cause).slice(0, 600) } : {}),
+    otherErrors: log.console
+      .filter((o) => o.level !== "warn" && o.t < c.t && o.t >= c.t - 10_000 && errorSignature(o) !== g.key)
+      .slice(-8)
+      .map((o) => `before: ${o.level}: ${o.message}`.slice(0, 1500)),
+    otherRequests: log.network
+      .filter((r) => r !== cause && r.t <= c.t + 2000 && r.t >= c.t - 10_000)
+      .slice(-20)
+      .map((r) => `${r.t <= c.t ? "before" : "after"}: ${shortRequest(r)}`.slice(0, 300)),
+    steps: log.steps.filter((s) => s.t <= c.t + 500).slice(-20).map((s) => s.text.slice(0, 300)),
+  }
+}
+
+/** The AI's reading of an error, as both inspectors have it. */
+export interface ErrorAnalysis {
+  summary: string
+  likelyCause: string
+  whereToLook: string[]
+  suggestedFix: string
+  confidence?: string
+}
+
+const LEVEL_NAME: Record<string, string> = {
+  error: "console.error",
+  warn: "console.warn",
+  exception: "Uncaught exception",
+  rejection: "Unhandled promise rejection",
+}
+
+/**
+ * A bug-fix prompt for a coding agent (Claude Code, Cursor, Copilot…): the
+ * error, its stack, what happened just before and, if there is one, the AI's
+ * explanation as a lead to check. Worded like the VS Code extension's Bug Fix
+ * template (vscode-extension/src/prompts/templates/bugFix.ts).
+ */
+export function errorAgentPrompt(log: BrowserLog, g: ConsoleGroup, analysis?: ErrorAnalysis | null): string {
+  const c = g.first
+  const title = headline(c.message) || c.message.split("\n")[0] || "Console error"
+  const ownFrame = g.frames.find((f) => !/node_modules|\/deps\/|vendor|chunk-|webpack\/bootstrap/i.test(f.file))
+  const context = errorExplainContext(log, g)
+  const list = (items: string[]) => items.map((i) => `- ${i}`).join("\n")
+  const fence = (text: string) => `\`\`\`text\n${text.replace(/```/g, "ˋˋˋ")}\n\`\`\``
+
+  const lines = [
+    `# Fix bug: ${title.slice(0, 160)}`,
+    "## Objective",
+    `Find the root cause of this JavaScript error and fix it properly in the code, so it can't come back. Prove the fix with a test that fails before the change and passes after it.${ownFrame ? ` Start in \`${ownFrame.file}:${ownFrame.line}\`.` : ""}`,
+    "## Context",
+    "### The error",
+    list(
+      [
+        `Kind: ${LEVEL_NAME[c.level] ?? c.level}`,
+        `Happened: ${g.count === 1 ? "once" : `${g.count} times`}`,
+        log.page ? `Page: ${log.page}` : "",
+        log.browser ? `Browser: ${log.browser}` : "",
+      ].filter(Boolean)
+    ),
+    fence(c.message),
+    g.frames.length
+      ? `### Stack frames (top first)\n${g.frames
+          .slice(0, 10)
+          .map((f, i) => `${i + 1}. ${f.fn ? `\`${f.fn}\` in ` : ""}\`${f.file}:${f.line}${f.col ? `:${f.col}` : ""}\``)
+          .join("\n")}`
+      : "### Stack frames\nThe browser gave no stack frames for this error.",
+    context.likelyRequest ? `### The request that most likely caused it\n${context.likelyRequest}` : "",
+    context.steps.length ? `### What the tester did\n${context.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}` : "",
+    context.otherErrors.length ? `### Other errors just before\n${list(context.otherErrors.map((e) => e.replace(/^before: /, "")))}` : "",
+    context.otherRequests.length ? `### Requests around it\n${list(context.otherRequests)}` : "",
+    analysis
+      ? [
+          "### AI explanation (from the browser log only, not the code: verify it)",
+          `- Problem: ${analysis.summary}`,
+          analysis.likelyCause ? `- Likely cause: ${analysis.likelyCause}` : "",
+          analysis.whereToLook.length ? `- Where to investigate:\n${analysis.whereToLook.map((w) => `  - ${w}`).join("\n")}` : "",
+          analysis.suggestedFix ? `- Suggested fix: ${analysis.suggestedFix}` : "",
+          analysis.confidence ? `- Confidence: ${analysis.confidence}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n")
+      : "",
+    "## Instructions",
+    [
+      "1. Before changing anything, understand the code where the error is thrown: start from the topmost stack frame in the app's own code and trace where the failing value comes from (an API answer, props, state).",
+      "2. Reproduce the error first: with a failing test if the project has a test setup, otherwise by describing the exact steps and what you observe.",
+      "3. Find the root cause and say what it is and where. Treat the AI explanation as a lead, not a fact. Don't patch the symptom: no swallowing the error, no optional chaining that only hides it, no special-casing the input that triggered it.",
+      "4. Check where else the same mistake could occur, and consider edge cases: loading, empty, null and error answers, repeated and concurrent input.",
+      "5. Implement the smallest change that removes the root cause.",
+      "6. Add a regression test that fails without the fix and passes with it.",
+      "7. Run the project's tests, type-check and lint, and report the results.",
+      "",
+      "If you can't reproduce the error, say so plainly and list what you tried, rather than guessing at a fix.",
+    ].join("\n"),
+    "## Constraints",
+    list([
+      "Follow the project's existing conventions and patterns.",
+      "Keep the change minimal: no unrelated refactors.",
+      "Don't weaken, skip or delete an existing test to make it pass.",
+      "Values shown as [hidden] were removed from the log for privacy: don't try to recover them.",
+    ]),
+    "## Deliverables",
+    list([
+      "The root cause, in a few sentences, with the file and line.",
+      "The files you changed and why.",
+      "The regression test and the test results.",
+      "Any assumptions, and other problems you noticed but didn't change.",
+    ]),
+  ]
+  return lines.filter(Boolean).join("\n\n")
+}
+
 // ── Copy as… ─────────────────────────────────────────────────────────────────
 
 function contentType(body: string): string {

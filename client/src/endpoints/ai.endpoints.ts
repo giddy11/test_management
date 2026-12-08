@@ -17,6 +17,7 @@ import type {
   AiUsageReport,
   BugReportDraft,
   BugReportDraftPayload,
+  ErrorExplainPayload,
   FailureExplainPayload,
   FailureExplanation,
   FeatureRequestDraft,
@@ -53,6 +54,11 @@ export const AiEndpoints = {
 
   explainFailure: (payload: FailureExplainPayload) =>
     wrapCall<FailureExplanation>("POST", "/api/v1/ai/explain-failure", payload as unknown as Record<string, unknown>, {
+      timeoutMs: DRAFT_TIMEOUT,
+    }),
+
+  explainError: (payload: ErrorExplainPayload) =>
+    wrapCall<FailureExplanation>("POST", "/api/v1/ai/explain-error", payload as unknown as Record<string, unknown>, {
       timeoutMs: DRAFT_TIMEOUT,
     }),
 

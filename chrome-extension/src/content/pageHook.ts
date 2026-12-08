@@ -2,7 +2,9 @@
 // Runs in the page's own JavaScript world (world: "MAIN"), at document_start,
 // only on sites where the user turned recording on. It watches what the
 // extension's isolated world can't see:
-//   - console.error / console.warn, uncaught errors, unhandled rejections
+//   - console.error / console.warn, uncaught errors, unhandled rejections,
+//     with an Error's first stack frames (addresses without their query
+//     string), for "Explain" in the developer inspector
 //   - fetch and XMLHttpRequest: method, address (query string and fragment
 //     removed), status and timing. Never headers or cookies.
 //     A short copy of what was sent and of the response, with secret-looking
@@ -30,6 +32,8 @@ import { AUTH_PATH, BODY_READ_LIMIT, BODY_TYPES, PRIVATE_REQUEST_PATH, formField
 
 const EVENT = "__servicedesk4u_recorder";
 const MAX_TEXT = 600;
+const MAX_WITH_STACK = 2000; // a message with an Error's stack frames under it
+const MAX_FRAMES = 8;
 
 declare global {
   interface Window {
@@ -70,12 +74,14 @@ declare global {
 
   window.addEventListener("error", (e) => {
     if (!(e instanceof ErrorEvent)) return; // a failed image or script load: the network log has it
-    const where = e.filename ? ` (${cleanUrl(e.filename)}:${e.lineno}:${e.colno})` : "";
-    emit({ kind: "console", level: "exception", message: clip(`${e.error ? describe(e.error) : e.message}${where}`), t: Date.now(), url: here() });
+    const text = e.error ? describe(e.error) : e.message;
+    // Where it was thrown, when the error has no stack frames of its own.
+    const where = e.filename && !text.includes("\n") ? ` (${cleanUrl(e.filename)}:${e.lineno}:${e.colno})` : "";
+    emit({ kind: "console", level: "exception", message: clip(`${text}${where}`, MAX_WITH_STACK), t: Date.now(), url: here() });
   });
 
   window.addEventListener("unhandledrejection", (e) => {
-    emit({ kind: "console", level: "rejection", message: clip(`Unhandled promise rejection: ${describe(e.reason)}`), t: Date.now(), url: here() });
+    emit({ kind: "console", level: "rejection", message: clip(`Unhandled promise rejection: ${describe(e.reason)}`, MAX_WITH_STACK), t: Date.now(), url: here() });
   });
 
   // ── Network ────────────────────────────────────────────────────────────────
@@ -369,13 +375,20 @@ declare global {
   }
 
   function describeArgs(args: unknown[]): string {
-    return clip(args.map(describe).join(" "));
+    return clip(args.map(describe).join(" "), args.some((a) => a instanceof Error) ? MAX_WITH_STACK : MAX_TEXT);
   }
 
+  // An Error as its name and message, with its first stack frames under it
+  // ("    at fn (https://app/src/a.tsx?…:12:5)"): where to start looking.
   function describe(value: unknown): string {
     if (value instanceof Error) {
-      const firstFrame = value.stack?.split("\n").find((l) => l.trim().startsWith("at "))?.trim();
-      return `${value.name}: ${value.message}${firstFrame ? ` ${firstFrame}` : ""}`;
+      const frames = (value.stack ?? "")
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l.startsWith("at ") || /^[^\s@]*@\S+:\d+:\d+$/.test(l))
+        .slice(0, MAX_FRAMES)
+        .map((l) => l.replace(/[?#][^\s()]*?(?=:\d+(?::\d+)?\)?$)/, "?…"));
+      return `${value.name}: ${value.message}${frames.length ? `\n    ${frames.join("\n    ")}` : ""}`;
     }
     if (typeof value === "string") return value;
     if (value === undefined) return "undefined";

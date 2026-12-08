@@ -757,6 +757,18 @@ export interface FailureExplainBody {
   page?: string;
 }
 
+// "Explain" on a console error in the developer inspector (POST /ai/explain-error).
+export interface ErrorExplainBody {
+  projectId: string;
+  error: { level: "error" | "warn" | "exception" | "rejection"; message: string; count: number; cut?: boolean };
+  likelyRequest?: string;
+  otherErrors?: string[];
+  otherRequests?: string[];
+  steps?: string[];
+  page?: string;
+  browser?: string;
+}
+
 export interface FailureExplanation {
   summary: string;
   likelyCause: string;

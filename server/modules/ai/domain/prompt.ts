@@ -69,6 +69,9 @@ export const PROMPT_TAGS = [
   "console_errors",
   "network",
   "tester_steps",
+  // "Explain" on a console error (the AI error detective)
+  "console_error",
+  "likely_request",
 ] as const;
 
 const TAG_PATTERN = new RegExp(`<\\/?(${PROMPT_TAGS.join("|")})\\b`, "gi");
