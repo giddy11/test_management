@@ -251,7 +251,9 @@ export function NewFlowVideoDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !create.isPending && onOpenChange(next)}>
       <DialogContent
-        className="sm:max-w-2xl"
+        // A column with only the middle scrolling, so Cancel and Save to project
+        // stay on screen however short the window is.
+        className="flex flex-col sm:max-w-2xl"
         // A click beside the dialog mustn't throw a recording away.
         onPointerDownOutside={(e) => busy && e.preventDefault()}
         onEscapeKeyDown={(e) => busy && e.preventDefault()}
@@ -268,135 +270,139 @@ export function NewFlowVideoDialog({
 
         <Steps at={phase === "choose" ? 1 : phase === "recording" ? 2 : 3} />
 
-        {phase === "choose" && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => void startRecording()}
-              disabled={!canRecord()}
-              className="flex flex-col items-start gap-1 rounded-lg border p-4 text-left transition-colors hover:border-primary hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
-              data-cy="flow-video-record"
-            >
-              <span className="flex items-center gap-2 font-medium">
-                <Circle className="size-4 fill-red-500 text-red-500" /> Record my screen
-              </span>
-              <span className="text-sm text-muted-foreground">
-                {canRecord()
-                  ? "Your browser asks what to share: pick the tab or window with your app. Then do the steps and come back here to stop. Up to about 13 minutes."
-                  : "This browser can't record the screen. Use Chrome, Edge or Firefox on a computer, or upload a video."}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => fileInput.current?.click()}
-              className="flex flex-col items-start gap-1 rounded-lg border p-4 text-left transition-colors hover:border-primary hover:bg-muted"
-              data-cy="flow-video-upload"
-            >
-              <span className="flex items-center gap-2 font-medium">
-                <Upload className="size-4" /> Upload a video
-              </span>
-              <span className="text-sm text-muted-foreground">A WebM, MP4 or MOV file up to {MAX_MB} MB, like a screen recording you made on your computer.</span>
-            </button>
-            <input ref={fileInput} type="file" accept={ACCEPT} className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
-            {canRecord() && (
-              <div className="space-y-2 rounded-lg bg-muted/50 p-3 sm:col-span-2" data-cy="flow-video-sound">
-                <p className="text-sm font-medium">Sound, when you record</p>
-                <label className="flex items-start gap-2 text-sm">
-                  <Checkbox checked={wantVoice} onCheckedChange={(v) => setWantVoice(v === true)} className="mt-0.5" data-cy="flow-video-voice" />
-                  <span>
-                    <Mic className="mr-1 inline size-3.5" />
-                    Record my voice
-                    <span className="block text-muted-foreground">Talk people through it as you go. Your browser asks for the microphone the first time.</span>
-                  </span>
-                </label>
-                <label className="flex items-start gap-2 text-sm">
-                  <Checkbox checked={wantTabSound} onCheckedChange={(v) => setWantTabSound(v === true)} className="mt-0.5" data-cy="flow-video-tab-sound" />
-                  <span>
-                    <Volume2 className="mr-1 inline size-3.5" />
-                    Include the tab&rsquo;s sound
-                    <span className="block text-muted-foreground">For apps that play sounds. In the browser&rsquo;s picker, choose a tab and tick &ldquo;Share tab audio&rdquo;.</span>
-                  </span>
-                </label>
-              </div>
-            )}
-          </div>
-        )}
-
-        {phase === "recording" && (
-          <div className="flex flex-col items-center gap-3 rounded-lg border border-red-200 bg-red-50/50 p-6 text-center dark:border-red-900 dark:bg-red-950/20">
-            <div className="flex items-center gap-2 text-2xl font-semibold tabular-nums text-red-600">
-              <span className="size-3 animate-pulse rounded-full bg-red-600" /> {clock(elapsed)}
-            </div>
-            {sound?.voice ? (
-              <div className="flex w-full max-w-xs items-center gap-2 text-sm" data-cy="flow-video-voice-meter">
-                <Mic className="size-4 shrink-0 text-red-600" />
-                <span className="shrink-0">Your voice</span>
-                <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                  <span ref={meterRef} className="block h-full w-0 rounded-full bg-emerald-500 transition-[width] duration-75" />
+        {/* The negative margin leaves room for the fields' focus rings. */}
+        <div className="-mx-1 min-h-24 space-y-4 overflow-y-auto px-1" data-cy="flow-video-body">
+          {phase === "choose" && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => void startRecording()}
+                disabled={!canRecord()}
+                className="flex flex-col items-start gap-1 rounded-lg border p-4 text-left transition-colors hover:border-primary hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                data-cy="flow-video-record"
+              >
+                <span className="flex items-center gap-2 font-medium">
+                  <Circle className="size-4 fill-red-500 text-red-500" /> Record my screen
                 </span>
+                <span className="text-sm text-muted-foreground">
+                  {canRecord()
+                    ? "Your browser asks what to share: pick the tab or window with your app. Then do the steps and come back here to stop. Up to about 13 minutes."
+                    : "This browser can't record the screen. Use Chrome, Edge or Firefox on a computer, or upload a video."}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                className="flex flex-col items-start gap-1 rounded-lg border p-4 text-left transition-colors hover:border-primary hover:bg-muted"
+                data-cy="flow-video-upload"
+              >
+                <span className="flex items-center gap-2 font-medium">
+                  <Upload className="size-4" /> Upload a video
+                </span>
+                <span className="text-sm text-muted-foreground">A WebM, MP4 or MOV file up to {MAX_MB} MB, like a screen recording you made on your computer.</span>
+              </button>
+              <input ref={fileInput} type="file" accept={ACCEPT} className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
+              {canRecord() && (
+                <div className="space-y-2 rounded-lg bg-muted/50 p-3 sm:col-span-2" data-cy="flow-video-sound">
+                  <p className="text-sm font-medium">Sound, when you record</p>
+                  <label className="flex items-start gap-2 text-sm">
+                    <Checkbox checked={wantVoice} onCheckedChange={(v) => setWantVoice(v === true)} className="mt-0.5" data-cy="flow-video-voice" />
+                    <span>
+                      <Mic className="mr-1 inline size-3.5" />
+                      Record my voice
+                      <span className="block text-muted-foreground">Talk people through it as you go. Your browser asks for the microphone the first time.</span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <Checkbox checked={wantTabSound} onCheckedChange={(v) => setWantTabSound(v === true)} className="mt-0.5" data-cy="flow-video-tab-sound" />
+                    <span>
+                      <Volume2 className="mr-1 inline size-3.5" />
+                      Include the tab&rsquo;s sound
+                      <span className="block text-muted-foreground">For apps that play sounds. In the browser&rsquo;s picker, choose a tab and tick &ldquo;Share tab audio&rdquo;.</span>
+                    </span>
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+
+          {phase === "recording" && (
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-red-200 bg-red-50/50 p-6 text-center dark:border-red-900 dark:bg-red-950/20">
+              <div className="flex items-center gap-2 text-2xl font-semibold tabular-nums text-red-600">
+                <span className="size-3 animate-pulse rounded-full bg-red-600" /> {clock(elapsed)}
               </div>
-            ) : (
-              <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                {sound?.tabSound ? <><Volume2 className="size-4" /> Recording the tab&rsquo;s sound</> : <><MicOff className="size-4" /> No sound is being recorded</>}
+              {sound?.voice ? (
+                <div className="flex w-full max-w-xs items-center gap-2 text-sm" data-cy="flow-video-voice-meter">
+                  <Mic className="size-4 shrink-0 text-red-600" />
+                  <span className="shrink-0">Your voice</span>
+                  <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                    <span ref={meterRef} className="block h-full w-0 rounded-full bg-emerald-500 transition-[width] duration-75" />
+                  </span>
+                </div>
+              ) : (
+                <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  {sound?.tabSound ? <><Volume2 className="size-4" /> Recording the tab&rsquo;s sound</> : <><MicOff className="size-4" /> No sound is being recorded</>}
+                </p>
+              )}
+              <ol className="max-w-md list-decimal space-y-1 pl-5 text-left text-sm">
+                <li>Go to your app&rsquo;s tab and do the steps, at a steady pace{sound?.voice ? ", saying what you're doing" : ""}.</li>
+                <li>Keep this ServiceDesk4u tab open. It can stay in the background.</li>
+                <li>
+                  When you&rsquo;re done, come back and press <strong>Stop recording</strong> (or <strong>Stop sharing</strong> in the bar your browser shows).
+                </li>
+              </ol>
+              <Button onClick={stopRecording} size="lg" data-cy="flow-video-stop">
+                <Square className="size-4 fill-current" /> Stop recording
+              </Button>
+            </div>
+          )}
+
+          {phase === "review" && file && (
+            <div className="space-y-3">
+              {previewUrl && (
+                <video
+                  src={previewUrl}
+                  controls
+                  // Shorter on a short screen, so the fields under it are in view.
+                  className="aspect-video max-h-[30dvh] w-full rounded-lg bg-black"
+                  onLoadedMetadata={(e) => {
+                    const d = e.currentTarget.duration
+                    if (duration === null && Number.isFinite(d)) setDuration(d)
+                  }}
+                />
+              )}
+              <p className="text-xs text-muted-foreground">
+                {duration !== null && `${clock(duration)} · `}
+                {sound && `${sound.voice && sound.tabSound ? "With your voice and the tab's sound" : sound.voice ? "With your voice" : sound.tabSound ? "With the tab's sound" : "No sound"} · `}
+                {megabytes(file.size)} · Everyone on the project can watch it, so check it doesn&rsquo;t show anything private.
               </p>
-            )}
-            <ol className="max-w-md list-decimal space-y-1 pl-5 text-left text-sm">
-              <li>Go to your app&rsquo;s tab and do the steps, at a steady pace{sound?.voice ? ", saying what you're doing" : ""}.</li>
-              <li>Keep this ServiceDesk4u tab open. It can stay in the background.</li>
-              <li>
-                When you&rsquo;re done, come back and press <strong>Stop recording</strong> (or <strong>Stop sharing</strong> in the bar your browser shows).
-              </li>
-            </ol>
-            <Button onClick={stopRecording} size="lg" data-cy="flow-video-stop">
-              <Square className="size-4 fill-current" /> Stop recording
-            </Button>
-          </div>
-        )}
-
-        {phase === "review" && file && (
-          <div className="space-y-3">
-            {previewUrl && (
-              <video
-                src={previewUrl}
-                controls
-                className="aspect-video w-full rounded-lg bg-black"
-                onLoadedMetadata={(e) => {
-                  const d = e.currentTarget.duration
-                  if (duration === null && Number.isFinite(d)) setDuration(d)
-                }}
-              />
-            )}
-            <p className="text-xs text-muted-foreground">
-              {duration !== null && `${clock(duration)} · `}
-              {sound && `${sound.voice && sound.tabSound ? "With your voice and the tab's sound" : sound.voice ? "With your voice" : sound.tabSound ? "With the tab's sound" : "No sound"} · `}
-              {megabytes(file.size)} · Everyone on the project can watch it, so check it doesn&rsquo;t show anything private.
-            </p>
-            <div className="space-y-1.5">
-              <Label htmlFor="new-flow-video-title">Title</Label>
-              <Input
-                id="new-flow-video-title"
-                value={title}
-                maxLength={200}
-                placeholder="e.g. How to sign up for an account"
-                onChange={(e) => setTitle(e.target.value)}
-                autoFocus
-              />
+              <div className="space-y-1.5">
+                <Label htmlFor="new-flow-video-title">Title</Label>
+                <Input
+                  id="new-flow-video-title"
+                  value={title}
+                  maxLength={200}
+                  placeholder="e.g. How to sign up for an account"
+                  onChange={(e) => setTitle(e.target.value)}
+                  autoFocus
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="new-flow-video-description">Description (optional)</Label>
+                <Textarea
+                  id="new-flow-video-description"
+                  value={description}
+                  maxLength={2000}
+                  rows={2}
+                  placeholder="Anything to point out, like the test account it uses"
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="new-flow-video-description">Description (optional)</Label>
-              <Textarea
-                id="new-flow-video-description"
-                value={description}
-                maxLength={2000}
-                rows={2}
-                placeholder="Anything to point out, like the test account it uses"
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
-          </div>
-        )}
+          )}
 
-        {notice && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">{notice}</p>}
+          {notice && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">{notice}</p>}
+        </div>
 
         <DialogFooter className="gap-2 sm:justify-between">
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={create.isPending}>
