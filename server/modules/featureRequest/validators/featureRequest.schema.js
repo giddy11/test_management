@@ -46,6 +46,12 @@ const bulkAssignFeatureRequestsSchema = z.object({
   }),
 });
 
+const bulkDeleteFeatureRequestsSchema = z.object({
+  body: z.object({
+    ids: z.array(z.string().uuid()).min(1).max(100),
+  }),
+});
+
 const idParamSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
 });
@@ -116,6 +122,7 @@ module.exports = {
   createFeatureRequestSchema,
   updateStatusSchema,
   bulkAssignFeatureRequestsSchema,
+  bulkDeleteFeatureRequestsSchema,
   idParamSchema,
   codeParamSchema,
   fetchFeatureRequestsSchema,

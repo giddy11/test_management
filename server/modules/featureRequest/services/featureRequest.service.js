@@ -578,9 +578,29 @@ class FeatureRequestService {
 
   async deleteFeatureRequest(actor, id) {
     const fr = await this.getAccessible(actor, id);
+    await this.projectService.assertCanManageProject(actor, fr.projectId);
+    await this._delete(actor, fr);
+  }
+
+  // The same rule as deleteFeatureRequest, checked on every request before any
+  // is removed: one the actor may not delete stops the lot.
+  async bulkDelete(actor, { ids }) {
+    const requests = [];
+    for (const id of new Set(ids)) {
+      requests.push(await this.getAccessible(actor, id));
+    }
+    for (const projectId of new Set(requests.map((r) => r.projectId))) {
+      await this.projectService.assertCanManageProject(actor, projectId);
+    }
+    for (const fr of requests) {
+      await this._delete(actor, fr);
+    }
+  }
+
+  // Removes a request the caller has already been cleared to delete, and logs it.
+  async _delete(actor, fr) {
     const project = await this.projectService.getProject(actor, fr.projectId);
-    await this.projectService.assertCanManageProject(actor, project.id);
-    await this.frRepo.softDelete(id);
+    await this.frRepo.softDelete(fr.id);
     ActivityService.Instance.log(actor, {
       action: "feature_request.deleted",
       summary: `Deleted feature request "${fr.title}" in project "${project.name}"`,

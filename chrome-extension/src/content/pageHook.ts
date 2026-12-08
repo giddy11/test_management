@@ -4,9 +4,11 @@
 // extension's isolated world can't see:
 //   - console.error / console.warn, uncaught errors, unhandled rejections
 //   - fetch and XMLHttpRequest: method, address (query string and fragment
-//     removed), status and timing. Never headers, cookies or request bodies.
-//     A short copy of the response, with secret-looking values hidden, only
-//     when Settings → Response bodies asks for it (every request by default).
+//     removed), status and timing. Never headers or cookies.
+//     A short copy of what was sent and of the response, with secret-looking
+//     values hidden (redact.ts), only when Settings → Request and response
+//     copies asks for it (every request by default). Nothing sent to sign-in,
+//     password or verification addresses is kept.
 //   - single-page-app navigation (history.pushState / replaceState / popstate)
 // Each event is handed to recorder.ts as a JSON string on a window event; the
 // recorder passes it to the background, which keeps the last few minutes.
@@ -24,7 +26,7 @@ import type { eventWithTime } from "@rrweb/types";
 import type { RecorderEvent } from "../shared/types";
 import type { ResponseBodies } from "../shared/settings";
 import { REPLAY_CHUNK, REPLAY_CONFIG, REPLAY_HELLO, REPLAY_REQUEST, REPLAY_RESPONSE, encodeChunk, type ReplayChunk, type ReplayConfig } from "./bridge";
-import { AUTH_PATH, BODY_READ_LIMIT, BODY_TYPES, shapeBody } from "./redact";
+import { AUTH_PATH, BODY_READ_LIMIT, BODY_TYPES, PRIVATE_REQUEST_PATH, formFields, shapeBody, shapeRequest } from "./redact";
 
 const EVENT = "__servicedesk4u_recorder";
 const MAX_TEXT = 600;
@@ -77,8 +79,9 @@ declare global {
   });
 
   // ── Network ────────────────────────────────────────────────────────────────
-  // What the log keeps of a response (Settings → Response bodies). "off" until
-  // the recorder says otherwise, so "off" is never wrong, even at page start.
+  // What the log keeps of a request and its response (Settings → Request and
+  // response copies). "off" until the recorder says otherwise, so "off" is
+  // never wrong, even at page start.
   let bodies: ResponseBodies = "off";
 
   const originalFetch = window.fetch;
@@ -86,17 +89,23 @@ declare global {
     const started = performance.now();
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const url = cleanUrl(input instanceof Request ? input.url : String(input));
+    // Taken before the request goes: afterwards a Request's body is used up,
+    // and the page may have changed what it passed.
+    const sent = sentCopy(method, init?.body, input);
     const promise = originalFetch.call(this, input, init);
     promise.then(
       async (res) => {
         const entry = { kind: "network" as const, method, url, status: res.status, ms: Math.round(performance.now() - started), t: Date.now() };
-        // Our own copy of the response, read after the page has its own: the
-        // page's promise doesn't wait for this.
+        // Our own copies, read after the page has its answer: the page's
+        // promise doesn't wait for this.
+        const request = await readSent(sent, res.status, url);
         const response = wantsBody(res.status, url) ? await readFetchBody(res).catch(() => undefined) : undefined;
-        emit(response ? { ...entry, ...response } : entry);
+        emit({ ...entry, ...request, ...response });
       },
-      (err: unknown) =>
-        emit({ kind: "network", method, url, status: 0, ms: Math.round(performance.now() - started), t: Date.now(), error: clip(describe(err), 200) })
+      async (err: unknown) => {
+        const entry = { kind: "network" as const, method, url, status: 0, ms: Math.round(performance.now() - started), t: Date.now(), error: clip(describe(err), 200) };
+        emit({ ...entry, ...(await readSent(sent, 0, url)) });
+      }
     );
     return promise;
   } as typeof window.fetch;
@@ -112,9 +121,10 @@ declare global {
     const info = xhrInfo.get(this);
     if (info) {
       info.started = performance.now();
+      const sent = sentCopy(info.method, body);
       this.addEventListener("loadend", () => {
-        emit({
-          kind: "network",
+        const entry = {
+          kind: "network" as const,
           method: info.method,
           url: info.url,
           status: this.status,
@@ -122,11 +132,68 @@ declare global {
           t: Date.now(),
           ...(this.status === 0 ? { error: "No response (network error, blocked or cancelled)" } : {}),
           ...(wantsBody(this.status, info.url) ? readXhrBody(this) : {}),
-        });
+        };
+        // The answer was read just now: this object can be opened and sent again.
+        if (sent) void readSent(sent, entry.status, entry.url).then((request) => emit({ ...entry, ...request }));
+        else emit(entry);
       });
     }
     return originalSend.call(this, body);
   };
+
+  // ── Request bodies ─────────────────────────────────────────────────────────
+  // What the page sent: text, form fields and JSON. Files and other binary data
+  // are only named with their size. The hiding and cutting is in redact.ts.
+  type Sent = () => string | Record<string, unknown> | undefined | Promise<string | undefined>;
+
+  function sentCopy(method: string, body: unknown, input?: unknown): Sent | undefined {
+    if (bodies === "off" || method === "GET" || method === "HEAD") return undefined;
+    try {
+      if (body === undefined || body === null) {
+        // fetch(new Request(url, { body })): read our own clone of it.
+        if (!(input instanceof Request) || !input.body) return undefined;
+        if (!BODY_TYPES.test(input.headers.get("content-type") ?? "")) return () => "[a body that isn't text]";
+        const copy = input.clone();
+        return () => copy.text();
+      }
+      if (typeof body === "string") return () => body;
+      if (body instanceof URLSearchParams) {
+        const fields = formFields(body);
+        return () => fields;
+      }
+      if (body instanceof FormData) {
+        const fields = formFields([...body].map(([k, v]): [string, string] => [k, typeof v === "string" ? v : `[file: ${v.name}, ${v.size} bytes]`]));
+        return () => fields;
+      }
+      if (body instanceof Blob) return BODY_TYPES.test(body.type) && body.size <= 1_000_000 ? () => body.text() : () => `[${body.type || "binary"} data, ${body.size} bytes]`;
+      if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+        const bytes = body.byteLength;
+        return () => `[binary data, ${bytes} bytes]`;
+      }
+    } catch {
+      /* never break the page */
+    }
+    return undefined;
+  }
+
+  async function readSent(sent: Sent | undefined, status: number, url: string): Promise<{ request?: string; requestCut?: true }> {
+    if (!sent || bodies === "off" || (bodies === "failed" && status > 0 && status < 400)) return {};
+    try {
+      if (PRIVATE_REQUEST_PATH.test(pathOf(url))) return {};
+      const body = await sent();
+      return (body === undefined ? undefined : shapeRequest(body)) ?? {};
+    } catch {
+      return {};
+    }
+  }
+
+  function pathOf(url: string): string {
+    try {
+      return new URL(url, location.href).pathname;
+    } catch {
+      return url;
+    }
+  }
 
   // ── Response bodies ────────────────────────────────────────────────────────
   // A short copy of what the server answered, like the Response tab in the
@@ -138,13 +205,7 @@ declare global {
     if (bodies === "off" || status === 0) return false;
     if (status >= 400) return true;
     // A successful answer from a sign-in or token endpoint is the secret itself.
-    let path = "";
-    try {
-      path = new URL(url, location.href).pathname;
-    } catch {
-      /* a path we can't read: not an auth one */
-    }
-    return bodies === "all" && !AUTH_PATH.test(path);
+    return bodies === "all" && !AUTH_PATH.test(pathOf(url));
   }
 
   async function readFetchBody(res: Response): Promise<{ response: string; responseCut?: true } | undefined> {

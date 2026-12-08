@@ -33,9 +33,15 @@ import {
 } from "@/components/ui/select"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { BulkAssignBar } from "@/components/shared/BulkAssignBar"
+import { BulkDeleteDialog, type PendingDelete } from "@/components/shared/BulkDeleteDialog"
 import { FeedbackManageDialog } from "@/components/feedback/FeedbackManageDialog"
 import { FeedbackStatusSelect } from "@/components/feedback/FeedbackStatusSelect"
-import { useBulkAssignFeedback, useDeleteFeedback, useFeedback } from "@/hooks/useFeedback"
+import {
+  useBulkAssignFeedback,
+  useBulkDeleteFeedback,
+  useDeleteFeedback,
+  useFeedback,
+} from "@/hooks/useFeedback"
 import { useProject, useProjects } from "@/hooks/useProjects"
 import { useDebounce } from "@/hooks/useDebounce"
 import { useAuth } from "@/contexts/AuthContext"
@@ -98,6 +104,9 @@ export default function AllFeedbackPage() {
   })
   const deleteFeedback = useDeleteFeedback()
   const bulkAssign = useBulkAssignFeedback()
+  const bulkDelete = useBulkDeleteFeedback()
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete>({ ids: [], hidden: 0 })
 
   const items = data?.data ?? []
   const meta = data?.meta
@@ -166,6 +175,27 @@ export default function AllFeedbackPage() {
         },
       }
     )
+  }
+
+  const askToDelete = () => {
+    setPendingDelete({
+      ids: Array.from(selectedProjects.keys()),
+      hidden: selectedProjects.size - selectedOnPage,
+    })
+    setConfirmDelete(true)
+  }
+  const handleBulkDelete = () => {
+    const { ids } = pendingDelete
+    bulkDelete.mutate(ids, {
+      onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to delete tickets"),
+      onSuccess: () => {
+        toast.success(ids.length === 1 ? "Deleted 1 ticket" : `Deleted ${ids.length} tickets`)
+        setSelectedProjects(new Map())
+        setConfirmDelete(false)
+        // The last page may have just emptied.
+        if (page > 1 && selectedOnPage === items.length) setPage(page - 1)
+      },
+    })
   }
 
   const colSpan = canBulkSelect ? 8 : 7
@@ -255,6 +285,7 @@ export default function AllFeedbackPage() {
           hint={hasPreAssignedStage ? "Logged or acknowledged tickets will move to Assigned" : null}
           onAssign={handleBulkAssign}
           onClear={() => setSelectedProjects(new Map())}
+          onDelete={askToDelete}
           dataCyPrefix="all-tickets-bulk-assign"
         />
       )}
@@ -314,7 +345,7 @@ export default function AllFeedbackPage() {
                         title={
                           canManageProject
                             ? undefined
-                            : "Only admins or this product's team lead can reassign tickets"
+                            : "Only admins or this product's team lead can reassign or delete tickets"
                         }
                       >
                         <Checkbox
@@ -432,9 +463,25 @@ export default function AllFeedbackPage() {
             onSuccess: () => {
               toast.success("Ticket deleted")
               setDeleting(null)
+              // A deleted ticket left ticked would fail the next bulk action.
+              setSelectedProjects((prev) => {
+                const next = new Map(prev)
+                next.delete(deleting.id)
+                return next
+              })
             },
           })
         }
+      />
+
+      <BulkDeleteDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        pending={pendingDelete}
+        noun={{ singular: "ticket", plural: "tickets" }}
+        permanent
+        loading={bulkDelete.isPending}
+        onConfirm={handleBulkDelete}
       />
     </div>
   )

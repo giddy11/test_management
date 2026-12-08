@@ -110,6 +110,19 @@ export function useBulkAssignFeatureRequests() {
   })
 }
 
+export function useBulkDeleteFeatureRequests() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      const res = await FeatureRequestEndpoints.bulkDelete(ids)
+      if (!res.success) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res
+    },
+    // Settled, not success: a failure part way through may still have removed some.
+    onSettled: () => qc.invalidateQueries({ queryKey: [FEATURE_REQUESTS_KEY] }),
+  })
+}
+
 export function useDeleteFeatureRequest() {
   const qc = useQueryClient()
   return useMutation({

@@ -23,9 +23,14 @@ import { ClearFiltersButton } from "@/components/shared/ClearFiltersButton"
 import { DateRangeFilter } from "@/components/shared/DateRangeFilter"
 import { SearchByInput, type SearchByOption } from "@/components/shared/SearchByInput"
 import { BulkAssignBar } from "@/components/shared/BulkAssignBar"
+import { BulkDeleteDialog, type PendingDelete } from "@/components/shared/BulkDeleteDialog"
 import { FeatureRequestRow } from "@/components/featureRequests/FeatureRequestRow"
 import { FeatureRequestFormDialog } from "@/components/featureRequests/FeatureRequestFormDialog"
-import { useBulkAssignFeatureRequests, useFeatureRequests } from "@/hooks/useFeatureRequests"
+import {
+  useBulkAssignFeatureRequests,
+  useBulkDeleteFeatureRequests,
+  useFeatureRequests,
+} from "@/hooks/useFeatureRequests"
 import { useProject } from "@/hooks/useProjects"
 import { useAccessSettings } from "@/hooks/useAccess"
 import { useTicketLinkSummary } from "@/hooks/useTicketLinks"
@@ -70,6 +75,9 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
   const { data: project } = useProject(projectId)
   const { data: accessSettings } = useAccessSettings(!canManage)
   const bulkAssign = useBulkAssignFeatureRequests()
+  const bulkDelete = useBulkDeleteFeatureRequests()
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete>({ ids: [], hidden: 0 })
 
   useEffect(() => setSelectedIds(new Set()), [projectId])
 
@@ -130,23 +138,25 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
     })
   }, [])
 
-  const selectablePageIds = requests.filter((r) => r.status !== "rejected").map((r) => r.id)
-  const selectedOnPage = selectablePageIds.filter((id) => selectedIds.has(id)).length
-  const allPageSelected = selectablePageIds.length > 0 && selectedOnPage === selectablePageIds.length
+  const pageIds = requests.map((r) => r.id)
+  const selectedOnPage = pageIds.filter((id) => selectedIds.has(id)).length
+  const allPageSelected = pageIds.length > 0 && selectedOnPage === pageIds.length
   const somePageSelected = selectedOnPage > 0 && !allPageSelected
   const toggleSelectPage = () => {
     setSelectedIds((prev) => {
       const next = new Set(prev)
       if (allPageSelected) {
-        for (const id of selectablePageIds) next.delete(id)
+        for (const id of pageIds) next.delete(id)
       } else {
-        for (const id of selectablePageIds) next.add(id)
+        for (const id of pageIds) next.add(id)
       }
       return next
     })
   }
 
   const hasSelectedNew = requests.some((r) => selectedIds.has(r.id) && r.status === "new")
+  // A rejected request can be deleted but not assigned.
+  const hasSelectedRejected = requests.some((r) => selectedIds.has(r.id) && r.status === "rejected")
   const handleBulkAssign = (assignedToId: string) => {
     const ids = Array.from(selectedIds)
     const targetName = assignable.find((m) => m.id === assignedToId)?.name ?? "team member"
@@ -165,6 +175,25 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
         },
       }
     )
+  }
+
+  const askToDelete = () => {
+    setPendingDelete({ ids: Array.from(selectedIds), hidden: selectedIds.size - selectedOnPage })
+    setConfirmDelete(true)
+  }
+  const handleBulkDelete = () => {
+    const { ids } = pendingDelete
+    bulkDelete.mutate(ids, {
+      onError: (e) =>
+        toast.error(e instanceof ApiError ? e.message : "Failed to delete feature requests"),
+      onSuccess: () => {
+        toast.success(
+          ids.length === 1 ? "Deleted 1 feature request" : `Deleted ${ids.length} feature requests`
+        )
+        setSelectedIds(new Set())
+        setConfirmDelete(false)
+      },
+    })
   }
 
   const colSpan = canManage ? 11 : 10
@@ -221,8 +250,12 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
           members={assignable}
           loading={bulkAssign.isPending}
           hint={hasSelectedNew ? "New requests will move to Under Review" : null}
+          blockedReason={
+            hasSelectedRejected ? "Rejected requests must be reopened before assigning someone." : null
+          }
           onAssign={(assignedToId) => handleBulkAssign(assignedToId)}
           onClear={() => setSelectedIds(new Set())}
+          onDelete={askToDelete}
           dataCyPrefix="fr-bulk-assign"
         />
       )}
@@ -236,7 +269,7 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
                   <TableHead className="w-10">
                     <Checkbox
                       checked={allPageSelected ? true : somePageSelected ? "indeterminate" : false}
-                      disabled={selectablePageIds.length === 0}
+                      disabled={pageIds.length === 0}
                       onCheckedChange={toggleSelectPage}
                       aria-label="Select all feature requests on this page"
                       data-cy="fr-select-all"
@@ -308,6 +341,15 @@ export function FeatureRequestsTab({ projectId, canManage }: { projectId: string
       )}
 
       <FeatureRequestFormDialog open={formOpen} onOpenChange={setFormOpen} projectId={projectId} />
+
+      <BulkDeleteDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        pending={pendingDelete}
+        noun={{ singular: "feature request", plural: "feature requests" }}
+        loading={bulkDelete.isPending}
+        onConfirm={handleBulkDelete}
+      />
     </div>
   )
 }

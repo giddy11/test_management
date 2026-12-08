@@ -40,7 +40,6 @@ export const FeatureRequestRow = memo(function FeatureRequestRow({
   onToggleSelect?: (id: string) => void
 }) {
   const navigate = useNavigate()
-  const isRejected = request.status === "rejected"
   const isSubmitter = Boolean(currentUserId) && request.submittedBy?.id === currentUserId
 
   return (
@@ -55,21 +54,12 @@ export const FeatureRequestRow = memo(function FeatureRequestRow({
     >
       {canManage && (
         <TableCell className="w-10" onClick={(e) => e.stopPropagation()}>
-          <span
-            title={
-              isRejected
-                ? "Rejected requests must be reopened before assigning someone"
-                : undefined
-            }
-          >
-            <Checkbox
-              checked={selected}
-              disabled={isRejected}
-              onCheckedChange={() => !isRejected && onToggleSelect?.(request.id)}
-              aria-label={`Select ${request.title}`}
-              data-cy="fr-select-row"
-            />
-          </span>
+          <Checkbox
+            checked={selected}
+            onCheckedChange={() => onToggleSelect?.(request.id)}
+            aria-label={`Select ${request.title}`}
+            data-cy="fr-select-row"
+          />
         </TableCell>
       )}
       {/* The priority input owns its own click/typing, so the cell must not navigate. */}

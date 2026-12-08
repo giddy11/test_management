@@ -285,7 +285,7 @@ async function renderSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise<void
     h(
       "div",
       { class: "row between" },
-      h("div", { class: "grow" }, h("div", {}, "Record on ", h("strong", {}, host), "?"), h("div", { class: "muted small" }, "Console errors, failed requests, your clicks and a short replay are kept in your browser and attached to bugs you report. Nothing you type is recorded.")),
+      h("div", { class: "grow" }, h("div", {}, "Record on ", h("strong", {}, host), "?"), h("div", { class: "muted small" }, "Console errors, your clicks, a short replay and what requests sent and got back are kept in your browser, for bugs you report. Passwords and card numbers are hidden.")),
       turnOn
     ),
     h("div", { class: "row between small", style: "margin-top:6px" }, h("span", { class: "muted" }, "Or catch errors everywhere, without turning it on per site:"), recordEverySiteButton({ tabId: tab.id, label: "Every site", onDone: () => void renderSite(card, tab) }))

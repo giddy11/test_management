@@ -76,6 +76,18 @@ export function useDeleteFeedback() {
   })
 }
 
+export function useBulkDeleteFeedback() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      const res = await FeedbackEndpoints.bulkDelete(ids)
+      if (!res.success) throw new ApiError(res.message, res.statusCode, res.errors)
+    },
+    // Settled, not success: a failure part way through may still have removed some.
+    onSettled: () => qc.invalidateQueries({ queryKey: [FEEDBACK_KEY] }),
+  })
+}
+
 export function useFeedbackHistory(feedbackId: string, enabled: boolean) {
   return useQuery({
     queryKey: [FEEDBACK_KEY, feedbackId, "history"],

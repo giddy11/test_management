@@ -7,6 +7,7 @@ const {
   createBugSchema,
   manageBugSchema,
   bulkAssignBugsSchema,
+  bulkDeleteBugsSchema,
   idParamSchema,
   codeParamSchema,
   fetchBugsSchema,
@@ -42,6 +43,13 @@ router.post(
   requireProjectAccess("Defects and feature requests — decided by role in the project"),
   validate(bulkAssignBugsSchema),
   BugController.bulkAssign
+);
+router.post(
+  "/bulk-delete",
+  authMiddleware,
+  requireProjectAccess("Defects and feature requests — decided by role in the project"),
+  validate(bulkDeleteBugsSchema),
+  BugController.bulkDelete
 );
 router.patch(
   "/:id",

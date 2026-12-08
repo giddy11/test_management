@@ -248,10 +248,12 @@ export interface NetworkEntry {
   status: number; // 0: no response (network error, blocked, cancelled)
   ms: number;
   error?: string;
-  // A short copy of the response, with secret-looking values hidden, kept only
-  // when Settings → Response bodies asks for it.
+  // Short copies of what the page sent and what came back, with secret-looking
+  // values hidden, kept only when Settings → Request and response copies asks.
+  request?: string;
+  requestCut?: boolean; // there was more than is kept
   response?: string;
-  responseCut?: boolean; // there was more than is kept
+  responseCut?: boolean;
 }
 
 export interface StepEntry {

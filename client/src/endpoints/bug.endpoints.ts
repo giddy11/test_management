@@ -36,6 +36,7 @@ export const BugEndpoints = {
     wrapCall<Bug>("PATCH", `/api/v1/bugs/${id}`, obj(payload)),
   bulkAssign: (payload: { ids: string[]; assignedToId: string }) =>
     wrapCall<Bug[]>("POST", "/api/v1/bugs/bulk-assign", obj(payload)),
+  bulkDelete: (ids: string[]) => wrapCall<null>("POST", "/api/v1/bugs/bulk-delete", obj({ ids })),
   history: (id: string) => wrapCall<BugStatusHistoryEntry[]>("GET", `/api/v1/bugs/${id}/history`),
   remove: (id: string) => wrapCall<null>("DELETE", `/api/v1/bugs/${id}`),
 }

@@ -42,12 +42,19 @@ import {
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { ClearFiltersButton } from "@/components/shared/ClearFiltersButton"
 import { BulkAssignBar } from "@/components/shared/BulkAssignBar"
+import { BulkDeleteDialog, type PendingDelete } from "@/components/shared/BulkDeleteDialog"
 import { FeedbackManageDialog } from "@/components/feedback/FeedbackManageDialog"
 import { FeedbackStatusSelect } from "@/components/feedback/FeedbackStatusSelect"
 import { ClientCompaniesCard } from "@/components/feedback/ClientCompaniesCard"
 import { RepeatBadges } from "@/components/tickets/RepeatBadges"
 import { TicketDiagnosisBadge } from "@/components/feedback/TicketDiagnosis"
-import { useBulkAssignFeedback, useDeleteFeedback, useFeedback, useSetFeedbackLink } from "@/hooks/useFeedback"
+import {
+  useBulkAssignFeedback,
+  useBulkDeleteFeedback,
+  useDeleteFeedback,
+  useFeedback,
+  useSetFeedbackLink,
+} from "@/hooks/useFeedback"
 import { useProject } from "@/hooks/useProjects"
 import { useTicketLinkSummary } from "@/hooks/useTicketLinks"
 import { useLatestTicketDiagnoses } from "@/hooks/useTicketDiagnoses"
@@ -103,6 +110,9 @@ export function FeedbackTab({ projectId, canManage }: Props) {
   const setLink = useSetFeedbackLink()
   const deleteFeedback = useDeleteFeedback()
   const bulkAssign = useBulkAssignFeedback()
+  const bulkDelete = useBulkDeleteFeedback()
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete>({ ids: [], hidden: 0 })
 
   const items = data?.data ?? []
   const meta = data?.meta
@@ -227,6 +237,24 @@ export function FeedbackTab({ projectId, canManage }: Props) {
     )
   }
 
+  const askToDelete = () => {
+    setPendingDelete({ ids: Array.from(selectedIds), hidden: selectedIds.size - selectedOnPage })
+    setConfirmDelete(true)
+  }
+  const handleBulkDelete = () => {
+    const { ids } = pendingDelete
+    bulkDelete.mutate(ids, {
+      onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to delete tickets"),
+      onSuccess: () => {
+        toast.success(ids.length === 1 ? "Deleted 1 ticket" : `Deleted ${ids.length} tickets`)
+        setSelectedIds(new Set())
+        setConfirmDelete(false)
+        // The last page may have just emptied.
+        if (page > 1 && selectedOnPage === pageIds.length) setPage(page - 1)
+      },
+    })
+  }
+
   const colSpan = canManage ? 8 : 7
 
   return (
@@ -312,6 +340,7 @@ export function FeedbackTab({ projectId, canManage }: Props) {
           hint={hasPreAssignedStage ? "Logged or acknowledged tickets will move to Assigned" : null}
           onAssign={handleBulkAssign}
           onClear={() => setSelectedIds(new Set())}
+          onDelete={askToDelete}
           dataCyPrefix="tickets-bulk-assign"
         />
       )}
@@ -484,9 +513,25 @@ export function FeedbackTab({ projectId, canManage }: Props) {
             onSuccess: () => {
               toast.success("Ticket deleted")
               setDeleting(null)
+              // A deleted ticket left ticked would fail the next bulk action.
+              setSelectedIds((prev) => {
+                const next = new Set(prev)
+                next.delete(deleting.id)
+                return next
+              })
             },
           })
         }
+      />
+
+      <BulkDeleteDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        pending={pendingDelete}
+        noun={{ singular: "ticket", plural: "tickets" }}
+        permanent
+        loading={bulkDelete.isPending}
+        onConfirm={handleBulkDelete}
       />
     </div>
   )

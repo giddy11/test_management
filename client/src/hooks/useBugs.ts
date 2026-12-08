@@ -122,6 +122,19 @@ export function useBulkAssignBugs() {
   })
 }
 
+export function useBulkDeleteBugs() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      const res = await BugEndpoints.bulkDelete(ids)
+      if (!res.success) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res
+    },
+    // Settled, not success: a failure part way through may still have removed some.
+    onSettled: () => qc.invalidateQueries({ queryKey: [BUGS_KEY] }),
+  })
+}
+
 export function useDeleteBug() {
   const qc = useQueryClient()
   return useMutation({

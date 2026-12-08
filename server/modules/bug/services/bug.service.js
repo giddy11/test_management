@@ -496,8 +496,28 @@ class BugService {
   async deleteBug(actor, id) {
     const bug = await this.getAccessible(actor, id);
     await this.projectService.assertCanManageProject(actor, bug.projectId);
+    await this._delete(actor, bug);
+  }
+
+  // The same rule as deleteBug, checked on every bug before any is removed: one
+  // the actor may not delete (another project's, or already gone) stops the lot.
+  async bulkDelete(actor, { ids }) {
+    const bugs = [];
+    for (const id of new Set(ids)) {
+      bugs.push(await this.getAccessible(actor, id));
+    }
+    for (const projectId of new Set(bugs.map((b) => b.projectId))) {
+      await this.projectService.assertCanManageProject(actor, projectId);
+    }
+    for (const bug of bugs) {
+      await this._delete(actor, bug);
+    }
+  }
+
+  // Removes a bug the caller has already been cleared to delete, and logs it.
+  async _delete(actor, bug) {
     const project = await this.projectService.getProject(actor, bug.projectId);
-    await this.bugRepo.softDelete(id);
+    await this.bugRepo.softDelete(bug.id);
     ActivityService.Instance.log(actor, {
       action: "bug.deleted",
       summary: `Deleted bug "${bug.title}" in project "${project.name}"`,

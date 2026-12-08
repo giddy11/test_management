@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { UserCheck, X } from "lucide-react"
+import { Trash2, UserCheck, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -25,6 +25,8 @@ interface BulkAssignBarProps {
   allowAddMode?: boolean
   onAssign: (assignedToId: string, mode: "set" | "add") => void
   onClear: () => void
+  // Shown only where the list can delete several at once. The caller confirms.
+  onDelete?: () => void
   dataCyPrefix?: string
 }
 
@@ -38,6 +40,7 @@ export function BulkAssignBar({
   allowAddMode = false,
   onAssign,
   onClear,
+  onDelete,
   dataCyPrefix = "bulk-assign",
 }: BulkAssignBarProps) {
   const [assigneeId, setAssigneeId] = useState<string>("")
@@ -118,6 +121,19 @@ export function BulkAssignBar({
               {loading ? "Assigning…" : "Assign"}
             </Button>
           </>
+        )}
+        {onDelete && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 text-destructive hover:text-destructive"
+            disabled={loading}
+            onClick={onDelete}
+            data-cy={`${dataCyPrefix}-delete`}
+          >
+            <Trash2 className="mr-1 size-3.5" /> Delete
+          </Button>
         )}
         <Button
           type="button"

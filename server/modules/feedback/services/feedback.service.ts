@@ -785,9 +785,32 @@ export class FeedbackService {
   async deleteFeedback(actor: Actor, id: string): Promise<void> {
     const fb = await this.feedbackRepo.findById(id);
     this.assertVisibleToOrg(fb);
-    const project = await this.projectService.getProject(actor, fb.projectId);
+    await this.projectService.getProject(actor, fb.projectId);
     await this.projectService.assertCanManageProject(actor, fb.projectId);
+    await this.removeFeedback(actor, fb);
+  }
 
+  // The same rule as deleteFeedback, checked on every ticket before any is
+  // removed: one the actor may not delete stops the lot.
+  async bulkDelete(actor: Actor, data: { ids: string[] }): Promise<void> {
+    const items: Feedback[] = [];
+    for (const id of new Set(data.ids)) {
+      const fb = await this.feedbackRepo.findById(id);
+      this.assertVisibleToOrg(fb);
+      await this.projectService.getProject(actor, fb.projectId);
+      items.push(fb);
+    }
+    for (const projectId of new Set(items.map((fb) => fb.projectId))) {
+      await this.projectService.assertCanManageProject(actor, projectId);
+    }
+    for (const fb of items) {
+      await this.removeFeedback(actor, fb);
+    }
+  }
+
+  // Removes a ticket the caller has already been cleared to delete, and logs it.
+  private async removeFeedback(actor: Actor, fb: Feedback): Promise<void> {
+    const project = await this.projectService.getProject(actor, fb.projectId);
     await this.feedbackRepo.softDelete(fb.id);
 
     ActivityService.Instance.log(actor, {

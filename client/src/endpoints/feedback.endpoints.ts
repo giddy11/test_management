@@ -53,6 +53,9 @@ export const FeedbackEndpoints = {
   remove: (id: string) =>
     wrapCall<null>("DELETE", `/api/v1/feedback/${id}`),
 
+  bulkDelete: (ids: string[]) =>
+    wrapCall<null>("POST", "/api/v1/feedback/bulk-delete", { ids }),
+
   history: (id: string) =>
     wrapCall<FeedbackStatusHistoryEntry[]>("GET", `/api/v1/feedback/${id}/history`),
 

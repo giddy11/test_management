@@ -23,9 +23,10 @@ import { ClearFiltersButton } from "@/components/shared/ClearFiltersButton"
 import { DateRangeFilter } from "@/components/shared/DateRangeFilter"
 import { SearchByInput, type SearchByOption } from "@/components/shared/SearchByInput"
 import { BulkAssignBar } from "@/components/shared/BulkAssignBar"
+import { BulkDeleteDialog, type PendingDelete } from "@/components/shared/BulkDeleteDialog"
 import { BugRow } from "@/components/bugs/BugRow"
 import { BugFormDialog } from "@/components/bugs/BugFormDialog"
-import { useBugs, useBulkAssignBugs } from "@/hooks/useBugs"
+import { useBugs, useBulkAssignBugs, useBulkDeleteBugs } from "@/hooks/useBugs"
 import { useProject } from "@/hooks/useProjects"
 import { useAccessSettings } from "@/hooks/useAccess"
 import { useTicketLinkSummary } from "@/hooks/useTicketLinks"
@@ -61,6 +62,9 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
   const { data: project } = useProject(projectId)
   const { data: accessSettings } = useAccessSettings(!canManage)
   const bulkAssign = useBulkAssignBugs()
+  const bulkDelete = useBulkDeleteBugs()
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete>({ ids: [], hidden: 0 })
 
   useEffect(() => setPage(1), [search, searchBy, from, to])
   useEffect(() => setSelectedIds(new Set()), [projectId])
@@ -138,6 +142,26 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
     )
   }
 
+  // The selection outlives paging and filtering, so the dialog says when some of
+  // what is about to be deleted isn't on screen.
+  const askToDelete = () => {
+    setPendingDelete({ ids: Array.from(selectedIds), hidden: selectedIds.size - selectedOnPage })
+    setConfirmDelete(true)
+  }
+  const handleBulkDelete = () => {
+    const { ids } = pendingDelete
+    bulkDelete.mutate(ids, {
+      onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to delete bugs"),
+      onSuccess: () => {
+        toast.success(ids.length === 1 ? "Deleted 1 bug" : `Deleted ${ids.length} bugs`)
+        setSelectedIds(new Set())
+        setConfirmDelete(false)
+        // The last page may have just emptied.
+        if (page > 1 && selectedOnPage === pageIds.length) setPage(page - 1)
+      },
+    })
+  }
+
   const colSpan = canManage ? 10 : 9
 
   return (
@@ -184,6 +208,7 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
           loading={bulkAssign.isPending}
           onAssign={(assignedToId) => handleBulkAssign(assignedToId)}
           onClear={() => setSelectedIds(new Set())}
+          onDelete={askToDelete}
           dataCyPrefix="bugs-bulk-assign"
         />
       )}
@@ -268,6 +293,15 @@ export function BugsTab({ projectId, canManage }: { projectId: string; canManage
       )}
 
       <BugFormDialog open={formOpen} onOpenChange={setFormOpen} projectId={projectId} />
+
+      <BulkDeleteDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        pending={pendingDelete}
+        noun={{ singular: "bug", plural: "bugs" }}
+        loading={bulkDelete.isPending}
+        onConfirm={handleBulkDelete}
+      />
     </div>
   )
 }

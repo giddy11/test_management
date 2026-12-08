@@ -147,6 +147,15 @@ export class FeedbackController {
     }
   }
 
+  static async bulkDelete(req: any, res: any, next: any) {
+    try {
+      await FeedbackService.Instance.bulkDelete(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Tickets deleted", null));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   // ServiceDesk4u's own in-app WhatsApp widget, just before its wa.me hand-off.
   static async serviceDesk4uSupport(req: any, res: any, next: any) {
     try {

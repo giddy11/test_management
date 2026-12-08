@@ -5,6 +5,7 @@ import {
   fetchFeedbackSchema,
   manageFeedbackSchema,
   bulkAssignFeedbackSchema,
+  bulkDeleteFeedbackSchema,
   feedbackIdParamSchema,
   feedbackLinkSchema,
   fetchFeedbackCommentsSchema,
@@ -35,6 +36,14 @@ router.post(
   requireProjectAccess("Customer tickets — decided by role in the project"),
   validate(bulkAssignFeedbackSchema),
   FeedbackController.bulkAssign
+);
+
+router.post(
+  "/bulk-delete",
+  authMiddleware,
+  requireProjectAccess("Customer tickets — decided by role in the project"),
+  validate(bulkDeleteFeedbackSchema),
+  FeedbackController.bulkDelete
 );
 
 router.patch(

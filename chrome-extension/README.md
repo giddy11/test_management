@@ -24,7 +24,7 @@ New in v4:
 - **It picks the project for you, and warns about the wrong one.** On every page that files something, the project is picked by itself: first a project that lists the site (team leads add a project's websites on its page in the web app), then the one you last used on that site, then the project the site's recent bugs were filed in. If you pick a project that lists other websites, a warning says so, and **Create bug**, **File bugs** and **Save test case** ask before going ahead. See [Which project](#which-project).
 - **Run a test case with AI.** In the Runs tab, **🤖 Run with AI** has an AI agent carry out the case on the page in front of you, clicking, typing and choosing like a tester, and say whether it passed. You watch it work, it asks before anything that can't be undone, and you decide whether to save its verdict. See [Running a case with AI](#running-a-case-with-ai).
 
-**Status:** v0.3.3. v0.3.0 was submitted to the Chrome Web Store. 0.3.3 is the next upload, to both stores, and has everything since:
+**Status:** v0.3.4. v0.3.0 was submitted to the Chrome Web Store. 0.3.4 is the next upload, to both stores, and has everything since:
 - Microsoft Edge (see [Microsoft Edge](#microsoft-edge)).
 - **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first. It waits up to 3 minutes for each action and shows the wait.
 - The session replay from the moment recording was turned on (surviving page loads, reset when the site is turned off), and response bodies in the browser log.
@@ -33,6 +33,7 @@ New in v4:
 - Failed requests picked up when a report is made, with no recording set up, and one switch to record on **Every site**.
 - **New in 0.3.2:** a tab's log and replay are thrown away when it moves to another site, so one website's activity can't be attached to a report about another; and a shorter Settings page for customers, with a Back button. Also in 0.3.2: signed in on the website, signed in here, with nothing to click (see [Signing in by itself](#signing-in-by-itself)). Needs the web app deployed with `VITE_CHROME_EXTENSION_IDS` set. Signing out also ends the session on the server, not only in the browser; for an extension that sat idle that needs the server's `POST /api/v1/auth/logout` accepting the refresh token alone. 0.3.1 has none of this, so replace it wherever it was uploaded.
 - **New in 0.3.3:** a session's video no longer stays pinned over the page (a time clicked further down the timeline plays it small in the corner), and long text stays inside the ticket, run and guide cards.
+- **New in 0.3.4:** the browser log also keeps what each request sent, with sensitive fields hidden.
 
 (Versions 0.4.0–0.4.2 were built while this was in progress but never uploaded; the numbering went back to 0.3.1 so the stores get the next number after 0.3.0.)
 
@@ -173,9 +174,10 @@ Only on sites where you turned recording on (listed under **Settings → Sites b
 
 | Recorded | Never recorded |
 |---|---|
-| `console.error` / `console.warn`, uncaught errors, unhandled promise rejections (each cut to 600 characters) | Anything typed: the step says *Type in the "Email" field*, without the value. In the replay, inputs are masked |
-| Requests (`fetch` and XHR): method, address **without its query string**, status and timing | Request bodies, headers, cookies |
-| **A short copy of the response** (up to 3,000 characters for a failed request, 1,500 for a successful one), as the Response tab in the browser's inspector shows it. Text types only (JSON, XML, plain text, form data). Values of fields named like a password, token, API key, cookie or card number are replaced with `[hidden]`, and so is anything that looks like a JWT or a bearer token. Set under **Settings → Responses in the browser log**: **every request** (the default), failed requests only, or none. Customers without an account don't see that setting and get the default. Successful answers from sign-in, token and session addresses are always left out | Response bodies that aren't text, and any beyond the limits above |
+| `console.error` / `console.warn`, uncaught errors, unhandled promise rejections (each cut to 600 characters) | Typing, as you type it: the step says *Type in the "Email" field*, without the value. In the replay, inputs are masked |
+| Requests (`fetch` and XHR): method, address **without its query string**, status and timing | Headers, cookies |
+| **A short copy of what the page sent** (up to 3,000 characters; each long value cut to 200), so what was typed into a form is here once the page sends it. JSON, form fields and text; files and binary data are only named with their size. Hidden: passwords, tokens, API keys, one-time codes, card, bank-account and identity numbers (by field name, and card numbers by their shape). Follows the same setting as responses | Anything sent to a sign-in, sign-up, password, token or verification address |
+| **A short copy of the response** (up to 3,000 characters for a failed request, 1,500 for a successful one), as the Response tab in the browser's inspector shows it. Text types only (JSON, XML, plain text, form data). Values of fields named like a password, token, API key, cookie or card number are replaced with `[hidden]`, and so is anything that looks like a JWT or a bearer token. Set under **Settings → Request and response copies in the browser log**: **every request** (the default), failed requests only, or none. Customers without an account don't see that setting and get the default. Successful answers from sign-in, token and session addresses are always left out | Response bodies that aren't text, and any beyond the limits above |
 | Clicks, choices and navigation, as plain steps: *Click the "Save" button* | Password values (the field is named, nothing more) |
 | **Session replay** (rrweb): the page's structure and changes, scrolls and mouse movement, since recording was turned on, for the last 30 minutes at most. It carries over page loads | Anything inside an element marked `data-servicedesk4u-block` |
 

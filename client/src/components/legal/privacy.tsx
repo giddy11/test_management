@@ -300,19 +300,21 @@ export const PRIVACY_POLICY: LegalDocument = {
                 </li>
                 <li>
                   network requests: the method, the address without its query string, the
-                  status and the timing. It never reads request bodies, headers or cookies.
-                  By default it also keeps a short copy of what the server answered to each
-                  request (text only, up to 3,000 characters for a failed one and 1,500 for a
-                  successful one), with passwords, tokens, API keys and card numbers replaced
-                  by <code>[hidden]</code>. Successful answers from sign-in, token and session
-                  addresses are left out. If you are signed in, you can choose failed requests
-                  only, or none, in the extension&rsquo;s settings. Everyone sees the log, and
-                  can leave it out, before sending anything.
+                  status and the timing. It never reads headers or cookies. By default it
+                  also keeps a short copy of what the page sent with each request and of what
+                  the server answered (text and form fields; files only by name and size).
+                  What was sent can include what you typed into a form. Passwords, tokens,
+                  API keys, one-time codes and card, bank-account and identity numbers are
+                  replaced by <code>[hidden]</code>. Nothing sent to sign-in, sign-up,
+                  password or verification addresses is kept, and successful answers from
+                  sign-in, token and session addresses are left out. If you are signed in, you
+                  can choose failed requests only, or none, in the extension&rsquo;s settings.
+                  Everyone sees the log, and can leave it out, before sending anything.
                 </li>
                 <li>
                   what you click and choose, as plain steps (&ldquo;Click the
-                  &lsquo;Save&rsquo; button&rdquo;). What you type is not recorded, only
-                  which field you typed in.
+                  &lsquo;Save&rsquo; button&rdquo;). These steps don&rsquo;t include what
+                  you typed, only which field you typed in.
                 </li>
                 <li>
                   a <Strong>session replay</Strong> since you switched recording on (the last

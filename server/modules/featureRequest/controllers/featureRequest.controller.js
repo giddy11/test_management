@@ -109,6 +109,15 @@ class FeatureRequestController {
     }
   }
 
+  static async bulkDelete(req, res, next) {
+    try {
+      await FeatureRequestService.Instance.bulkDelete(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Feature requests deleted", null));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async submitForReview(req, res, next) {
     try {
       const fr = await FeatureRequestService.Instance.submitForReview(req.user, req.validated.params.id);

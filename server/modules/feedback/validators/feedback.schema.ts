@@ -160,6 +160,12 @@ export const bulkAssignFeedbackSchema = z.object({
   }),
 });
 
+export const bulkDeleteFeedbackSchema = z.object({
+  body: z.object({
+    ids: z.array(z.string().uuid()).min(1).max(100),
+  }),
+});
+
 export const feedbackIdParamSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
 });

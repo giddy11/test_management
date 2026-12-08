@@ -5,7 +5,7 @@ page by page. The images are in `store/out/edge/` (`node store/render.mjs edge` 
 
 ## Packages
 
-Upload `servicedesk4u-chrome-0.3.3.zip` (from `npm run package`). It's the same zip the Chrome Web Store takes:
+Upload `servicedesk4u-chrome-0.3.4.zip` (from `npm run package`). It's the same zip the Chrome Web Store takes:
 Edge runs Chrome extensions as they are.
 
 ## Availability
@@ -78,7 +78,7 @@ SUPPORT AND IT, TOO
 
 PRIVACY
 • The extension only sees a site after you click it or switch recording on. Edge asks your permission for one site at a time, or once if you choose to record on every site, and you can switch it off whenever you like.
-• What it records stays in your browser until you choose to send it. Typed text isn't recorded (except the data in a flow you choose to record, never passwords), form inputs are masked in replays, and you can hide all page text from replays.
+• What it records stays in your browser until you choose to send it. On sites where you switch recording on, the log keeps what the page sent and got back, which can include what you typed; passwords, tokens and card numbers are hidden. Form inputs are masked in replays, and you can hide all page text from replays.
 • Screen and voice recordings happen only when you start one, of what you pick in the browser's own prompt, and are uploaded only when you press Save to project.
 • Customer reports are sent only when you press Send, to that app's team.
 • Nothing is sold or used for advertising.
