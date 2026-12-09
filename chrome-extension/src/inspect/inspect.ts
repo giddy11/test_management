@@ -106,8 +106,32 @@ function download(value: string, name: string): void {
 
 function use(raw: PageLog | undefined): void {
   state.log = fromPageLog(raw ?? {}, { page: state.log.page, title: state.log.title });
+  redraw();
+}
+
+// A redraw replaces the whole list, which closes an open drop-down (the "Prompt
+// for…" menu, the project picker) a moment after it opens, since the page keeps
+// adding to the log. While one is open the redraw waits, and runs when it's
+// closed: once you've picked, or clicked away.
+let stale = false;
+function menuOpen(): boolean {
+  const el = document.activeElement;
+  return el instanceof HTMLSelectElement && Boolean(el.closest("#list, #detail"));
+}
+function redraw(): void {
+  if (menuOpen()) {
+    stale = true;
+    return;
+  }
+  stale = false;
   render();
 }
+const redrawIfWaiting = () => {
+  if (stale && !menuOpen()) redraw();
+};
+document.addEventListener("focusout", () => setTimeout(redrawIfWaiting, 0));
+// After a pick the drop-down keeps the focus: let go of it so the redraw can run.
+document.addEventListener("change", (e) => e.target instanceof HTMLSelectElement && e.target.blur(), true);
 
 async function load(): Promise<void> {
   const stored = await chrome.storage.session.get(storageKey);
@@ -380,13 +404,13 @@ function redrawConsole(): void {
   redrawQueued = true;
   setTimeout(() => {
     redrawQueued = false;
-    if (state.view === "console") consoleList();
+    if (state.view === "console") redraw();
   }, 50);
 }
 
 // A click's element position mapped through the source maps: redraw the timeline.
 function redrawTimeline(): void {
-  if (state.view === "timeline") timeline();
+  if (state.view === "timeline") redraw();
 }
 
 function timeline(): void {
