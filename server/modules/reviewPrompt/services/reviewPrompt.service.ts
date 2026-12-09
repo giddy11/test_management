@@ -1,8 +1,10 @@
 // modules/reviewPrompt/services/reviewPrompt.service.ts
 // Decides when a person is shown the reminder pop-up, and with what: what they
 // reported that now awaits their review, and what is assigned to them that still
-// needs work. Answering a review is not here: the status change belongs to
-// BugService and FeatureRequestService (see their answerReview).
+// needs work. Both are about a hand-off between two people, so anything a person
+// both raised and is assigned to is left out (see the repositories' queries).
+// Answering a review is not here: the status change belongs to BugService and
+// FeatureRequestService (see their answerReview).
 import { ReviewPromptRepository } from "../repositories/reviewPrompt.repository";
 
 const { BugRepository } = require("../../bug/repositories/bug.repository");

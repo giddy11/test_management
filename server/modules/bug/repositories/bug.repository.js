@@ -115,6 +115,8 @@ class BugRepository {
       .withDeleted() // keeps a deactivated assignee's name; see fetchPaginated
       .leftJoinAndSelect("bug.assignedTo", "assignedTo")
       .where("bug.reported_by_id = :reportedById", { reportedById })
+      // Their own fix: nobody handed it back to them, so nothing to ask.
+      .andWhere("bug.assigned_to_id IS DISTINCT FROM :reportedById")
       .andWhere("bug.status = :status", { status: BugStatus.FIXED })
       .andWhere("bug.deleted_at IS NULL")
       .orderBy("bug.statusUpdatedAt", "ASC", "NULLS FIRST")
@@ -127,6 +129,8 @@ class BugRepository {
     return this.repo
       .createQueryBuilder("bug")
       .where("bug.assigned_to_id = :assignedToId", { assignedToId })
+      // Only work someone else raised: nobody needs reminding of their own list.
+      .andWhere("bug.reported_by_id IS DISTINCT FROM :assignedToId")
       .andWhere("bug.status IN (:...openStatuses)", { openStatuses: OPEN_BUG_STATUSES })
       .andWhere("bug.deleted_at IS NULL")
       .orderBy("bug.fixOrder", "ASC", "NULLS LAST")

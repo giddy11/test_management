@@ -113,6 +113,8 @@ class FeatureRequestRepository {
       .withDeleted() // keeps a deactivated assignee's name; see fetchPaginated
       .leftJoinAndSelect("fr.assignedTo", "assignedTo")
       .where("fr.submitted_by_id = :submittedById", { submittedById })
+      // Their own work: nobody handed it back to them, so nothing to ask.
+      .andWhere("fr.assigned_to_id IS DISTINCT FROM :submittedById")
       .andWhere("fr.status = :status", { status: FeatureRequestStatus.READY_FOR_REVIEW })
       .andWhere("fr.deleted_at IS NULL")
       .orderBy("fr.statusUpdatedAt", "ASC", "NULLS FIRST")
@@ -125,6 +127,8 @@ class FeatureRequestRepository {
     return this.repo
       .createQueryBuilder("fr")
       .where("fr.assigned_to_id = :assignedToId", { assignedToId })
+      // Only work someone else raised: nobody needs reminding of their own list.
+      .andWhere("fr.submitted_by_id IS DISTINCT FROM :assignedToId")
       .andWhere("fr.status IN (:...openStatuses)", { openStatuses: OPEN_FEATURE_REQUEST_STATUSES })
       .andWhere("fr.deleted_at IS NULL")
       .orderBy("fr.priority", "ASC", "NULLS LAST")
