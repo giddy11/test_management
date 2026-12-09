@@ -126,3 +126,25 @@ services:
         value: "90000"
       - key: AI_LONG_REQUEST_TIMEOUT_MS
         value: "1200000"
+
+  # The practice page for the developer-feature test guides (docs/test-guides/
+  # dev-inspect). A tiny dependency-free Node server that serves one page of
+  # buttons that fail on purpose and answers its three fake API calls. It holds
+  # no data and no secrets, so it needs no environment variables.
+  # List its address (servicedesk4u-practice.onrender.com) as a website on the
+  # ServiceDesk4u project so the extension picks that project on it.
+  - type: web
+    name: servicedesk4u-practice
+    runtime: node
+    plan: free # sleeps after 15 min idle: the first load can take about a minute
+    branch: main
+    rootDir: docs/testing/dev-inspect-practice
+    buildCommand: echo "nothing to build"
+    startCommand: node server.mjs
+    healthCheckPath: /api/ping
+    buildFilter:
+      paths:
+        - docs/testing/dev-inspect-practice/**
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

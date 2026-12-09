@@ -5,7 +5,7 @@
     "tool": "claude-code",
     "repository": "test_management",
     "branch": "main",
-    "prompt": "For all the features done, create a guide which will help me test all of them, modelled on COMMUNITY_WORKFLOW_TESTING_GUIDE.pdf",
+    "prompt": "A testing guide for the developer features of the ServiceDesk4u Chrome extension and web app, for testing on the live apps",
     "files": [
       "chrome-extension/src/inspect/inspect.ts",
       "client/src/components/browserLog/ExplainFailure.tsx",
@@ -19,61 +19,78 @@
         "key": "tester",
         "name": "Tester",
         "role": "Member of the ServiceDesk4u project, with the Chrome extension",
-        "purpose": "Reports bugs from the practice page and runs the checks. Does almost every step."
+        "purpose": "Uses the practice page and the extension: reports bugs, runs the inspector and the layout check."
       },
       {
         "key": "developer",
         "name": "Developer",
-        "role": "Member of the ServiceDesk4u project, with the VS Code extension and this repository open",
-        "purpose": "Opens bugs in the web app, follows stack frames and clicks into VS Code, and uses agent prompts. Can be the same person as the Tester on the same computer."
+        "role": "Member of the ServiceDesk4u project, using the web app and VS Code",
+        "purpose": "Opens the reported bugs in the web app, follows stack frames into VS Code and uses agent prompts. Can be the same person as the Tester, on the same computer."
       }
     ],
     "setup": {
       "links": [
         {
-          "label": "Practice page (start it first, see Step 1)",
-          "url": "http://localhost:5500"
+          "label": "Practice page",
+          "url": "https://servicedesk4u-practice.onrender.com"
         }
       ],
       "preconditions": [
-        "Practice page running (node docs/testing/dev-inspect-practice/server.mjs) with recording turned on for it. Do the guide \"🧰 0 · Getting ready\" once first."
+        "The ServiceDesk4u Chrome extension, version 0.3.5 or newer (chrome://extensions shows the version), signed in. Do the guide \"0 · Getting ready\" first if it isn't.",
+        "The project's Websites list (on the project's page in the web app) includes servicedesk4u-practice.onrender.com, so the extension picks the ServiceDesk4u project on the practice page.",
+        "The organisation has an AI key set (the AI features run on the organisation's own key)."
       ],
       "warnings": [
-        "Read this before you start: the AI answers (Explain, Draft with AI) are different every time. Check that they are about the right thing and use the evidence on screen, not that the wording matches this guide.",
-        "Reload the practice page once after turning recording on for it. The extension can only see which listener takes a click from the start of a page load, so without a reload some clicks say 'none' for the listener.",
-        "Bugs you file land in the real ServiceDesk4u project. Start every title with [TEST] so they are easy to find and close afterwards.",
+        "The AI answers (Explain, Draft with AI) are worded differently every time. Check that they are about the right thing and use the evidence on screen, not that the words match this guide.",
+        "Everything here runs on the live ServiceDesk4u web app and the live practice page. Start the title of every bug you file with [TEST] so they are easy to find, and close them when you finish.",
+        "The practice page sleeps when nobody has used it for 15 minutes. The first load can take up to a minute; later loads are quick.",
+        "Reload the practice page once after turning recording on. The extension can only see which listener takes a click from the start of a page load.",
         "Pro tip: use two windows side by side, the practice page on the left and the extension's page (report, inspector, replay or layout report) on the right."
       ],
-      "resetInstructions": "To start over: close the [TEST] bugs in the project, stop and start the practice page server, and reload the practice page. To clear what the extension has saved on this computer, remove it and load it again from chrome-extension/dist. Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366."
+      "resetInstructions": "To start over: close the [TEST] bugs in the project and reload the practice page. In the extension, Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366, and the inspector's Clear empties its list."
     },
     "sections": [
       {
-        "id": "ready",
-        "title": "Step 1: Before you start (2 minutes)",
-        "estimatedMinutes": 2,
+        "title": "Step 1: Before you start",
+        "estimatedMinutes": 4,
         "checks": [
           {
-            "id": "ready.check",
-            "title": "1.1 Practice page on, recording on",
+            "title": "1.1 Open the practice page",
             "persona": "tester",
             "items": [
               {
-                "action": "Open http://localhost:5500. Not loading? In the test_management folder run: node docs/testing/dev-inspect-practice/server.mjs",
-                "expected": "The Dev Inspect practice page, with a clock ticking in the top bar.",
+                "action": "Open https://servicedesk4u-practice.onrender.com in Chrome. After a quiet spell the first load can take up to a minute.",
+                "expected": "A page called \"Dev Inspect practice page\": a blue bar with Practice Shop, four links and a clock that ticks, then four cards: A. Console errors, B. Requests, C. Clicks, D. Layout.",
                 "kind": "pass"
-              },
+              }
+            ]
+          },
+          {
+            "title": "1.2 Turn recording on for it",
+            "persona": "tester",
+            "items": [
               {
-                "action": "Click the ServiceDesk4u icon in Chrome's toolbar.",
-                "expected": "It shows the ServiceDesk4u project and that recording is on for this site. If it asks \"Record on this site?\", click **Turn on**.",
-                "kind": "pass"
-              },
-              {
-                "action": "Reload the page (F5).",
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click **Turn on** and allow access when Chrome asks.",
                 "kind": "info"
               },
               {
-                "action": "Click the icon → **🔍 Inspect requests (developers)** and keep that tab open beside the page.",
-                "expected": "The inspector, with **Network**, **Console** and **Timeline**.",
+                "action": "Look at the card in the popup.",
+                "expected": "It says **● Recording + replay** beside servicedesk4u-practice.onrender.com.",
+                "kind": "pass"
+              },
+              {
+                "action": "Reload the practice page once (F5).",
+                "kind": "info"
+              }
+            ]
+          },
+          {
+            "title": "1.3 Open the inspector beside the page",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click the icon → **🔍 Inspect requests (developers)**.",
+                "expected": "A small window opens beside the page with **Network**, **Console** and **Timeline**. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
                 "kind": "pass"
               }
             ]
@@ -81,112 +98,260 @@
         ]
       },
       {
-        "id": "step-fr409.console",
-        "title": "Step 2: Explain a console error in the inspector",
+        "title": "Step 2: Cause a console error",
+        "estimatedMinutes": 2,
         "checks": [
           {
-            "id": "fr409.console",
-            "title": "2.1 Explain a console error in the inspector",
+            "title": "2.1 Throw it once",
             "persona": "tester",
             "items": [
               {
-                "action": "On the practice page, in card A, click **Load profile (throws once)**.",
-                "expected": "Nothing visible changes (Email stays \"not loaded\").",
+                "action": "In card A click **Load profile (throws once)**.",
+                "expected": "Nothing visible changes: Email stays \"not loaded\".",
                 "kind": "pass"
               },
               {
-                "action": "In the inspector, open **Console**.",
+                "action": "In the inspector open **Console**.",
                 "expected": "One error: Cannot read properties of null (reading 'email'), with its stack frames under it.",
                 "kind": "pass"
-              },
-              {
-                "action": "Click **✨ Explain** on that error.",
-                "expected": "\"Reading the error…\" then an answer with the problem, the likely cause (the customer is null), where to look and a fix.",
-                "kind": "pass",
-                "sourceRef": "chrome-extension/src/inspect/inspect.ts"
-              },
-              {
-                "action": "Click **Load profile 5 times**, then look at Console again.",
-                "expected": "The repeats are grouped with the first error as one entry with a count, not five separate rows.",
-                "kind": "pass"
               }
             ]
-          }
-        ],
-        "estimatedMinutes": 5
-      },
-      {
-        "id": "step-fr409.request",
-        "title": "Step 3: Explain a failed request",
-        "checks": [
+          },
           {
-            "id": "fr409.request",
-            "title": "3.1 Explain a failed request",
+            "title": "2.2 Repeats are grouped",
             "persona": "tester",
             "items": [
               {
-                "action": "In the inspector, open **Network** and find PUT /api/customers/12.",
-                "expected": "It's marked failed with status 500.",
-                "kind": "pass"
-              },
-              {
-                "action": "Open it and click **✨ Explain this failure**.",
-                "expected": "An answer that uses the response body: the email column is read-only (DB_READONLY), it's a server-side problem, and the page also shows no error.",
-                "kind": "pass"
-              },
-              {
-                "action": "Open a request that worked (GET /api/customers after clicking **Load customers**).",
-                "expected": "The button says **✨ Ask AI about this request** instead.",
+                "action": "Click **Load profile 5 times**, then look at **Console** again.",
+                "expected": "The repeats are grouped with the first error as one entry with a count (×5 or more), not five separate rows.",
                 "kind": "pass"
               }
             ]
           }
-        ],
-        "estimatedMinutes": 4
+        ]
       },
       {
-        "id": "step-fr409.web",
-        "title": "Step 4: The same in the web app",
+        "title": "Step 3: Explain the error",
+        "estimatedMinutes": 3,
         "checks": [
           {
-            "id": "fr409.web",
-            "title": "4.1 The same in the web app",
-            "persona": "developer",
+            "title": "3.1 Ask",
+            "persona": "tester",
             "items": [
               {
-                "action": "On a bug reported from the practice page after clicking Save customer (none yet? click **Save customer**, press Alt+Shift+B, then **Create bug**), click **Inspect requests**.",
-                "expected": "The Browser log dialog opens with **Network**, **Console**, **Timeline** and **As text** tabs; Network shows a failed count.",
-                "kind": "pass",
-                "sourceRef": "client/src/components/browserLog/BrowserLogDialog.tsx"
+                "action": "Click **✨ Explain** on the error.",
+                "expected": "The button changes to \"Reading the error…\", then an answer appears under the error.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "3.2 The answer",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Read the answer.",
+                "expected": "It has the problem, the likely cause (the customer is null, so reading email fails), where to look (emailOf in src/practice.ts) and a fix.",
+                "kind": "pass"
               },
               {
-                "action": "Open PUT /api/customers/12 and click **Explain this failure**.",
-                "expected": "\"Reading the log…\" then an explanation that uses the response body (DB_READONLY, a server-side problem).",
-                "kind": "pass",
-                "sourceRef": "client/src/components/browserLog/ExplainFailure.tsx"
-              },
-              {
-                "action": "Close the dialog and open it again.",
-                "expected": "Nothing is explained until you click again: each answer is only asked for on a click.",
+                "action": "Click **✨ Explain** on a different error before you have clicked it.",
+                "expected": "Nothing is asked until you click: each answer costs AI credits.",
                 "kind": "blocked"
               }
             ]
           }
-        ],
-        "estimatedMinutes": 5
+        ]
+      },
+      {
+        "title": "Step 4: Cause a failed request",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "title": "4.1 Save customer",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "In card B click **Save customer**.",
+                "expected": "Nothing visible happens.",
+                "kind": "pass"
+              },
+              {
+                "action": "In the inspector open **Network** and find PUT /api/customers/12.",
+                "expected": "It's marked failed with status 500, and the failed count is at the top of **Network**.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 5: Explain the failed request",
+        "estimatedMinutes": 3,
+        "checks": [
+          {
+            "title": "5.1 Ask",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open the request and click **✨ Explain this failure**.",
+                "expected": "\"Reading the log…\", then an answer.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "5.2 The answer",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Read the answer.",
+                "expected": "It uses the response body: the email column is read-only (DB_READONLY), it's a problem on the server, and the page also shows the user nothing.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 6: A request that worked",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "title": "6.1 Ask about a good request",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "In card B click **Load customers**, then open GET /api/customers in **Network**.",
+                "expected": "It's a 200, and the button says **✨ Ask AI about this request** instead of Explain this failure.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click it.",
+                "expected": "An answer about what the request did, without calling it a failure.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 7: Which project the AI runs in",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "title": "7.1 The project picker",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Look above the list in **Console** and under an open request.",
+                "expected": "If you're a member of more than one project there's a picker (\"Explain errors in\"); the AI request is made in the project you choose, using that organisation's AI. With one project there's no picker.",
+                "kind": "pass"
+              },
+              {
+                "action": "Look at the line under **✨ Explain this failure**.",
+                "expected": "\"Sends this request, the answer and what happened around it to your organisation's AI.\"",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 8: File the bug (so the developer can see it)",
+        "estimatedMinutes": 3,
+        "checks": [
+          {
+            "title": "8.1 Report it with a screenshot",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Press Alt+Shift+B on the practice page (or click the icon → **🐞 Report a bug on this page**).",
+                "expected": "The report page opens in a new tab with a screenshot of the practice page.",
+                "kind": "pass"
+              },
+              {
+                "action": "Change the title to start with [TEST], for example: [TEST] Customer does not save",
+                "kind": "info"
+              },
+              {
+                "action": "Click **Create bug**.",
+                "expected": "The bug is created in the ServiceDesk4u project and a link to it is shown. Click it: it opens in the web app.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 9: Explain a failed request in the web app",
+        "estimatedMinutes": 4,
+        "checks": [
+          {
+            "title": "9.1 Open the log",
+            "persona": "developer",
+            "items": [
+              {
+                "action": "On the bug click **Inspect requests**.",
+                "expected": "The Browser log dialog opens with **Network**, **Console**, **Timeline** and **As text**; Network shows a failed count.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "9.2 Explain it",
+            "persona": "developer",
+            "items": [
+              {
+                "action": "Open PUT /api/customers/12 and click **Explain this failure**.",
+                "expected": "\"Reading the log…\" then an explanation like the one in the extension: DB_READONLY, a server-side problem.",
+                "kind": "pass"
+              },
+              {
+                "action": "Close the dialog and open it again.",
+                "expected": "Nothing is explained until you click again.",
+                "kind": "blocked"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 10: Explain a console error in the web app",
+        "estimatedMinutes": 3,
+        "checks": [
+          {
+            "title": "10.1 Console tab",
+            "persona": "developer",
+            "items": [
+              {
+                "action": "In the Browser log dialog open **Console**.",
+                "expected": "The error from Step 2 (or Load profile, if you clicked it before filing).",
+                "kind": "pass"
+              },
+              {
+                "action": "Click **Explain** on it.",
+                "expected": "\"Reading the error…\" then an answer that uses its stack and what happened just before.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
       }
     ],
     "knownBehaviours": [
-      "The AI answers (Explain, Draft with AI) are worded differently every time. That's expected."
+      "The AI answers (Explain, Draft with AI) are worded differently every time. That's expected.",
+      "The first load of the practice page after a quiet spell is slow: its host wakes up. That isn't a bug in the extension."
     ],
     "suspectedIssues": [],
     "reportChecklist": [
-      "Which step and check (e.g. 5.1, third line)",
-      "Which account you were using (Tester or Developer)",
-      "Which page and button (practice page card and button name, or the web app page)",
-      "What you expected (copy the line from this guide) and what happened instead",
-      "A screenshot, and the [TEST] bug's link if one was created",
-      "Chrome's version and whether you reloaded the page after turning recording on"
+      "Which guide, step and check (for example: Guide 4, check 6.2)",
+      "Which person you were testing as (Tester or Developer)",
+      "Which page (its address) and which button",
+      "What you expected (copy the line from the guide) and what happened instead",
+      "A screenshot, and the link to the [TEST] bug if you filed one",
+      "Your Chrome version and the extension's version (chrome://extensions), and whether you reloaded the page after turning recording on",
+      "Whether the practice page had just woken up (the first load after a quiet spell)"
     ]
   }
 }

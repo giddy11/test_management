@@ -5,7 +5,7 @@
     "tool": "claude-code",
     "repository": "test_management",
     "branch": "main",
-    "prompt": "For all the features done, create a guide which will help me test all of them, modelled on COMMUNITY_WORKFLOW_TESTING_GUIDE.pdf",
+    "prompt": "A testing guide for the developer features of the ServiceDesk4u Chrome extension and web app, for testing on the live apps",
     "files": [
       "chrome-extension/src/shared/frameResolver.ts",
       "chrome-extension/src/inspect/trace.ts",
@@ -16,67 +16,83 @@
     ]
   },
   "content": {
-    "intro": "Your mission: follow an error from the browser back to the exact line of code that threw it, without the developer having to rebuild anything. The practice page's script is minified, with a source map; the error happens in emailOf, line 23 of src/practice.ts. You'll check the original lines in the inspector, in the saved browser-log.txt and in the web app (even with the site switched off), the five-line snippet on hover, opening the line in VS Code, and, on a React app, which handler and component a click went to.",
+    "intro": "Your mission: follow an error from the browser back to the exact line of code that threw it, without the developer rebuilding anything. The practice page's script is minified (app.min.js) and has a source map; the error is thrown in emailOf, line 23 of src/practice.ts. You'll check the original lines in the inspector, in the saved browser-log.txt and in the web app, the five-line preview, opening the line in VS Code, and, on a React site, which handler and component a click went to.",
     "personas": [
       {
         "key": "tester",
         "name": "Tester",
         "role": "Member of the ServiceDesk4u project, with the Chrome extension",
-        "purpose": "Reports bugs from the practice page and runs the checks. Does almost every step."
+        "purpose": "Uses the practice page and the extension: reports bugs, runs the inspector and the layout check."
       },
       {
         "key": "developer",
         "name": "Developer",
-        "role": "Member of the ServiceDesk4u project, with the VS Code extension and this repository open",
-        "purpose": "Opens bugs in the web app, follows stack frames and clicks into VS Code, and uses agent prompts. Can be the same person as the Tester on the same computer."
+        "role": "Member of the ServiceDesk4u project, using the web app and VS Code",
+        "purpose": "Opens the reported bugs in the web app, follows stack frames into VS Code and uses agent prompts. Can be the same person as the Tester, on the same computer."
       }
     ],
     "setup": {
       "links": [
         {
-          "label": "Practice page (start it first, see Step 1)",
-          "url": "http://localhost:5500"
+          "label": "Practice page",
+          "url": "https://servicedesk4u-practice.onrender.com"
         }
       ],
       "preconditions": [
-        "Practice page running (node docs/testing/dev-inspect-practice/server.mjs) with recording turned on for it. Do the guide \"🧰 0 · Getting ready\" once first.",
-        "The VS Code extension installed, with the test_management folder open."
+        "The ServiceDesk4u Chrome extension, version 0.3.5 or newer (chrome://extensions shows the version), signed in. Do the guide \"0 · Getting ready\" first if it isn't.",
+        "The project's Websites list (on the project's page in the web app) includes servicedesk4u-practice.onrender.com, so the extension picks the ServiceDesk4u project on the practice page.",
+        "The ServiceDesk4u VS Code extension, signed in, with the folder of this repository (test_management) open. Its git remote must be one of the project's repositories, listed on the project's page in the web app."
       ],
       "warnings": [
-        "Reload the practice page once after turning recording on for it. The extension can only see which listener takes a click from the start of a page load, so without a reload some clicks say 'none' for the listener.",
-        "Bugs you file land in the real ServiceDesk4u project. Start every title with [TEST] so they are easy to find and close afterwards.",
+        "Everything here runs on the live ServiceDesk4u web app and the live practice page. Start the title of every bug you file with [TEST] so they are easy to find, and close them when you finish.",
+        "The practice page sleeps when nobody has used it for 15 minutes. The first load can take up to a minute; later loads are quick.",
+        "Reload the practice page once after turning recording on. The extension can only see which listener takes a click from the start of a page load.",
         "Pro tip: use two windows side by side, the practice page on the left and the extension's page (report, inspector, replay or layout report) on the right."
       ],
-      "resetInstructions": "To start over: close the [TEST] bugs in the project, stop and start the practice page server, and reload the practice page. To clear what the extension has saved on this computer, remove it and load it again from chrome-extension/dist. Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366."
+      "resetInstructions": "To start over: close the [TEST] bugs in the project and reload the practice page. In the extension, Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366, and the inspector's Clear empties its list."
     },
     "sections": [
       {
-        "id": "ready",
-        "title": "Step 1: Before you start (2 minutes)",
-        "estimatedMinutes": 2,
+        "title": "Step 1: Before you start",
+        "estimatedMinutes": 4,
         "checks": [
           {
-            "id": "ready.check",
-            "title": "1.1 Practice page on, recording on",
+            "title": "1.1 Open the practice page",
             "persona": "tester",
             "items": [
               {
-                "action": "Open http://localhost:5500. Not loading? In the test_management folder run: node docs/testing/dev-inspect-practice/server.mjs",
-                "expected": "The Dev Inspect practice page, with a clock ticking in the top bar.",
+                "action": "Open https://servicedesk4u-practice.onrender.com in Chrome. After a quiet spell the first load can take up to a minute.",
+                "expected": "A page called \"Dev Inspect practice page\": a blue bar with Practice Shop, four links and a clock that ticks, then four cards: A. Console errors, B. Requests, C. Clicks, D. Layout.",
                 "kind": "pass"
-              },
+              }
+            ]
+          },
+          {
+            "title": "1.2 Turn recording on for it",
+            "persona": "tester",
+            "items": [
               {
-                "action": "Click the ServiceDesk4u icon in Chrome's toolbar.",
-                "expected": "It shows the ServiceDesk4u project and that recording is on for this site. If it asks \"Record on this site?\", click **Turn on**.",
-                "kind": "pass"
-              },
-              {
-                "action": "Reload the page (F5).",
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click **Turn on** and allow access when Chrome asks.",
                 "kind": "info"
               },
               {
-                "action": "Click the icon → **🔍 Inspect requests (developers)** and keep that tab open beside the page.",
-                "expected": "The inspector, with **Network**, **Console** and **Timeline**.",
+                "action": "Look at the card in the popup.",
+                "expected": "It says **● Recording + replay** beside servicedesk4u-practice.onrender.com.",
+                "kind": "pass"
+              },
+              {
+                "action": "Reload the practice page once (F5).",
+                "kind": "info"
+              }
+            ]
+          },
+          {
+            "title": "1.3 Open the inspector beside the page",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click the icon → **🔍 Inspect requests (developers)**.",
+                "expected": "A small window opens beside the page with **Network**, **Console** and **Timeline**. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
                 "kind": "pass"
               }
             ]
@@ -84,151 +100,263 @@
         ]
       },
       {
-        "id": "step-fr424.frames",
-        "title": "Step 2: Original lines in the inspector",
+        "title": "Step 2: Throw the error",
+        "estimatedMinutes": 2,
         "checks": [
           {
-            "id": "fr424.frames",
-            "title": "2.1 Original lines in the inspector",
+            "title": "2.1 Load profile",
             "persona": "tester",
             "items": [
               {
-                "action": "On the practice page, click **Load profile (throws once)**.",
-                "kind": "info"
-              },
+                "action": "In card A click **Load profile (throws once)**. In the inspector open **Console**.",
+                "expected": "One error: Cannot read properties of null (reading 'email'), with stack frames under it.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 3: Original lines in the inspector",
+        "estimatedMinutes": 3,
+        "checks": [
+          {
+            "title": "3.1 Original file and line",
+            "persona": "tester",
+            "items": [
               {
-                "action": "In the inspector's **Console**, look at the stack frames under the Load profile error.",
-                "expected": "They show the original file and line, for example src/practice.ts:23 for emailOf, not app.min.js:1:175.",
-                "kind": "pass",
-                "sourceRef": "chrome-extension/src/inspect/trace.ts"
-              },
+                "action": "Look at the frames under the error.",
+                "expected": "They show the original file and line, such as src/practice.ts:23 for emailOf, not app.min.js:1:175.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "3.2 Five lines on hover",
+            "persona": "tester",
+            "items": [
               {
                 "action": "Hover over the src/practice.ts:23 frame.",
                 "expected": "A box shows the five lines around it, with line 23 (return customer.email.toLowerCase()) highlighted.",
                 "kind": "pass"
-              },
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 4: Open it in VS Code",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "title": "4.1 Click the frame",
+            "persona": "tester",
+            "items": [
               {
-                "action": "Click that frame (VS Code open on test_management).",
+                "action": "Click the frame (VS Code open on test_management). If Chrome asks to open Visual Studio Code, allow it.",
                 "expected": "VS Code comes to the front with docs/testing/dev-inspect-practice/src/practice.ts open at line 23.",
                 "kind": "pass"
               }
             ]
           }
-        ],
-        "estimatedMinutes": 5
+        ]
       },
       {
-        "id": "step-fr424.log",
-        "title": "Step 3: Original lines saved with the bug",
+        "title": "Step 5: File the bug (with its log)",
+        "estimatedMinutes": 3,
         "checks": [
           {
-            "id": "fr424.log",
-            "title": "3.1 Original lines saved with the bug",
+            "title": "5.1 Report it with a screenshot",
             "persona": "tester",
             "items": [
               {
-                "action": "Click **Load profile (throws once)** again, report a bug (Alt+Shift+B) titled [TEST] Profile does not load, and click **Create bug**.",
+                "action": "Press Alt+Shift+B on the practice page (or click the icon → **🐞 Report a bug on this page**).",
+                "expected": "The report page opens in a new tab with a screenshot of the practice page.",
+                "kind": "pass"
+              },
+              {
+                "action": "Change the title to start with [TEST], for example: [TEST] Profile does not load",
                 "kind": "info"
               },
               {
-                "action": "In the web app, open that bug, download browser-log.txt and open it in a text editor.",
+                "action": "Click **Create bug**.",
+                "expected": "The bug is created in the ServiceDesk4u project and a link to it is shown. Click it: it opens in the web app.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 6: The log keeps the original lines",
+        "estimatedMinutes": 3,
+        "checks": [
+          {
+            "title": "6.1 Download the log",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "In the web app, open the bug, download browser-log.txt (the attachments) and open it in a text editor.",
                 "expected": "Each mapped frame has its original place after it, like: at emailOf (…/app.min.js:1:175) [source: …/src/practice.ts:23:…].",
-                "kind": "pass",
-                "sourceRef": "chrome-extension/src/report/logText.ts"
-              },
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "6.2 No code in it",
+            "persona": "tester",
+            "items": [
               {
                 "action": "Search the file for toLowerCase.",
-                "expected": "It isn't there: only file and line are saved, never the code.",
+                "expected": "It isn't there: only the file and line are saved, never the code.",
                 "kind": "blocked"
               }
             ]
           }
-        ],
-        "estimatedMinutes": 5
+        ]
       },
       {
-        "id": "step-fr424.web",
-        "title": "Step 4: Original lines in the web app",
+        "title": "Step 7: Original lines in the web app",
+        "estimatedMinutes": 3,
         "checks": [
           {
-            "id": "fr424.web",
-            "title": "4.1 Original lines in the web app",
+            "title": "7.1 Console tab",
             "persona": "developer",
             "items": [
               {
-                "action": "On that bug, click **Inspect requests** → **Console**.",
+                "action": "On the bug click **Inspect requests** → **Console**.",
                 "expected": "The frames show src/practice.ts:23 straight away.",
-                "kind": "pass",
-                "sourceRef": "client/src/components/browserLog/StackFrames.tsx"
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "7.2 Open it in VS Code",
+            "persona": "developer",
+            "items": [
+              {
+                "action": "Click the frame.",
+                "expected": "VS Code opens at that line, as in Step 4.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 8: The web app reads the log, not the site",
+        "estimatedMinutes": 4,
+        "intro": "The original lines come from the log you saved, so the web app doesn't fetch anything. You'll watch the browser's own network list to prove it.",
+        "checks": [
+          {
+            "title": "8.1 Nothing is fetched",
+            "persona": "developer",
+            "items": [
+              {
+                "action": "In the web app tab press F12 → **Network**, type .map in the filter and click the clear (🚫) icon.",
+                "kind": "info"
               },
               {
-                "action": "Stop the practice page server (Ctrl+C in its terminal), close the dialog and open it again.",
-                "expected": "The frames still show the original lines: the web app reads them from the log and fetches nothing.",
+                "action": "Close the Browser log dialog and open it again → **Console**.",
+                "kind": "info"
+              },
+              {
+                "action": "Look at the Network list.",
+                "expected": "No request for a .map file: the web app showed the original lines from the log alone.",
+                "kind": "blocked"
+              }
+            ]
+          },
+          {
+            "title": "8.2 Show the code",
+            "persona": "developer",
+            "items": [
+              {
+                "action": "Click **Show the code**.",
+                "expected": "\"Reading source maps…\", then one request for app.min.js.map from servicedesk4u-practice.onrender.com appears in Network.",
                 "kind": "pass"
               },
               {
                 "action": "Hover the frame.",
-                "expected": "With the server stopped, no code snippet appears (the code isn't in the log). Start the server again (node docs/testing/dev-inspect-practice/server.mjs), click **Show the code**, and the five lines appear.",
-                "kind": "pass"
-              },
-              {
-                "action": "Click the frame.",
-                "expected": "It opens in VS Code at that line.",
+                "expected": "The five lines around it show, with line 23 highlighted.",
                 "kind": "pass"
               }
             ]
           }
-        ],
-        "estimatedMinutes": 5
+        ]
       },
       {
-        "id": "step-fr424.click",
-        "title": "Step 5: From a click to the component (React)",
+        "title": "Step 9: From a click to the component",
+        "estimatedMinutes": 6,
+        "intro": "This needs a React site. Use any live React site you're testing, for example the Otuobiri test site.",
         "checks": [
           {
-            "id": "fr424.click",
-            "title": "5.1 From a click to the component (React)",
+            "title": "9.1 Record and click",
             "persona": "tester",
-            "context": "This needs a React app, so use the ServiceDesk4u web app itself running in development mode (cd client, npm run dev, http://localhost:5173). Turn recording on for localhost:5173 and reload it once, the same way as for the practice page (Getting ready, step 2).",
             "items": [
               {
-                "action": "In the web app on localhost:5173, click a button that does something, for example opening a project.",
+                "action": "Open that site, click the icon and turn recording on for it (**Turn on**), then reload the site once.",
                 "kind": "info"
               },
               {
-                "action": "Open the inspector for that tab (icon → **🔍 Inspect requests (developers)**) and go to **Timeline**.",
-                "expected": "Under the click step: the handler (onClick → …), the components around the button (<Button> in <…>) and the file where it's written, plus the requests it started.",
-                "kind": "pass",
-                "sourceRef": "chrome-extension/src/content/pageHook.ts"
-              },
+                "action": "Click a button that does something, for example one that opens or saves something. Then click the icon → **🔍 Inspect requests (developers)** → **Timeline**.",
+                "kind": "info"
+              }
+            ]
+          },
+          {
+            "title": "9.2 The trace under the click",
+            "persona": "tester",
+            "items": [
               {
-                "action": "Click the file name under the click.",
-                "expected": "VS Code opens that component file. With React 19 it may first show a script position; it's mapped to the file when you report a bug.",
+                "action": "Look under the click step.",
+                "expected": "The handler (for example onClick → …) and the components around the button (<Button> in <…>), with the requests the click started.",
                 "kind": "pass"
               },
               {
-                "action": "Report a bug from that tab and look at browser-log.txt in the web app.",
-                "expected": "The click step has a line starting with ↪ with the handler, components and file. No props, state or text from the page.",
+                "action": "If a file is shown, click it.",
+                "expected": "VS Code opens that component's file. Only development builds name the file; a production build usually shows short names and no file, and that's fine.",
                 "kind": "pass"
               }
             ]
+          },
+          {
+            "title": "9.3 Saved with the bug",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Press Alt+Shift+B, title the bug [TEST] click trace, and **Create bug**. Download its browser-log.txt in the web app.",
+                "kind": "info"
+              },
+              {
+                "action": "Find the click step.",
+                "expected": "A line starting with ↪ under it, with the handler, components and file.",
+                "kind": "pass"
+              },
+              {
+                "action": "Look for props, state or text from the page on that line.",
+                "expected": "None: only names and file locations are recorded.",
+                "kind": "blocked"
+              }
+            ]
           }
-        ],
-        "estimatedMinutes": 6
+        ]
       }
     ],
     "knownBehaviours": [
-      "The web app can only show the five lines around a frame if it can read the site's source map. The practice page allows it; many real sites don't (CORS), and then you only see file and line.",
-      "Production builds give short names and no files for the click trace. React 19 gives a script position in the inspector, mapped to the file only when the bug is reported."
+      "The web app can only show the five lines around a frame if it can read the site's source map. The practice page allows it; many live sites don't (CORS), and then you only see the file and line.",
+      "Production builds of a site give short names and no files for the click trace. React 19 gives a script position in the inspector, mapped to the file only when the bug is reported.",
+      "The first load of the practice page after a quiet spell is slow: its host wakes up. That isn't a bug in the extension."
     ],
     "suspectedIssues": [],
     "reportChecklist": [
-      "Which step and check (e.g. 5.1, third line)",
-      "Which account you were using (Tester or Developer)",
-      "Which page and button (practice page card and button name, or the web app page)",
-      "What you expected (copy the line from this guide) and what happened instead",
-      "A screenshot, and the [TEST] bug's link if one was created",
-      "Chrome's version and whether you reloaded the page after turning recording on"
+      "Which guide, step and check (for example: Guide 4, check 6.2)",
+      "Which person you were testing as (Tester or Developer)",
+      "Which page (its address) and which button",
+      "What you expected (copy the line from the guide) and what happened instead",
+      "A screenshot, and the link to the [TEST] bug if you filed one",
+      "Your Chrome version and the extension's version (chrome://extensions), and whether you reloaded the page after turning recording on",
+      "Whether the practice page had just woken up (the first load after a quiet spell)"
     ]
   }
 }

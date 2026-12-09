@@ -209,6 +209,18 @@ async function renderGuest(): Promise<void> {
       h("div", { class: "row" }, h("button", { class: "grow", onclick: open("feature_request") }, "💡 An idea"), h("button", { class: "grow", onclick: open("complaint") }, "😟 A complaint")),
       status,
       capturable ? site : null,
+      // The inspector needs no account: it only reads this tab's own log. (Only
+      // its "Explain" buttons need one, and they say so.)
+      h(
+        "button",
+        {
+          class: "block",
+          disabled: !capturable,
+          title: capturable ? "See what this page's requests send and get back, and its console errors, as they happen" : "Open the app you want to look at first",
+          onclick: () => tab?.id !== undefined && void openInspector(tab.id).then(() => window.close()),
+        },
+        "🔍 Inspect requests (developers)"
+      ),
       h(
         "button",
         { class: "block", onclick: openMyTickets },

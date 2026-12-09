@@ -5,7 +5,7 @@
     "tool": "claude-code",
     "repository": "test_management",
     "branch": "main",
-    "prompt": "For all the features done, create a guide which will help me test all of them, modelled on COMMUNITY_WORKFLOW_TESTING_GUIDE.pdf",
+    "prompt": "A testing guide for the developer features of the ServiceDesk4u Chrome extension and web app, for testing on the live apps",
     "files": [
       "chrome-extension/src/background/layoutCheck.ts",
       "chrome-extension/src/layout/layout.ts",
@@ -14,59 +14,70 @@
     ]
   },
   "content": {
-    "intro": "Your mission: find the layout bugs hidden in card D of the practice page, without resizing your window. It looks fine on a laptop, but on a phone the page scrolls sideways, the menu disappears and two buttons overlap; on a tablet the help box vanishes. You'll run the check, read the report width by width, show a problem on the page, check one width again, download the filmstrip, file the bugs, and try custom widths and phone mode.",
+    "intro": "Your mission: find the layout bugs hidden in card D of the practice page, without resizing your window. It looks fine on a laptop, but on a phone the page scrolls sideways, the menu disappears and two buttons overlap; on a tablet the help box vanishes. You'll run the check, read the report width by width, show a problem on the page, check one width again, download the filmstrip, file the bugs, and try your own widths and phone mode.",
     "personas": [
       {
         "key": "tester",
         "name": "Tester",
         "role": "Member of the ServiceDesk4u project, with the Chrome extension",
-        "purpose": "Reports bugs from the practice page and runs the checks. Does almost every step."
+        "purpose": "Uses the practice page and the extension: reports bugs, runs the inspector and the layout check."
       }
     ],
     "setup": {
       "links": [
         {
-          "label": "Practice page (start it first, see Step 1)",
-          "url": "http://localhost:5500"
+          "label": "Practice page",
+          "url": "https://servicedesk4u-practice.onrender.com"
         },
         {
-          "label": "Practice page with no viewport tag",
-          "url": "http://localhost:5500/no-viewport.html"
+          "label": "Practice page with no viewport tag (layout check, phone mode)",
+          "url": "https://servicedesk4u-practice.onrender.com/no-viewport.html"
         }
       ],
       "preconditions": [
-        "Practice page running (node docs/testing/dev-inspect-practice/server.mjs) with recording turned on for it. Do the guide \"🧰 0 · Getting ready\" once first."
+        "The ServiceDesk4u Chrome extension, version 0.3.5 or newer (chrome://extensions shows the version), signed in. Do the guide \"0 · Getting ready\" first if it isn't.",
+        "The project's Websites list (on the project's page in the web app) includes servicedesk4u-practice.onrender.com, so the extension picks the ServiceDesk4u project on the practice page.",
+        "You accepted the extension's \"debugger\" permission when it updated (Chrome asks once)."
       ],
       "warnings": [
-        "Reload the practice page once after turning recording on for it. The extension can only see which listener takes a click from the start of a page load, so without a reload some clicks say 'none' for the listener.",
-        "Bugs you file land in the real ServiceDesk4u project. Start every title with [TEST] so they are easy to find and close afterwards.",
+        "Everything here runs on the live ServiceDesk4u web app and the live practice page. Start the title of every bug you file with [TEST] so they are easy to find, and close them when you finish.",
+        "The practice page sleeps when nobody has used it for 15 minutes. The first load can take up to a minute; later loads are quick.",
+        "Reload the practice page once after turning recording on. The extension can only see which listener takes a click from the start of a page load.",
         "Pro tip: use two windows side by side, the practice page on the left and the extension's page (report, inspector, replay or layout report) on the right."
       ],
-      "resetInstructions": "To start over: close the [TEST] bugs in the project, stop and start the practice page server, and reload the practice page. To clear what the extension has saved on this computer, remove it and load it again from chrome-extension/dist. Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366."
+      "resetInstructions": "To start over: close the [TEST] bugs in the project and reload the practice page. In the extension, Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366, and the inspector's Clear empties its list."
     },
     "sections": [
       {
-        "id": "ready",
-        "title": "Step 1: Before you start (2 minutes)",
-        "estimatedMinutes": 2,
+        "title": "Step 1: Before you start",
+        "estimatedMinutes": 4,
         "checks": [
           {
-            "id": "ready.check",
-            "title": "1.1 Practice page on, recording on",
+            "title": "1.1 Open the practice page",
             "persona": "tester",
             "items": [
               {
-                "action": "Open http://localhost:5500. Not loading? In the test_management folder run: node docs/testing/dev-inspect-practice/server.mjs",
-                "expected": "The Dev Inspect practice page, with a clock ticking in the top bar.",
+                "action": "Open https://servicedesk4u-practice.onrender.com in Chrome. After a quiet spell the first load can take up to a minute.",
+                "expected": "A page called \"Dev Inspect practice page\": a blue bar with Practice Shop, four links and a clock that ticks, then four cards: A. Console errors, B. Requests, C. Clicks, D. Layout.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "1.2 Turn recording on for it",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click **Turn on** and allow access when Chrome asks.",
+                "kind": "info"
+              },
+              {
+                "action": "Look at the card in the popup.",
+                "expected": "It says **● Recording + replay** beside servicedesk4u-practice.onrender.com.",
                 "kind": "pass"
               },
               {
-                "action": "Click the ServiceDesk4u icon in Chrome's toolbar.",
-                "expected": "It shows the ServiceDesk4u project and that recording is on for this site. If it asks \"Record on this site?\", click **Turn on**.",
-                "kind": "pass"
-              },
-              {
-                "action": "Reload the page (F5).",
+                "action": "Reload the practice page once (F5).",
                 "kind": "info"
               }
             ]
@@ -74,228 +85,415 @@
         ]
       },
       {
-        "id": "step-fr416.run",
         "title": "Step 2: Run the check",
+        "estimatedMinutes": 3,
         "checks": [
           {
-            "id": "fr416.run",
-            "title": "2.1 Run the check",
+            "title": "2.1 Start it",
             "persona": "tester",
             "items": [
               {
-                "action": "On the practice page, click the icon → **📐 Check layout on phone, tablet and laptop**.",
-                "expected": "Chrome shows its bar \"ServiceDesk4u started debugging this browser\" and the page jumps between widths and scrolls for a few seconds. Your window keeps its size.",
-                "kind": "pass",
-                "sourceRef": "chrome-extension/src/background/layoutCheck.ts"
-              },
+                "action": "On the practice page click the icon → **📐 Check layout on phone, tablet and laptop**.",
+                "expected": "Chrome shows its bar \"ServiceDesk4u started debugging this browser\". The page jumps between widths and scrolls for a few seconds, and your window keeps its size.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "2.2 It finishes",
+            "persona": "tester",
+            "items": [
               {
                 "action": "Wait until it's done.",
-                "expected": "The debugging bar goes away, the page is back to normal at your scroll position, and the layout report opens in a new tab.",
-                "kind": "pass"
-              },
-              {
-                "action": "Run it again and click **Cancel** on Chrome's debugging bar halfway.",
-                "expected": "The check stops and the page goes back to normal.",
-                "kind": "blocked"
-              }
-            ]
-          }
-        ],
-        "estimatedMinutes": 4
-      },
-      {
-        "id": "step-fr416.report",
-        "title": "Step 3: What it finds on the practice page",
-        "checks": [
-          {
-            "id": "fr416.report",
-            "title": "3.1 What it finds on the practice page",
-            "persona": "tester",
-            "context": "Use the width tabs at the top of the report. Each tab shows a count; the problems are on the left and the screenshot with outlines on the right.",
-            "items": [
-              {
-                "action": "Open the 375px tab.",
-                "expected": "**The page scrolls sideways** (serious), pointing at the Orders table, which is too wide.",
-                "kind": "pass",
-                "sourceRef": "chrome-extension/src/layout/layout.ts"
-              },
-              {
-                "action": "Still at 375px.",
-                "expected": "**Navigation** (critical): the menu shown at wider widths is gone and there's no menu button.",
-                "kind": "pass"
-              },
-              {
-                "action": "Still at 375px.",
-                "expected": "**Overlap** (serious): Archive order over Delete order, saying which is on top. **Wrapping** (minor): Download the monthly report on two lines.",
-                "kind": "pass"
-              },
-              {
-                "action": "Open the 768px tab.",
-                "expected": "The Overlap is still there; the sideways scroll and navigation problems are not.",
-                "kind": "pass"
-              },
-              {
-                "action": "Open the 1024px tab.",
-                "expected": "**Disappears** (moderate): the Need help? box is shown at 1366 and 375 but hidden here. Its outline is on the 1366px screenshot.",
-                "kind": "pass"
-              },
-              {
-                "action": "Look for **Text cut off** on any tab.",
-                "expected": "The delivery note (cut off with no …) is listed.",
-                "kind": "pass"
-              },
-              {
-                "action": "Open the 1366px tab.",
-                "expected": "No overlap, sideways scroll or navigation problem: the page is fine on a laptop apart from the cut-off text.",
-                "kind": "blocked"
-              },
-              {
-                "action": "Click a problem.",
-                "expected": "Its elements are outlined and numbered on the screenshot; a dashed line marks the screen's edge when the page is wider.",
+                "expected": "The debugging bar goes away, the page is back at its normal width and scroll position, and the layout report opens in a new tab.",
                 "kind": "pass"
               }
             ]
           }
-        ],
-        "estimatedMinutes": 6
+        ]
       },
       {
-        "id": "step-fr416.tools",
-        "title": "Step 4: Show on page, check again, filmstrip",
+        "title": "Step 3: Cancel a check",
+        "estimatedMinutes": 2,
         "checks": [
           {
-            "id": "fr416.tools",
-            "title": "4.1 Show on page, check again, filmstrip",
+            "title": "3.1 Stop it halfway",
             "persona": "tester",
             "items": [
               {
-                "action": "On the 375px Overlap, click **Show on page**.",
-                "expected": "The practice page tab comes to the front at 375 px wide, scrolled to the buttons, outlined, with a small note saying it's shown at that width.",
+                "action": "Run the check again and click **Cancel** on Chrome's debugging bar after a second or two.",
+                "kind": "info"
+              },
+              {
+                "action": "Look at the practice page.",
+                "expected": "The check stopped and the page is back to normal width and scroll position.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 4: Read the report",
+        "estimatedMinutes": 3,
+        "checks": [
+          {
+            "title": "4.1 The tabs",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Look at the top of the report.",
+                "expected": "A tab for each width (375, 768, 1024, 1366) with a problem count. It opens on the narrowest width that has problems.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "4.2 Pick a problem",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click a problem in the list.",
+                "expected": "Its elements are outlined and numbered on the screenshot, with a dashed line at the screen's edge where the page is wider.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 5: 375px: the page scrolls sideways",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "title": "5.1 Orders table",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open the **375px** tab and find **The page scrolls sideways**.",
+                "expected": "Serious. It points at the Orders table, which is wider than the screen, with a hint about min-width or text that doesn't wrap.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 6: 375px: the menu is gone",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "title": "6.1 Navigation",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Still on **375px**, find **Navigation**.",
+                "expected": "Critical: the menu shown at wider widths is gone, and there is no menu button.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 7: 375px: overlap and wrapping",
+        "estimatedMinutes": 3,
+        "checks": [
+          {
+            "title": "7.1 Overlap",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Find **Overlap**.",
+                "expected": "Serious: Archive order over Delete order, saying which is on top.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "7.2 Wrapping",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Find **Wrapping**.",
+                "expected": "Minor: Download the monthly report is on one line at 1366 and on two or more here.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 8: 768px, 1024px and 1366px",
+        "estimatedMinutes": 4,
+        "checks": [
+          {
+            "title": "8.1 768px",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open the **768px** tab.",
+                "expected": "The overlap is still there; the sideways scroll and the navigation problem are not.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "8.2 1024px",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open the **1024px** tab and find **Disappears**.",
+                "expected": "Moderate: the Need help? box is shown at 1366 and 375 but hidden here. Its outline is on the 1366px screenshot.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "8.3 1366px",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open the **1366px** tab.",
+                "expected": "No overlap, no sideways scroll and no navigation problem: the page is fine on a laptop apart from the cut-off text.",
+                "kind": "blocked"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 9: Text cut off",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "title": "9.1 Delivery note",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "On any tab find **Text cut off**.",
+                "expected": "Moderate: the delivery note is cut off with no \"…\".",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 10: Show it on the page",
+        "estimatedMinutes": 4,
+        "checks": [
+          {
+            "title": "10.1 At the problem's width",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "On the 375px **Overlap** click **Show on page**.",
+                "expected": "The practice page's tab comes to the front at 375 px wide, scrolled to the two buttons and outlined, with a small note on the page saying so.",
                 "kind": "pass"
               },
               {
                 "action": "Switch to another tab and back.",
-                "expected": "The practice page is back to its normal width.",
+                "expected": "The practice page is back at its normal width.",
                 "kind": "pass"
-              },
+              }
+            ]
+          },
+          {
+            "title": "10.2 A part that disappears",
+            "persona": "tester",
+            "items": [
               {
-                "action": "On the 1024px Disappears problem, click **Show on page**.",
+                "action": "On the 1024px **Disappears** click **Show on page**.",
                 "expected": "It shows the page at the wider width where the help box is still visible.",
                 "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 11: Check one width again",
+        "estimatedMinutes": 3,
+        "checks": [
+          {
+            "title": "11.1 Check 375px again",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "On the 375px tab, tick one problem.",
+                "kind": "info"
               },
               {
-                "action": "Tick one problem at 375px, then click **↻ Check 375px again**.",
-                "expected": "It switches to the page, checks 375 px again, comes back and updates the report. Your tick is still there.",
+                "action": "Click **↻ Check 375px again**.",
+                "expected": "It switches to the practice page, checks 375 px again, comes back and updates the report. Your tick is still there.",
                 "kind": "pass"
-              },
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 12: The filmstrip",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "title": "12.1 Download it",
+            "persona": "tester",
+            "items": [
               {
                 "action": "Click **⬇ Filmstrip**.",
-                "expected": "One picture downloads with every width side by side, problems outlined in their impact's colour and each width's count.",
+                "expected": "One picture downloads, with every width side by side, problems outlined in their impact's colour and each width's problem count.",
                 "kind": "pass"
               }
             ]
           }
-        ],
-        "estimatedMinutes": 6
+        ]
       },
       {
-        "id": "step-fr416.file",
-        "title": "Step 5: File the problems as bugs",
+        "title": "Step 13: File the problems as bugs",
+        "estimatedMinutes": 5,
         "checks": [
           {
-            "id": "fr416.file",
-            "title": "5.1 File the problems as bugs",
+            "title": "13.1 What's ticked",
             "persona": "tester",
             "items": [
               {
-                "action": "Look at what's ticked.",
-                "expected": "Critical and serious problems are ticked to start with; **Attach a filmstrip of every width** is ticked.",
+                "action": "Look at the filing bar.",
+                "expected": "Critical and serious problems are ticked to start with, and **Attach a filmstrip of every width** is ticked.",
                 "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "13.2 File them",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Start the title with [TEST], choose one bug for all of them and click **File N bugs**.",
+                "kind": "info"
               },
               {
-                "action": "Choose one bug for all of them and click **File N bugs**.",
-                "expected": "One bug is filed, with a screenshot per width, the filmstrip and layout-results.json. Steps start with \"make the window 375 px wide…\".",
+                "action": "Open the bug in the web app.",
+                "expected": "One bug, with a screenshot per width, the filmstrip, and layout-results.json. The steps start with \"make the window 375 px wide…\".",
                 "kind": "pass"
-              },
+              }
+            ]
+          },
+          {
+            "title": "13.3 Already reported",
+            "persona": "tester",
+            "items": [
               {
-                "action": "Run the check again and open the same report's filing bar.",
+                "action": "Run the check again and look at the filing bar.",
                 "expected": "Problems already open on that page are flagged.",
                 "kind": "pass"
-              },
-              {
-                "action": "Rename the filed bug's title to start with [TEST].",
-                "kind": "info"
               }
             ]
           }
-        ],
-        "estimatedMinutes": 4
+        ]
       },
       {
-        "id": "step-fr416.settings",
-        "title": "Step 6: Widths and phone mode in Settings",
+        "title": "Step 14: Your own widths",
+        "estimatedMinutes": 4,
         "checks": [
           {
-            "id": "fr416.settings",
-            "title": "6.1 Widths and phone mode in Settings",
+            "title": "14.1 Cleaning",
             "persona": "tester",
             "items": [
               {
-                "action": "Click the icon → **Settings** → **Responsive layout check**. Enter the widths 300, 300, 5000, abc and save.",
-                "expected": "Only 300 is kept: repeats, widths outside 240–3840 and text are dropped.",
-                "kind": "blocked",
-                "sourceRef": "chrome-extension/src/options/options.ts"
+                "action": "Click the icon → **Settings** → **Responsive layout check**.",
+                "kind": "info"
               },
               {
-                "action": "Enter seven widths, e.g. 320, 375, 414, 768, 1024, 1280, 1440.",
+                "action": "Enter the widths 300, 300, 5000, abc and save.",
+                "expected": "Only 300 is kept: repeats, widths outside 240–3840 and text are dropped.",
+                "kind": "blocked"
+              },
+              {
+                "action": "Enter seven widths, for example 320, 375, 414, 768, 1024, 1280, 1440.",
                 "expected": "At most 6 are kept.",
                 "kind": "blocked"
-              },
+              }
+            ]
+          },
+          {
+            "title": "14.2 Reset",
+            "persona": "tester",
+            "items": [
               {
                 "action": "Click **Reset**.",
-                "expected": "Back to 375, 768, 1024, 1366.",
+                "expected": "Back to 375, 768, 1024 and 1366.",
                 "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 15: Phone mode",
+        "estimatedMinutes": 5,
+        "checks": [
+          {
+            "title": "15.1 A page with no viewport tag",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "In **Settings**, tick **Check widths under 1024 px as a phone or tablet**. Open the no-viewport page (link above) and run the check.",
+                "kind": "info"
               },
               {
-                "action": "Tick **Check widths under 1024 px as a phone or tablet**, open http://localhost:5500/no-viewport.html and run the check.",
-                "expected": "At 375px: **Not mobile-ready** (serious), because the page has no viewport tag.",
+                "action": "Open the 375px tab.",
+                "expected": "**Not mobile-ready** (serious): the page has no viewport tag, so a phone lays it out as a desktop page and shrinks it.",
                 "kind": "pass"
-              },
+              }
+            ]
+          },
+          {
+            "title": "15.2 A page that has one",
+            "persona": "tester",
+            "items": [
               {
-                "action": "With phone mode still on, check http://localhost:5500 again.",
-                "expected": "No Not mobile-ready problem (it has a viewport tag). Filed steps say \"open it on a phone 375 px wide…\".",
+                "action": "With phone mode still on, run the check on the main practice page.",
+                "expected": "No Not mobile-ready problem: it has a viewport tag.",
                 "kind": "blocked"
               },
               {
-                "action": "Untick phone mode.",
+                "action": "File a bug from this check and read its steps.",
+                "expected": "They say \"open it on a phone 375 px wide…\" instead of \"make the window 375 px wide…\".",
+                "kind": "pass"
+              },
+              {
+                "action": "Untick phone mode when you are done.",
                 "kind": "info"
               }
             ]
           }
-        ],
-        "estimatedMinutes": 5
+        ]
       }
     ],
     "knownBehaviours": [
       "The layout check works by rules of thumb: wrapping and parts that disappear are sometimes on purpose. It doesn't look inside iframes or at menus that only appear after a click.",
       "Chrome's \"started debugging this browser\" bar during the layout check and Show on page is normal.",
       "The layout check can't run on chrome:// pages, the Chrome Web Store, or while DevTools is debugging the same tab.",
-      "Phone mode doesn't change the browser's identity or reload the page, so sites that send phones different HTML aren't covered."
+      "Phone mode doesn't change the browser's identity or reload the page, so sites that send phones different HTML aren't covered.",
+      "The first load of the practice page after a quiet spell is slow: its host wakes up. That isn't a bug in the extension."
     ],
     "suspectedIssues": [
       {
-        "title": "The layout check's latest additions haven't been tried in a real browser",
-        "detail": "The filmstrip, phone mode, custom widths, Check again and Show on page at a problem's width were built and compile, but nobody has run them in Chrome yet. Test Step 7 carefully, especially that the page always goes back to normal (width and scroll) after Show on page and after a cancelled check.",
+        "title": "The layout check's latest additions are new",
+        "detail": "The filmstrip, phone mode, custom widths, Check again and Show on page at a problem's width are new. Look carefully at Step 4 onwards, especially that the page always goes back to normal (width and scroll) after Show on page and after a cancelled check.",
         "sourceRef": "chrome-extension/src/background/layoutCheck.ts"
       }
     ],
     "reportChecklist": [
-      "Which step and check (e.g. 5.1, third line)",
-      "Which account you were using (Tester or Developer)",
-      "Which page and button (practice page card and button name, or the web app page)",
-      "What you expected (copy the line from this guide) and what happened instead",
-      "A screenshot, and the [TEST] bug's link if one was created",
-      "Chrome's version and whether you reloaded the page after turning recording on"
+      "Which guide, step and check (for example: Guide 4, check 6.2)",
+      "Which person you were testing as (Tester or Developer)",
+      "Which page (its address) and which button",
+      "What you expected (copy the line from the guide) and what happened instead",
+      "A screenshot, and the link to the [TEST] bug if you filed one",
+      "Your Chrome version and the extension's version (chrome://extensions), and whether you reloaded the page after turning recording on",
+      "Whether the practice page had just woken up (the first load after a quiet spell)"
     ]
   }
 }

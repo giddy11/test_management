@@ -653,7 +653,8 @@ function explainErrorBox(g: ConsoleGroup): HTMLElement | null {
       consoleList();
     });
   }
-  if (!client || !projects.length) return null;
+  if (!client) return h("div", { class: "muted small" }, "Sign in from the extension's icon to have AI explain this error.");
+  if (!projects.length) return null;
   const pending = explaining.has(g.key);
   const go = h("button", { class: "small explain", disabled: pending, title: "The problem, the likely cause, where to investigate and a fix, from this error, its stack and what happened just before" }, pending ? "Reading the error…" : "✨ Explain");
   go.addEventListener("click", () => void explainError(g));

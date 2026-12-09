@@ -48,4 +48,5 @@ createServer((req, res) => {
     "Cache-Control": "no-store",
   });
   createReadStream(file).pipe(res);
-}).listen(PORT, "127.0.0.1", () => console.log(`Practice page: http://localhost:${PORT}`));
+  // On a host (Render sets PORT) listen on every interface; on your own computer, only on localhost.
+}).listen(PORT, process.env.PORT ? "0.0.0.0" : "127.0.0.1", () => console.log(`Practice page listening on port ${PORT}`));

@@ -1,94 +1,93 @@
 {
-  "title": "🧰 0 · Getting ready: practice page, extensions and accounts",
+  "title": "🧰 0 · Getting ready: accounts, the extension, the practice page and VS Code",
   "feature": "Setup for the developer feature guides (1–6)",
   "source": {
     "tool": "claude-code",
     "repository": "test_management",
     "branch": "main",
-    "prompt": "For all the features done, create a guide which will help me test all of them, modelled on COMMUNITY_WORKFLOW_TESTING_GUIDE.pdf",
+    "prompt": "A testing guide for the developer features of the ServiceDesk4u Chrome extension and web app, for testing on the live apps",
     "files": [
       "docs/testing/dev-inspect-practice/server.mjs",
       "docs/testing/dev-inspect-practice/index.html",
-      "chrome-extension/README.md"
+      "chrome-extension/src/popup/popup.ts",
+      "chrome-extension/src/inspect/inspect.ts"
     ]
   },
   "content": {
-    "intro": "Do this once, before any of the other guides in this set. You'll install the Chrome and VS Code extensions, start the practice page that comes with the code, and turn recording on for it. The practice page is the star of every other guide: each of its buttons does one known thing (throws an error, gets a 500 from the server, does nothing at all, breaks the layout on a phone), so you always know what the right answer is. ✅ means it should work, 🚫 means the app should stop you or leave something out, and words in **bold** are exact button names.",
+    "intro": "Do this once, before any other guide in this set. You'll check that you can sign in, that the extension is up to date and signed in, and that the practice page and VS Code are ready. The practice page is the star of the other guides: every button on it does one known thing (throws an error, gets a 500 from the server, does nothing at all, breaks the layout on a phone), so you always know what the right answer is. It runs live, so you need no installs beyond the extensions. ✅ means it should work, 🚫 means the app should stop you or leave something out, and words in **bold** are exact button names.",
     "personas": [
       {
         "key": "tester",
         "name": "Tester",
         "role": "Member of the ServiceDesk4u project, with the Chrome extension",
-        "purpose": "Reports bugs from the practice page and runs the checks. Does almost every step."
+        "purpose": "Uses the practice page and the extension: reports bugs, runs the inspector and the layout check."
       },
       {
         "key": "developer",
         "name": "Developer",
-        "role": "Member of the ServiceDesk4u project, with the VS Code extension and this repository open",
-        "purpose": "Opens bugs in the web app, follows stack frames and clicks into VS Code, and uses agent prompts. Can be the same person as the Tester on the same computer."
+        "role": "Member of the ServiceDesk4u project, using the web app and VS Code",
+        "purpose": "Opens the reported bugs in the web app, follows stack frames into VS Code and uses agent prompts. Can be the same person as the Tester, on the same computer."
       }
     ],
     "setup": {
       "links": [
         {
-          "label": "Practice page (start it first, see Step 1)",
-          "url": "http://localhost:5500"
+          "label": "Practice page",
+          "url": "https://servicedesk4u-practice.onrender.com"
         },
         {
-          "label": "Practice page with no viewport tag",
-          "url": "http://localhost:5500/no-viewport.html"
+          "label": "Practice page with no viewport tag (layout check, phone mode)",
+          "url": "https://servicedesk4u-practice.onrender.com/no-viewport.html"
         },
         {
-          "label": "Chrome extensions page (to load the extension)",
+          "label": "ServiceDesk4u web app",
+          "url": "https://www.servicedesk4u.com"
+        },
+        {
+          "label": "Chrome extensions page",
           "url": "chrome://extensions"
-        },
-        {
-          "label": "Web app when run locally",
-          "url": "http://localhost:5173"
         }
       ],
       "preconditions": [
-        "Practice page running (node docs/testing/dev-inspect-practice/server.mjs) with recording turned on for it. Do the guide \"🧰 0 · Getting ready\" once first.",
-        "Node.js 20 or newer on the computer, and this repository checked out.",
-        "The Chrome extension built (in chrome-extension: npm install, then npm run build) and loaded: chrome://extensions → turn on Developer mode → Load unpacked → choose the chrome-extension/dist folder. After a rebuild, click the reload arrow on its card.",
-        "The extension asks to accept the new debugger permission after this update (for the layout check). Accept it.",
-        "The VS Code extension installed (in vscode-extension: npm run package, then in VS Code: Extensions → … → Install from VSIX) and the test_management folder open in VS Code.",
-        "In the GrowthPlug organisation, the ServiceDesk4u project lists localhost:5500 and localhost:5173 as websites, and this repository's git remote as a repository, on the project's page in the web app. That's how the extension picks the project and how VS Code finds the files.",
-        "The GrowthPlug organisation has an AI key set (the AI features run on the organisation's own key).",
-        "Both accounts are members of the ServiceDesk4u project, and the Tester is signed in to the extension (click its icon and sign in, or open the web app once while signed in)."
+        "A ServiceDesk4u account that is a member of the ServiceDesk4u project (ask a team lead to add you).",
+        "Google Chrome, and Visual Studio Code if you'll do the Developer steps."
       ],
       "warnings": [
-        "Reload the practice page once after turning recording on for it. The extension can only see which listener takes a click from the start of a page load, so without a reload some clicks say 'none' for the listener.",
-        "Bugs you file land in the real ServiceDesk4u project. Start every title with [TEST] so they are easy to find and close afterwards.",
+        "Everything here runs on the live ServiceDesk4u web app and the live practice page. Start the title of every bug you file with [TEST] so they are easy to find, and close them when you finish.",
+        "The practice page sleeps when nobody has used it for 15 minutes. The first load can take up to a minute; later loads are quick.",
+        "Reload the practice page once after turning recording on. The extension can only see which listener takes a click from the start of a page load.",
         "Pro tip: use two windows side by side, the practice page on the left and the extension's page (report, inspector, replay or layout report) on the right."
       ],
-      "resetInstructions": "To start over: close the [TEST] bugs in the project, stop and start the practice page server, and reload the practice page. To clear what the extension has saved on this computer, remove it and load it again from chrome-extension/dist. Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366."
+      "resetInstructions": "To start over: close the [TEST] bugs in the project and reload the practice page. In the extension, Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366, and the inspector's Clear empties its list."
     },
     "sections": [
       {
-        "id": "step-setup.server",
-        "title": "Step 1: Start the practice page",
-        "estimatedMinutes": 4,
+        "title": "Step 1: Sign in to the web app",
+        "estimatedMinutes": 3,
         "checks": [
           {
-            "id": "setup.server",
-            "title": "1.1 Start the practice page",
-            "persona": "tester",
+            "title": "1.1 Sign in",
+            "persona": "developer",
             "items": [
               {
-                "action": "Open a terminal in the test_management folder and run: node docs/testing/dev-inspect-practice/server.mjs",
-                "expected": "It prints \"Practice page: http://localhost:5500\" and keeps running.",
-                "kind": "pass",
-                "sourceRef": "docs/testing/dev-inspect-practice/server.mjs"
-              },
+                "action": "Open https://www.servicedesk4u.com and sign in.",
+                "expected": "The dashboard opens.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "1.2 Find the project",
+            "persona": "developer",
+            "items": [
               {
-                "action": "Open http://localhost:5500 in Chrome.",
-                "expected": "A page called \"Dev Inspect practice page\" with a blue bar at the top (Practice Shop, four links and a clock that ticks every second) and four cards: A. Console errors, B. Requests, C. Clicks, D. Layout.",
+                "action": "Open the ServiceDesk4u project.",
+                "expected": "Its page opens with your name among the members, or you can see it as an admin.",
                 "kind": "pass"
               },
               {
-                "action": "Look at the terminal after a few seconds.",
-                "expected": "A line \"GET /api/ping\" every 3 seconds. That's the page's background poll; later steps check that it's ignored.",
+                "action": "Look at the project's **Websites** list.",
+                "expected": "It includes servicedesk4u-practice.onrender.com. If it doesn't and you are a team lead, add it; otherwise ask a team lead. That's how the extension picks this project on the practice page.",
                 "kind": "pass"
               }
             ]
@@ -96,23 +95,110 @@
         ]
       },
       {
-        "id": "step-setup.record",
-        "title": "Step 2: Turn recording on for the practice page",
+        "title": "Step 2: Install or update the Chrome extension",
         "estimatedMinutes": 4,
         "checks": [
           {
-            "id": "setup.record",
-            "title": "2.1 Turn recording on for the practice page",
+            "title": "2.1 Install it",
             "persona": "tester",
             "items": [
               {
-                "action": "On the practice page, click the ServiceDesk4u icon in Chrome's toolbar.",
-                "expected": "The popup shows the ServiceDesk4u project for this site and asks \"Record on this site?\" with a **Turn on** button.",
+                "action": "Open chrome://extensions. If ServiceDesk4u isn't there, install it from the Chrome Web Store, or from the team's build: turn on **Developer mode**, click **Load unpacked** and choose the chrome-extension/dist folder of this repository.",
+                "kind": "info"
+              }
+            ]
+          },
+          {
+            "title": "2.2 Update it",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Look at the ServiceDesk4u card.",
+                "expected": "Version 0.3.5 or newer. If it's older, update it (Web Store: **Update**; team build: click the reload arrow on its card).",
                 "kind": "pass"
               },
               {
-                "action": "Click **Turn on** and allow access when Chrome asks.",
-                "expected": "The popup now shows recording is on for localhost:5500.",
+                "action": "If Chrome says it turned the extension off, or asks to accept a new permission (\"debugger\"), accept.",
+                "expected": "The extension is on. The new permission is for the layout check.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "2.3 Pin it",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click Chrome's puzzle-piece icon and pin ServiceDesk4u, so its icon is always in the toolbar.",
+                "kind": "info"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 3: Sign in to the extension",
+        "estimatedMinutes": 3,
+        "checks": [
+          {
+            "title": "3.1 Sign in",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click the ServiceDesk4u icon.",
+                "kind": "info"
+              },
+              {
+                "action": "Sign in with your email and password, or click **Sign in with the ServiceDesk4u website** (use that for Google sign-in).",
+                "expected": "The popup shows your email with **Sign out**, and **🐞 Report a bug on this page**.",
+                "kind": "pass"
+              },
+              {
+                "action": "Look beside the name \"ServiceDesk4u\" at the top.",
+                "expected": "There's no \"test\" tag. The tag only shows when the extension is pointed at a test server, and everything here is live.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 4: Open the practice page",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "title": "4.1 It loads",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open https://servicedesk4u-practice.onrender.com. After a quiet spell this can take up to a minute.",
+                "expected": "The page \"Dev Inspect practice page\", with four cards A to D and a clock that ticks.",
+                "kind": "pass"
+              },
+              {
+                "action": "Open https://servicedesk4u-practice.onrender.com/no-viewport.html.",
+                "expected": "A second, plainer page: \"A page with no viewport tag\". The layout check uses it in Guide 6.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 5: Turn recording on for the practice page",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "title": "5.1 Record this site",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "On the practice page, click the ServiceDesk4u icon.",
+                "kind": "info"
+              },
+              {
+                "action": "In the card, click **Turn on** next to \"Record on this site?\" and allow access when Chrome asks.",
+                "expected": "The card shows **● Recording + replay** and servicedesk4u-practice.onrender.com, with \"0 errors · 0 failed requests\".",
                 "kind": "pass"
               },
               {
@@ -120,29 +206,128 @@
                 "kind": "info"
               },
               {
-                "action": "Click the icon again → **🔍 Inspect requests (developers)**.",
-                "expected": "The inspector opens in a new tab with **Network**, **Console** and **Timeline** views. Network lists the page's files and the /api/ping polls.",
-                "kind": "pass",
-                "sourceRef": "chrome-extension/src/inspect/inspect.ts"
+                "action": "Click **Load profile (throws once)** in card A, then the icon again.",
+                "expected": "The card now says \"1 error\" (a counter; it changes as you use the page).",
+                "kind": "pass"
               }
             ]
           }
         ]
       },
       {
-        "id": "step-setup.vscode",
-        "title": "Step 3: VS Code is ready",
+        "title": "Step 6: Open the inspector",
         "estimatedMinutes": 2,
         "checks": [
           {
-            "id": "setup.vscode",
-            "title": "3.1 VS Code is ready",
+            "title": "6.1 Developers' window",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click the icon → **🔍 Inspect requests (developers)**.",
+                "expected": "A window opens with **Network**, **Console** and **Timeline**. Network lists the page's files and the /api/ping polls.",
+                "kind": "pass"
+              },
+              {
+                "action": "Open **Console**.",
+                "expected": "The error you just caused: Cannot read properties of null (reading 'email').",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 7: If you have no account: the same button",
+        "estimatedMinutes": 4,
+        "intro": "This is for people who aren't on the team: customers who report a problem without an account. They get the inspector too; only the AI buttons need an account.",
+        "checks": [
+          {
+            "title": "7.1 Sign out and report without an account",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click the icon → **Sign out**.",
+                "kind": "info"
+              },
+              {
+                "action": "Look at the popup.",
+                "expected": "A sign-in form, and under it \"Not on the team? Report without an account\".",
+                "kind": "pass"
+              },
+              {
+                "action": "Click **Report without an account**.",
+                "kind": "info"
+              },
+              {
+                "action": "Look at the popup again.",
+                "expected": "\"Tell the app's team\" with **🐞 Something's broken on this page**, **💡 An idea**, **😟 A complaint**, **🎫 My tickets** and **🔍 Inspect requests (developers)**.",
+                "kind": "pass"
+              }
+            ]
+          },
+          {
+            "title": "7.2 The inspector works without an account",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "On the practice page click **🔍 Inspect requests (developers)**.",
+                "expected": "The inspector opens: Network and Console work like before.",
+                "kind": "pass"
+              },
+              {
+                "action": "Open **Console** and look under the error.",
+                "expected": "\"Sign in from the extension's icon to have AI explain this error.\" instead of **✨ Explain**.",
+                "kind": "pass"
+              },
+              {
+                "action": "Open **Network**, then a request.",
+                "expected": "\"Sign in from the extension's icon to have AI explain failures.\"",
+                "kind": "pass"
+              },
+              {
+                "action": "Click the icon → **On the team? Sign in** and sign in again before the next step.",
+                "kind": "info"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 8: Get VS Code ready",
+        "estimatedMinutes": 4,
+        "checks": [
+          {
+            "title": "8.1 Install and sign in",
             "persona": "developer",
             "items": [
               {
-                "action": "Open the test_management folder in VS Code and look for ServiceDesk4u in the side bar.",
-                "expected": "The ServiceDesk4u view is there, signed in, with the ServiceDesk4u project.",
+                "action": "In VS Code install or update the ServiceDesk4u extension (Extensions view, or **Install from VSIX** from the team's file), and sign in.",
+                "kind": "info"
+              },
+              {
+                "action": "Open the folder of this repository (test_management) in VS Code.",
+                "expected": "The ServiceDesk4u view in VS Code shows you signed in with the ServiceDesk4u project.",
                 "kind": "pass"
+              },
+              {
+                "action": "On the project's page in the web app, look at **Repositories**.",
+                "expected": "This repository's git remote is listed. If it isn't and you are a team lead, add it; it's how stack frames open the right folder.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Step 9: How to report a problem",
+        "estimatedMinutes": 1,
+        "checks": [
+          {
+            "title": "9.1 Know where problems go",
+            "items": [
+              {
+                "action": "When a line in any guide doesn't match, tick **Issue** on it in the guide and write what happened, with the details listed under \"How to report an issue\" at the end of the guide.",
+                "kind": "info"
               }
             ]
           }
@@ -150,16 +335,18 @@
       }
     ],
     "knownBehaviours": [
-      "Right after turning recording on, clicks show 'none' for the listener until you reload the page once."
+      "Right after turning recording on, clicks show 'none' for the listener until you reload the page once.",
+      "The first load of the practice page after a quiet spell is slow: its host wakes up. That isn't a bug in the extension."
     ],
     "suspectedIssues": [],
     "reportChecklist": [
-      "Which step and check (e.g. 5.1, third line)",
-      "Which account you were using (Tester or Developer)",
-      "Which page and button (practice page card and button name, or the web app page)",
-      "What you expected (copy the line from this guide) and what happened instead",
-      "A screenshot, and the [TEST] bug's link if one was created",
-      "Chrome's version and whether you reloaded the page after turning recording on"
+      "Which guide, step and check (for example: Guide 4, check 6.2)",
+      "Which person you were testing as (Tester or Developer)",
+      "Which page (its address) and which button",
+      "What you expected (copy the line from the guide) and what happened instead",
+      "A screenshot, and the link to the [TEST] bug if you filed one",
+      "Your Chrome version and the extension's version (chrome://extensions), and whether you reloaded the page after turning recording on",
+      "Whether the practice page had just woken up (the first load after a quiet spell)"
     ]
   }
 }
