@@ -62,12 +62,31 @@ export default function ConnectExtensionPage() {
     }
   }
 
-  if (!validLink || !allowed) {
+  if (!validLink) {
     return (
       <AuthShell title="Connect the browser extension" description="This link isn't valid.">
         <p className="text-center text-sm text-muted-foreground">
           Start again from the extension: click its icon, then “Sign in with the ServiceDesk4u website”.
         </p>
+      </AuthShell>
+    )
+  }
+
+  // A real link from a copy of the extension this site doesn't list: usually a
+  // team build loaded with "Load unpacked", whose id differs from the store's.
+  if (!allowed) {
+    return (
+      <AuthShell title="Connect the browser extension" description="This copy of the extension isn't one this site accepts.">
+        <div className="grid gap-3 text-center text-sm text-muted-foreground">
+          <p>
+            Its id is <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground select-all">{ext}</code>. It's
+            probably a test build rather than the one from the Chrome Web Store or Edge Add-ons.
+          </p>
+          <p>
+            Ask whoever manages this site to add that id to its list of extension ids (VITE_CHROME_EXTENSION_IDS), or sign in
+            from the extension with your email and password instead.
+          </p>
+        </div>
       </AuthShell>
     )
   }
