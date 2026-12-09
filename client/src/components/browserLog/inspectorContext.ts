@@ -10,6 +10,9 @@ export interface LogOrigin {
   // Set for a bug: the explanation can be posted to it as a comment.
   bugId?: string
   ticket?: { title?: string; description?: string }
+  // The project's git repositories ("github.com/acme/portal"): a stack frame
+  // opens in the VS Code folder whose remote is one of them.
+  repositories?: string[]
 }
 
 export interface InspectorContextValue extends LogOrigin {

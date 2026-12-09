@@ -20,6 +20,12 @@
       .ev .t { color: var(--muted); font-variant-numeric: tabular-nums; }
       .ev.error { color: var(--bad); }
       .ev.request { color: var(--warn); }
+      .ev.dead { box-shadow: inset 3px 0 0 var(--bad); }
+      .ev.flash { background: var(--warn-soft); }
+      .events .effects { padding: 2px 12px 8px 62px; margin: 0; border-bottom: 1px solid var(--border); }
+      .events h2 .effect { font-size: 10.5px; }
+      /* A click with no effect, on the replay's timeline (lib/replayMarkers.ts): taller than rrweb-player's own markers. */
+      .rr-progress [title^="No effect"] { width: 3px !important; height: 12px !important; border-radius: 1px; z-index: 1; }
     </style>
   </head>
   <body>

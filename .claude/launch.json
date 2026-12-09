@@ -40,6 +40,14 @@
         "--serve"
       ],
       "port": 4599
+    },
+    {
+      "name": "dev-inspect-practice",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "docs/testing/dev-inspect-practice/server.mjs"
+      ],
+      "port": 5500
     }
   ]
 }

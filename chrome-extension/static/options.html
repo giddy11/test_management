@@ -55,6 +55,18 @@
       <label class="choice"><input type="checkbox" id="notifications" /> <span>Show ServiceDesk4u notifications on the desktop<br /><span class="muted small">A fix ready for you to retest, an SLA about to breach, an approval waiting: the same ones as the bell in the web app, checked every minute.</span></span></label>
     </section>
 
+    <section class="card team-only hidden">
+      <h2>Responsive layout check</h2>
+      <p class="muted small">The widths the page is checked at, in pixels, narrowest first: up to 6, from 240 to 3840.</p>
+      <div class="stack">
+        <div class="row">
+          <input type="text" id="layoutWidths" class="grow" inputmode="numeric" placeholder="375, 768, 1024, 1366" aria-label="Widths to check, in pixels" />
+          <button type="button" id="layoutWidthsReset" class="small">Reset</button>
+        </div>
+        <label class="choice"><input type="checkbox" id="layoutPhone" /> <span>Check widths under 1024 px as a phone or tablet<br /><span class="muted small">A touch screen that applies the page's <code>&lt;meta name="viewport"&gt;</code>, as a real phone does. A page without one is laid out for a desktop and shrunk to fit, and the check says so. Off: a desktop browser at that width, like resizing the window.</span></span></label>
+      </div>
+    </section>
+
     <section class="card">
       <h2>Screenshots on any site</h2>
       <div id="shots"></div>

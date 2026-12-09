@@ -28,6 +28,272 @@ export interface LogConsole {
 export interface LogStep {
   t: number
   text: string
+  trace?: ClickTrace // a click: the handler and components behind the element (FR-20261208-424)
+  effects?: StepEffects // a click: what it did in the page (FR-20261208-417)
+}
+
+// ── What a click did (FR-20261208-417) ───────────────────────────────────────
+
+/** How long after a click the extension looks for what it did. */
+export const EFFECT_WINDOW_MS = 1500
+
+/**
+ * What the extension saw in the page after a click (content/clickEffects.ts).
+ * Requests and console errors aren't in here: they are in the log already,
+ * matched to the click by time (clickOutcome).
+ */
+export interface StepEffects {
+  ms: number // how long it watched: shorter when the page unloaded first
+  // What took the click: a React or Vue handler, a listener on the element or a
+  // parent (dom), only one on the page as a whole (page: it may have, it can't
+  // tell), the browser's own action (native: a link, a form's submit button),
+  // or nothing. Absent when it can't tell (recording was turned on after the
+  // page loaded, so listeners added before then weren't seen).
+  listener?: { by: "react" | "vue" | "dom" | "page" | "native" | "none"; name?: string }
+  // Changes in the page, net: leaving out nodes that were already changing
+  // before the click (a clock, an animation) and ones that came and went (ripples).
+  dom: { added: number; removed: number; changed: number }
+  opened?: string // a dialog, alert, menu… that appeared
+  route?: string // the path it went to, when the address changed
+  storage?: number // writes to localStorage / sessionStorage
+  renders?: number // React commits / Vue component updates (only when their devtools are installed)
+  disabled?: boolean // the element was disabled: the browser didn't pass the click on
+  left?: boolean // the page unloaded (a full page load) before the watch ended
+}
+
+// browser-log.txt: under a click step, the verdict then the effects:
+//   "             ⇒ no effect · listener react:handleSave · dom +0 -0 ~0 · renders 1 · watched 1500ms"
+const EFFECT_LINE = /^ {13}⇒ (.*)$/
+const LISTENERS = new Set(["react", "vue", "dom", "page", "native", "none"])
+const word = (s: string) => s.replace(/\s+/g, "_").replace(/·/g, "-").slice(0, 120)
+
+/** A click's effects as their line in browser-log.txt (without the indent and arrow). */
+export function effectsText(e: StepEffects, verdict?: string): string {
+  const parts: string[] = verdict ? [verdict] : []
+  if (e.disabled) parts.push("disabled")
+  if (e.listener) parts.push(`listener ${e.listener.by}${e.listener.name ? `:${word(e.listener.name)}` : ""}`)
+  parts.push(`dom +${e.dom.added} -${e.dom.removed} ~${e.dom.changed}`)
+  if (e.opened) parts.push(`opened ${word(e.opened)}`)
+  if (e.route) parts.push(`route ${word(e.route)}`)
+  if (e.storage) parts.push(`storage ${e.storage}`)
+  if (e.renders) parts.push(`renders ${e.renders}`)
+  if (e.left) parts.push("left")
+  parts.push(`watched ${e.ms}ms`)
+  return parts.join(" · ")
+}
+
+/** The effects in a browser-log.txt line, or null when it isn't one. */
+export function parseEffectsText(text: string): StepEffects | null {
+  const e: StepEffects = { ms: EFFECT_WINDOW_MS, dom: { added: 0, removed: 0, changed: 0 } }
+  let seen = false
+  for (const part of text.split(" · ")) {
+    const space = part.indexOf(" ")
+    const key = space < 0 ? part : part.slice(0, space)
+    const value = space < 0 ? "" : part.slice(space + 1)
+    if (part === "disabled") e.disabled = true
+    else if (part === "left") e.left = true
+    else if (key === "listener") {
+      const [by = "", ...name] = value.split(":")
+      if (LISTENERS.has(by)) e.listener = { by: by as NonNullable<StepEffects["listener"]>["by"], ...(name.length ? { name: name.join(":") } : {}) }
+    } else if (key === "dom") {
+      const m = /^\+(\d+) -(\d+) ~(\d+)$/.exec(value)
+      if (!m) continue
+      e.dom = { added: Number(m[1]), removed: Number(m[2]), changed: Number(m[3]) }
+      seen = true
+    } else if (key === "opened") e.opened = value
+    else if (key === "route") e.route = value
+    else if (key === "storage") e.storage = Number(value) || 0
+    else if (key === "renders") e.renders = Number(value) || 0
+    else if (key === "watched") e.ms = Number(value.replace(/ms$/, "")) || EFFECT_WINDOW_MS
+  }
+  return seen ? e : null
+}
+
+export const isClickStep = (s: LogStep) => s.text.startsWith("Click ")
+
+export type ClickVerdict = "no-effect" | "failed" | "error" | "worked"
+
+export interface ClickFact {
+  text: string
+  tone: "good" | "bad" | "plain"
+  request?: LogRequest // "Sent …": the request, to open it
+}
+
+/** What a click did, from what the extension saw and what the log holds around it. */
+export interface ClickOutcome {
+  verdict: ClickVerdict | null // null: an older log with nothing to go by
+  requests: LogRequest[] // started within 1.5 s of the click, background polls left out
+  failed: LogRequest[]
+  errors: LogConsole[]
+  navigated?: string // the path of a page load or route change right after it
+  // The answers, in order: was it clicked, did a listener run, was a request
+  // sent (did it fail), did the app's state change, did the page change.
+  facts: ClickFact[]
+}
+
+const requestKey = (r: LogRequest) => `${r.method} ${splitUrl(r.url).path}`
+
+// A GET the page also makes when nobody clicks (a poll, a heartbeat): not the click's doing.
+function isBackgroundPoll(log: BrowserLog, r: LogRequest): boolean {
+  if (r.method !== "GET" && r.method !== "HEAD") return false
+  const same = log.network.filter((o) => requestKey(o) === requestKey(r))
+  if (same.length < 3) return false
+  const clicks = log.steps.filter(isClickStep)
+  const unprompted = same.filter((o) => !clicks.some((s) => startOf(o) >= s.t - 50 && startOf(o) <= s.t + EFFECT_WINDOW_MS))
+  return unprompted.length >= 2
+}
+
+const LISTENER_FACT: Record<NonNullable<StepEffects["listener"]>["by"], (name?: string) => ClickFact> = {
+  react: (n) => ({ text: `React handler ${n || "(anonymous)"} ran`, tone: "good" }),
+  vue: (n) => ({ text: `Vue handler ${n || "(anonymous)"} ran`, tone: "good" }),
+  dom: (n) => ({ text: `A click listener ran${n && n !== "(anonymous)" ? ` (${n})` : ""}`, tone: "good" }),
+  page: () => ({ text: "No listener on the element; one on the page as a whole may have taken it", tone: "plain" }),
+  native: (n) => ({ text: `No script listener: the browser's own action${n ? ` (${n})` : ""}`, tone: "plain" }),
+  none: () => ({ text: "No click listener on the element or its parents", tone: "bad" }),
+}
+
+const times = (n: number) => (n === 1 ? "once" : `${n} times`)
+
+/** What a click step did: the verdict for its badge, and the answers to show when it's opened. */
+export function clickOutcome(log: BrowserLog, s: LogStep): ClickOutcome {
+  const e = s.effects
+  const requests = requestsAfterStep(log, s, EFFECT_WINDOW_MS)
+  const failed = requests.filter(isFailed)
+  const errors = log.console.filter((c) => c.level !== "warn" && c.t >= s.t - 50 && c.t <= s.t + EFFECT_WINDOW_MS)
+  const next = log.steps.find((o) => o.t > s.t && o.t <= s.t + EFFECT_WINDOW_MS + 1000 && /^(Go to|Open) /.test(o.text))
+  const navigated = e?.route ?? next?.text.replace(/^(Go to|Open) /, "")
+  const facts: ClickFact[] = []
+
+  if (e?.disabled) facts.push({ text: "The element was disabled: the browser didn't pass the click on", tone: "bad" })
+  const handler = s.trace?.handler
+  if (handler && s.trace) facts.push(LISTENER_FACT[s.trace.framework === "react" ? "react" : "vue"](`${handler.name} (${handler.event})`))
+  else if (e?.listener) facts.push(LISTENER_FACT[e.listener.by](e.listener.name))
+
+  for (const r of requests) facts.push({ text: `Sent ${r.method} ${splitUrl(r.url).path} → ${r.status || r.error || "no answer"}`, tone: isFailed(r) ? "bad" : "good", request: r })
+  if (!requests.length && (e || navigated)) facts.push({ text: "No request was sent", tone: "plain" })
+
+  if (navigated) facts.push({ text: `Went to ${navigated}`, tone: "good" })
+  if (e?.storage) facts.push({ text: `Wrote to the browser's storage ${times(e.storage)}`, tone: "good" })
+  if (e?.renders) facts.push({ text: `The app re-rendered ${times(e.renders)}`, tone: "good" })
+
+  const domTotal = e ? e.dom.added + e.dom.removed + e.dom.changed : 0
+  if (e?.opened) facts.push({ text: `Opened a ${e.opened}`, tone: "good" })
+  if (e?.left) facts.push({ text: "The page unloaded: a new page started loading", tone: "good" })
+  else if (e && domTotal) {
+    const bits = [e.dom.added && `${e.dom.added} added`, e.dom.removed && `${e.dom.removed} removed`, e.dom.changed && `${e.dom.changed} updated`].filter(Boolean)
+    facts.push({ text: `The page changed: ${bits.join(", ")}`, tone: "good" })
+  } else if (e && !e.disabled) facts.push({ text: "Nothing on the page changed", tone: "bad" })
+  for (const c of errors.slice(0, 2)) facts.push({ text: `Console ${c.level}: ${c.message.split("\n")[0]!.slice(0, 160)}`, tone: "bad" })
+
+  const changed = Boolean(e && (domTotal || e.opened || e.route || e.left))
+  let verdict: ClickVerdict | null = null
+  if (e?.disabled) verdict = "no-effect"
+  else if (failed.length) verdict = "failed"
+  else if (errors.length) verdict = "error"
+  else if (requests.length || navigated || changed) verdict = "worked"
+  else if (e) verdict = "no-effect"
+  return { verdict, requests, failed, errors, ...(navigated ? { navigated } : {}), facts }
+}
+
+/** The verdict in words, for browser-log.txt and prompts: "no effect", "failed 500", "error", "worked". */
+export function outcomeWord(o: ClickOutcome): string {
+  if (o.verdict === "no-effect") return "no effect"
+  if (o.verdict === "failed") return `failed ${o.failed[0]!.status || "no answer"}`
+  return o.verdict ?? ""
+}
+
+/** The badge for a click: "No effect", "Failed · 500", "Error" or what it did. */
+export function outcomeBadge(o: ClickOutcome): string {
+  if (o.verdict === "no-effect") return "No effect"
+  if (o.verdict === "failed") return `Failed · ${o.failed[0]!.status || "no answer"}`
+  if (o.verdict === "error") return "Error"
+  if (o.verdict !== "worked") return ""
+  const bits = [o.requests.length ? `${o.requests.length} request${o.requests.length === 1 ? "" : "s"}` : "", o.navigated ? "navigated" : "", o.facts.some((f) => /^The page changed|^Opened/.test(f.text)) ? "UI updated" : ""]
+  return bits.filter(Boolean).join(" · ") || "Did something"
+}
+
+/**
+ * What's behind a clicked element, read by the extension in the page from the
+ * framework's own bookkeeping (React fibers, Vue component instances): the
+ * event handler, where the element is written in the source, and the
+ * components around it. Development builds name things; production builds
+ * usually have short names and no file.
+ */
+export interface ClickTrace {
+  framework: "react" | "vue" | "vue2"
+  handler?: { event: string; name: string } // onClick, "handleSave" or "(anonymous)"
+  // Where the clicked element is written: the JSX (React) or the component file (Vue).
+  // bundled: still a script address and position, before the report page maps it.
+  source?: { path: string; line?: number; column?: number; bundled?: boolean }
+  components: { name: string; file?: string }[] // innermost first
+}
+
+// browser-log.txt: under a click step,
+//   "             ↪ react · handler onClick=handleSave · source src/components/Toolbar.tsx:40:7 · components SaveButton < Toolbar < App"
+const TRACE_LINE = /^ {13}↪ (.*)$/
+const LOCATION = /^(\S+?)(?::(\d+))?(?::(\d+))?$/
+
+/** A click trace as its line in browser-log.txt (without the indent and arrow). */
+export function traceText(t: ClickTrace): string {
+  const parts: string[] = [t.framework]
+  if (t.handler) parts.push(`handler ${t.handler.event}=${t.handler.name.replace(/\s+/g, "_")}`)
+  if (t.source) parts.push(`source ${t.source.path.replace(/\s/g, "_")}${t.source.line ? `:${t.source.line}${t.source.column ? `:${t.source.column}` : ""}` : ""}`)
+  if (t.components.length) parts.push(`components ${t.components.map((c) => `${c.name.replace(/[\s<@]/g, "_")}${c.file ? `@${c.file.replace(/\s/g, "_")}` : ""}`).join(" < ")}`)
+  return parts.join(" · ")
+}
+
+/** The trace in a browser-log.txt line, or null when it isn't one. */
+export function parseTraceText(text: string): ClickTrace | null {
+  const [framework, ...parts] = text.split(" · ")
+  if (framework !== "react" && framework !== "vue" && framework !== "vue2") return null
+  const trace: ClickTrace = { framework, components: [] }
+  for (const part of parts) {
+    const space = part.indexOf(" ")
+    const key = part.slice(0, space)
+    const value = part.slice(space + 1).trim()
+    if (key === "handler") {
+      const [event, name] = value.split("=")
+      if (event && name) trace.handler = { event, name }
+    } else if (key === "source") {
+      const m = LOCATION.exec(value)
+      if (m) trace.source = { path: m[1]!, ...(m[2] ? { line: Number(m[2]) } : {}), ...(m[3] ? { column: Number(m[3]) } : {}) }
+    } else if (key === "components") {
+      trace.components = value.split(" < ").map((c) => {
+        const [name, file] = c.split("@")
+        return { name: name!, ...(file ? { file } : {}) }
+      })
+    }
+  }
+  return trace
+}
+
+/** The requests a click started: those that began within 3 seconds after it, first ones first. */
+export function requestsAfterStep(log: BrowserLog, s: LogStep, within = EFFECT_WINDOW_MS): LogRequest[] {
+  return log.network
+    .filter((r) => startOf(r) >= s.t - 50 && startOf(r) <= s.t + within && !isBackgroundPoll(log, r))
+    .sort((a, b) => startOf(a) - startOf(b))
+    .slice(0, 5)
+}
+
+/**
+ * A step with what's behind it, for the AI and agent prompts: "Click the "Save"
+ * button (onClick handleSave, in <Toolbar>, src/Toolbar.tsx:40) → no effect".
+ */
+export function stepText(s: LogStep, log?: BrowserLog): string {
+  const outcome = log && isClickStep(s) && s.effects ? outcomeWord(clickOutcome(log, s)) : ""
+  const text = traced(s)
+  return outcome ? `${text} → ${outcome}` : text
+}
+
+function traced(s: LogStep): string {
+  const t = s.trace
+  if (!t) return s.text
+  const bits = [
+    t.handler ? `${t.handler.event} ${t.handler.name}` : "",
+    t.components[0] ? `in <${t.components[0].name}>` : "",
+    t.source && !t.source.bundled ? `${t.source.path}${t.source.line ? `:${t.source.line}` : ""}` : "",
+  ].filter(Boolean)
+  return bits.length ? `${s.text} (${bits.join(", ")})` : s.text
 }
 
 export interface BrowserLog {
@@ -125,6 +391,25 @@ export function parseBrowserLog(text: string): BrowserLog | null {
       continue
     }
 
+    const lastStep = log.steps[log.steps.length - 1]
+    const effected = EFFECT_LINE.exec(line)
+    if (effected && lastStep) {
+      const effects = parseEffectsText(effected[1]!)
+      if (effects) {
+        lastStep.effects = effects
+        more = null
+        continue
+      }
+    }
+    const traced = TRACE_LINE.exec(line)
+    if (traced && lastStep) {
+      const trace = parseTraceText(traced[1]!)
+      if (trace) {
+        lastStep.trace = trace
+        more = null
+        continue
+      }
+    }
     const m = STEP_LINE.exec(line)
     if (m) {
       const entry: LogStep = { t: at(m[1]!, m[2]!, m[3]!, m[4]!), text: m[5]! }
@@ -388,7 +673,7 @@ export function explainContext(log: BrowserLog, r: LogRequest) {
       .slice(0, 8)
       .map((s) => s.slice(0, 1500)),
     otherRequests: near.map((o) => `${o.t < r.t ? "before" : "after"}: ${shortRequest(o)}`.slice(0, 300)),
-    steps: log.steps.filter((s) => s.t <= r.t + 2000).slice(-20).map((s) => s.text.slice(0, 300)),
+    steps: log.steps.filter((s) => s.t <= r.t + 2000).slice(-20).map((s) => stepText(s, log).slice(0, 400)),
   }
 }
 
@@ -417,21 +702,92 @@ function frameOf(fn: string | undefined, address: string, line: string, col: str
   return { ...(fn?.trim() ? { fn: fn.trim() } : {}), file: fileOf(address), line: Number(line), ...(col ? { col: Number(col) } : {}) }
 }
 
-/** The stack frames in a console message, top first. Empty when it has none. */
-export function stackFrames(message: string): StackFrame[] {
-  const frames: StackFrame[] = []
-  for (const line of message.split("\n")) {
-    for (const m of line.matchAll(V8_FRAME)) frames.push(frameOf(m[1], m[2]!, m[3]!, m[4]))
-    const ff = FIREFOX_FRAME.exec(line)
-    if (ff && !line.trimStart().startsWith("at ")) frames.push(frameOf(ff[1], ff[2]!, ff[3]!, ff[4]))
-  }
-  if (!frames.length) {
-    const m = WHERE.exec(message.split("\n")[0] ?? "")
-    if (m) frames.push(frameOf(undefined, m[1]!, m[2]!, m[3]))
-  }
-  return frames
+/** Where a frame is in the original code, as the extension wrote it after the frame. */
+export interface MappedLocation {
+  path: string
+  line: number
+  column?: number
 }
 
+// The extension resolves frames through the site's source maps when the bug
+// is reported and writes the original location after the frame:
+//   "    at r (https://app/assets/index-3f2a.js:1:2034) [source: src/a.tsx:12:5]"
+// Taken off before the frame is read, so grouping and frames don't change.
+const MAPPED = /\s+\[source: ([^\]\s]+?):(\d+)(?::(\d+))?\]\s*$/
+const mappedOf = (m: RegExpExecArray | null): MappedLocation | null =>
+  m ? { path: m[1]!, line: Number(m[2]), ...(m[3] ? { column: Number(m[3]) } : {}) } : null
+
+// Each frame with the script's whole address (host included, query and hash
+// taken off), which the source map lookup needs, and its original location
+// if the extension wrote one.
+function framesWithAddress(message: string): { frame: StackFrame; address: string; mapped: MappedLocation | null }[] {
+  const out: { frame: StackFrame; address: string; mapped: MappedLocation | null }[] = []
+  let mapped: MappedLocation | null = null
+  const add = (fn: string | undefined, address: string, line: string, col: string | undefined) =>
+    out.push({ frame: frameOf(fn, address, line, col), address: address.replace(/[?#].*$/, ""), mapped })
+  for (const raw of message.split("\n")) {
+    const suffix = MAPPED.exec(raw)
+    mapped = mappedOf(suffix)
+    const line = suffix ? raw.slice(0, suffix.index) : raw
+    for (const m of line.matchAll(V8_FRAME)) add(m[1], m[2]!, m[3]!, m[4])
+    const ff = FIREFOX_FRAME.exec(line)
+    if (ff && !line.trimStart().startsWith("at ")) add(ff[1], ff[2]!, ff[3]!, ff[4])
+  }
+  mapped = null
+  if (!out.length) {
+    const m = WHERE.exec(message.split("\n")[0] ?? "")
+    if (m) add(undefined, m[1]!, m[2]!, m[3])
+  }
+  return out
+}
+
+/** The stack frames in a console message, top first. Empty when it has none. */
+export function stackFrames(message: string): StackFrame[] {
+  return framesWithAddress(message).map((f) => f.frame)
+}
+
+/** The original locations the extension wrote after the frames, in stackFrames' order (null: none). */
+export function mappedFrames(message: string): (MappedLocation | null)[] {
+  return framesWithAddress(message).map((f) => f.mapped)
+}
+
+/**
+ * The message with each frame's original location written after it, for
+ * browser-log.txt (mapped: in stackFrames' order; null leaves a frame as it is).
+ * Only frames on their own lines are marked; a frame already marked is left.
+ */
+export function withMappedFrames(message: string, mapped: readonly (MappedLocation | null)[]): string {
+  let i = 0
+  return message
+    .split("\n")
+    .map((raw, n) => {
+      const marked = MAPPED.test(raw)
+      const line = raw.replace(MAPPED, "")
+      // Counted as framesWithAddress counts them, so the indexes line up.
+      const count = [...line.matchAll(V8_FRAME)].length + (FIREFOX_FRAME.test(line) && !line.trimStart().startsWith("at ") ? 1 : 0)
+      const at = count ? mapped[i + count - 1] : null
+      i += count
+      // The first line is the message itself: a frame stuck to it stays as it is.
+      if (n === 0 || marked || !at) return raw
+      return `${raw} [source: ${at.path.replace(/[\s\]]/g, "_")}:${at.line}${at.column ? `:${at.column}` : ""}]`
+    })
+    .join("\n")
+}
+
+/**
+ * The script addresses of the frames in stackFrames' order:
+ * "https://app.test/assets/index-3f2a.js". A frame recorded without a host
+ * gets the page's origin.
+ */
+export function frameAddresses(message: string, page?: string): string[] {
+  let origin = ""
+  try {
+    origin = page ? new URL(page).origin : ""
+  } catch {
+    origin = ""
+  }
+  return framesWithAddress(message).map(({ address }) => (/^[a-z][\w+.-]*:\/\//i.test(address) || !origin ? address : `${origin}${address.startsWith("/") ? "" : "/"}${address}`))
+}
 /** The first line of a message without a stack frame or location stuck to its end. */
 export function headline(message: string): string {
   return (message.split("\n")[0] ?? "")
@@ -500,7 +856,7 @@ export function errorExplainContext(log: BrowserLog, g: ConsoleGroup) {
       .filter((r) => r !== cause && r.t <= c.t + 2000 && r.t >= c.t - 10_000)
       .slice(-20)
       .map((r) => `${r.t <= c.t ? "before" : "after"}: ${shortRequest(r)}`.slice(0, 300)),
-    steps: log.steps.filter((s) => s.t <= c.t + 500).slice(-20).map((s) => s.text.slice(0, 300)),
+    steps: log.steps.filter((s) => s.t <= c.t + 500).slice(-20).map((s) => stepText(s, log).slice(0, 400)),
   }
 }
 

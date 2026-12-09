@@ -19,6 +19,7 @@ import { MentionText } from "@/components/shared/MentionText"
 import { useAddFeedbackComment, useAddSupportComment } from "@/hooks/useFeedback"
 import { useFeedbackCommentThread } from "@/hooks/useFeedbackComments"
 import { useUsers } from "@/hooks/useUsers"
+import { useProject } from "@/hooks/useProjects"
 import { useAuth } from "@/contexts/AuthContext"
 import { ApiError } from "@/transport/http"
 import { groupIntoThreads } from "@/lib/commentThreads"
@@ -208,6 +209,9 @@ export function TicketCommentThread({
   const { user } = useAuth()
 
   const { data: comments, isLoading, isError } = useFeedbackCommentThread(feedbackId)
+  // The project's repositories, for opening a log's stack frames in VS Code.
+  // Not asked for in the support view, whose readers may not see the project.
+  const repositories = useProject(support ? "" : (projectId ?? "")).data?.repositories ?? []
 
   // Both write hooks are always called (rules of hooks) — only the relevant
   // one is ever invoked, picked below by `support`.
@@ -396,7 +400,7 @@ export function TicketCommentThread({
         <Suspense fallback={null}>
           <BrowserLogDialog
             source={{ apiPath: inspectingLog.apiPath }}
-            origin={{ projectId, ticket }}
+            origin={{ projectId, ticket, repositories }}
             title={inspectingLog.title}
             onOpenChange={(o) => !o && setInspectingLog(null)}
           />
@@ -406,7 +410,7 @@ export function TicketCommentThread({
         <Suspense fallback={null}>
           <SessionReplayDialog
             replay={{ apiPath: watchingReplay.apiPath }}
-            origin={{ projectId, ticket }}
+            origin={{ projectId, ticket, repositories }}
             title={watchingReplay.title}
             onOpenChange={(o) => !o && setWatchingReplay(null)}
           />

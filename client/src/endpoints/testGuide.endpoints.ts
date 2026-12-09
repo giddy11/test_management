@@ -1,5 +1,5 @@
 // endpoints/testGuide.endpoints.ts — testing guides (/api/v1/test-guides).
-import { wrapCall } from "@/transport/http"
+import { wrapCall, BULK_TIMEOUT_MS } from "@/transport/http"
 import type {
   CreateTestGuidePayload,
   GuideAssigneeInput,
@@ -32,7 +32,7 @@ export const TestGuideEndpoints = {
   update: (id: string, payload: { title?: string; feature?: string | null; content?: unknown }) =>
     wrapCall<TestGuide>("PATCH", `/api/v1/test-guides/${id}`, obj(payload), { timeoutMs: 60000 }),
   assign: (id: string, assignees: GuideAssigneeInput[]) =>
-    wrapCall<TestGuide>("PUT", `/api/v1/test-guides/${id}/assignees`, { assignees }),
+    wrapCall<TestGuide>("PUT", `/api/v1/test-guides/${id}/assignees`, { assignees }, { timeoutMs: BULK_TIMEOUT_MS }),
   setStatus: (id: string, status: TestGuideStatus) =>
     wrapCall<TestGuide>("PATCH", `/api/v1/test-guides/${id}/status`, { status }),
   remove: (id: string) => wrapCall<null>("DELETE", `/api/v1/test-guides/${id}`),

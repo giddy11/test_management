@@ -261,7 +261,9 @@ export function buildErrorExplainPrompt(input: ErrorExplainInput): string {
 
 // A stack frame's location: "at fn (https://app/src/a.tsx?t=1:12:5)",
 // "at https://app/a.js:3:9", "fn@https://app/a.js:3:9", "(src/a.tsx:12:5)".
-const FRAME_LOCATION = /([^\s()@]+?):(\d+)(?::\d+)?(?=[)\s,]|$)/gm;
+// "]" ends the original location the extension writes after a mapped frame:
+// "at r (https://app/assets/x.js:1:2034) [source: src/a.tsx:12:5]".
+const FRAME_LOCATION = /([^\s()@]+?):(\d+)(?::\d+)?(?=[)\]\s,]|$)/gm;
 // A file named in the AI's text: a path or name with a source-code extension,
 // optionally with :line(:col).
 const FILE_MENTION = /(?:[a-z][\w+.-]*:\/\/[^\s/`'"()]+|[\w.-]+:\d+(?=\/))?(?:\.{0,2}\/)?(?:[\w@~.-]+\/)*[\w@~.-]+\.(?:tsx?|jsx?|mjs|cjs|vue|svelte|astro|coffee|dart)\b(?::\d+(?::\d+)?)?/gi;

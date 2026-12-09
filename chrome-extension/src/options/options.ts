@@ -1,6 +1,7 @@
 // src/options/options.ts
 // Settings: the sites with recording turned on, session replays, desktop
-// notifications and screenshots on any site; for developers, the production or
+// notifications, the responsive layout check's widths and screenshots on any
+// site; for developers, the production or
 // test environment (and their addresses). A customer without an account sees
 // only what concerns them.
 import { SHORTCUTS_URL } from "../shared/browser";
@@ -10,7 +11,21 @@ import { guestMode } from "../shared/guest";
 import { send } from "../shared/messages";
 import { SETTINGS_FROM_KEY } from "../shared/openSettings";
 import { requestScreenshotAccess } from "../shared/recordEverywhere";
-import { DEFAULT_SETTINGS, EVERY_SITE, cleanUrl, getSettings, saveSettings, sitePattern, type EnvironmentName, type Settings } from "../shared/settings";
+import {
+  DEFAULT_SETTINGS,
+  EVERY_SITE,
+  LAYOUT_MAX,
+  LAYOUT_MAX_WIDTHS,
+  LAYOUT_MIN,
+  LAYOUT_WIDTHS,
+  cleanLayoutWidths,
+  cleanUrl,
+  getSettings,
+  saveSettings,
+  sitePattern,
+  type EnvironmentName,
+  type Settings,
+} from "../shared/settings";
 
 const form = $<HTMLFormElement>("#env-form");
 const status = $("#env-status");
@@ -55,6 +70,25 @@ async function load(): Promise<void> {
       flash($("#prefs-status"), "Saved.");
     });
   }
+  // The responsive layout check: its widths, and phone emulation.
+  const widths = $<HTMLInputElement>("#layoutWidths");
+  const showWidths = (list: number[]) => (widths.value = list.join(", "));
+  showWidths(cleanLayoutWidths(s.layoutWidths));
+  const saveWidths = async (list: number[]) => {
+    const clean = cleanLayoutWidths(list);
+    showWidths(clean);
+    await saveSettings({ layoutWidths: clean });
+    const typed = list.filter((w) => Number.isFinite(w));
+    flash($("#prefs-status"), typed.length && clean.length < typed.length ? `Saved ${clean.length} width${clean.length === 1 ? "" : "s"} (between ${LAYOUT_MIN} and ${LAYOUT_MAX}, at most ${LAYOUT_MAX_WIDTHS}).` : "Saved.");
+  };
+  widths.addEventListener("change", () => void saveWidths(widths.value.split(/[^\d.]+/).filter(Boolean).map(Number)));
+  $("#layoutWidthsReset").addEventListener("click", () => void saveWidths([...LAYOUT_WIDTHS]));
+  const phone = $<HTMLInputElement>("#layoutPhone");
+  phone.checked = s.layoutPhone;
+  phone.addEventListener("change", async () => {
+    await saveSettings({ layoutPhone: phone.checked });
+    flash($("#prefs-status"), "Saved.");
+  });
   const bodies = $<HTMLSelectElement>("#responseBodies");
   bodies.value = s.responseBodies;
   bodies.addEventListener("change", async () => {

@@ -23,7 +23,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     log,
-    // Prompt Studio's "Open in VS Code" links from the web app and the Chrome extension.
+    // Links from the web app and the Chrome extension: Prompt Studio's "Open in
+    // VS Code" and the log inspectors' stack frames (open a file at a line).
     vscode.window.registerUriHandler(new PromptUriHandler(log)),
     vscode.window.registerWebviewViewProvider(GuidePanel.viewId, panel, {
       webviewOptions: { retainContextWhenHidden: false },

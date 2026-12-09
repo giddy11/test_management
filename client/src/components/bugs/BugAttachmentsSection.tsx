@@ -14,6 +14,7 @@ import { BugAttachmentEndpoints } from "@/endpoints/bug.endpoints"
 import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, fileBadge, isImageAttachment, isVideoAttachment, needsApiDownload } from "@/lib/attachments"
 import { openAttachment } from "@/lib/openAttachment"
 import { isBrowserLogFile } from "@/lib/browserLog"
+import { useProject } from "@/hooks/useProjects"
 import type { BugAttachment } from "@/types/bug.types"
 
 // Only fetched when someone opens a replay (rrweb-player is large).
@@ -42,7 +43,8 @@ export function BugAttachmentsSection({
   title?: string
   description?: string
 }) {
-  const origin = { projectId, bugId, ticket: { title, description } }
+  const project = useProject(projectId ?? "")
+  const origin = { projectId, bugId, ticket: { title, description }, repositories: project.data?.repositories ?? [] }
   const inputRef = useRef<HTMLInputElement>(null)
   const { data: items = [], isLoading } = useBugAttachments(bugId)
   const upload = useUploadBugAttachments(bugId)

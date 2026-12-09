@@ -23,6 +23,7 @@ New in v4:
 
 - **It picks the project for you, and warns about the wrong one.** On every page that files something, the project is picked by itself: first a project that lists the site (team leads add a project's websites on its page in the web app), then the one you last used on that site, then the project the site's recent bugs were filed in. If you pick a project that lists other websites, a warning says so, and **Create bug**, **File bugs** and **Save test case** ask before going ahead. See [Which project](#which-project).
 - **Run a test case with AI.** In the Runs tab, **🤖 Run with AI** has an AI agent carry out the case on the page in front of you, clicking, typing and choosing like a tester, and say whether it passed. You watch it work, it asks before anything that can't be undone, and you decide whether to save its verdict. See [Running a case with AI](#running-a-case-with-ai).
+- **Responsive layout check.** One click shows the page at 375, 768, 1024 and 1366 px wide, without you resizing the window, and reports which widths have problems: sideways scrolling, elements spilling out of their containers, text cut off or wrapping, buttons that are off-screen, cut off or covered, controls overlapping each other, menus that break and parts of the page that disappear. Each problem is outlined on that width's screenshot and can be filed as a bug like an accessibility rule. See [Responsive layout check](#responsive-layout-check). **It adds the `debugger` permission**, so after updating, Chrome asks people to accept it before it turns the extension back on.
 
 **Status:** v0.3.5. 0.3.4 is published in the Chrome Web Store. 0.3.5 is the next upload, to both stores, and has everything since 0.3.0:
 - Microsoft Edge (see [Microsoft Edge](#microsoft-edge)).
@@ -60,6 +61,12 @@ Already signed in on the ServiceDesk4u website? Open or reload it once and the e
 
    Developers click **Watch replay** on the bug's attachments in the web app.
 
+**From a console error to the code:** in the inspector's **Console** view, each error's stack frames show under it as the original `file:line` when the site publishes source maps. The inspector reads the script's `sourceMappingURL` (or `SourceMap` header), or tries `<script>.map`, from the site itself; that works for sites with recording on. Click a frame to open that file at that line in VS Code with the ServiceDesk4u VS Code extension, in the open folder whose git remote is one of the project's repositories. A frame the site has no map for still opens: VS Code then uses the map in your local build. Hover a mapped frame to see the five lines around it, when the map carries the source (`sourcesContent`). When you report a bug, the report page maps the frames the same way and writes each original location into `browser-log.txt` after its frame (`at r (…/index-abc.js:1:2034) [source: src/a.tsx:12:5]`), so the web app shows them without reading anything. Only the `file:line` goes into the log, never the code; scripts and maps themselves are never sent anywhere. Agent prompts for a console error use the mapped frames.
+
+**From a click to the code:** in a React or Vue app, each click step also records what is behind the element, read in the page from the framework's own bookkeeping (React fibers, Vue component instances; the same data the React and Vue devtools read, and they need not be installed): the event handler (`onClick → handleSave`), the components around it (`<SaveButton> in <Toolbar>`) and where the element is written (`src/components/Toolbar.tsx:40:7`). The inspector's **Timeline** and the web app show it under the click, with the requests the click started, and the file opens in VS Code. `browser-log.txt` keeps it on a `↪` line under the step. Only names and file locations are recorded, never props, state or text. Development builds give the most: React 16–18 name the JSX location (`_debugSource`); React 19 gives a script position, mapped through the site's source maps when the bug is reported; Vue gives the component file (`__file`). Production builds usually have short names and no files.
+
+**Did the click do anything?** For 1.5 seconds after each click, the extension watches what it did and marks the step in the replay, the inspector's timeline, an exploratory session and the web app. **No effect** means the click sent no request and nothing on the page changed. **Failed · 500** means a request it sent failed, and the step links to that request. Otherwise the badge says what happened (`1 request · UI updated`). In a replay, each click with no effect is also a red mark on the timeline (hover it for the step, click it to jump there), so it stands out without watching the whole thing. Clicking the step in a replay jumps to that moment and lists the answers: whether the button was disabled (the browser never delivers that click), which listener took it (a React or Vue handler, a listener on the element, only one on the whole page, the browser's own action such as following a link, or none), the requests it sent, whether the address changed, whether it wrote to localStorage or sessionStorage, re-renders (only with the React or Vue devtools installed), and how much of the page changed. Changes that were already happening before the click (a clock, an animation) and elements that came and went (a ripple) are left out. Requests are matched to a click by time; a GET the page also makes when nobody clicks (a poll) is left out. Only counts, roles and paths are kept, never text or values. `browser-log.txt` keeps it on a `⇒` line under the step: `⇒ no effect · listener dom:handleSave · dom +0 -0 ~0 · watched 1500ms`. Listeners can only be seen from the start of a page load, so reload once after turning recording on.
+
 **The side panel** has six tabs. Open it from the icon → **Side panel**, or right-click → **ServiceDesk4u** → **Open the side panel**. A strip at the top follows the tab you're on: the project for that site (picked for you, see [Which project](#which-project); change it there, and it's remembered for the site) and the open bugs reported on that page.
 
 | Tab | What |
@@ -69,7 +76,7 @@ Already signed in on the ServiceDesk4u website? Open or reload it once and the e
 | 🔁 Retest | Bugs you reported that are Fixed, and feature requests ready for review; **It's fixed** or **Still broken** |
 | 🎫 Tickets | Customer tickets assigned to you, with the AI diagnosis and suggested reply |
 | 🖥️ IT | Approvals waiting for you, your open IT requests, **Raise an IT request**. Only shown where the service desk is in use |
-| 🧭 Explore | **Record a flow video** (name it → record → save to a project), exploratory sessions, **Record a test**, the accessibility check, and your recent ones of each |
+| 🧭 Explore | **Record a flow video** (name it → record → save to a project), exploratory sessions, **Record a test**, the accessibility check, the responsive layout check, and your recent ones of each |
 
 The numbers on the tabs are what's waiting. The popup also shows a green banner when fixes are waiting for you to retest.
 
@@ -92,6 +99,39 @@ The numbers on the tabs are what's waiting. The popup also shows a green banner 
 - **File N bugs**. Critical and serious rules are ticked to start with. Each bug gets the failing elements, how to fix them, the outlined screenshot and the raw results as JSON.
 
 Severity follows axe's impact: critical → Critical/High, serious → Major/Medium, moderate → Minor/Low, minor → Trivial/Low.
+
+### Responsive layout check
+
+Start it from the popup (**📐 Check layout on phone, tablet and laptop**), right-click → **ServiceDesk4u** → **Check layout at phone, tablet and laptop widths**, or the Explore tab. It takes a few seconds per width. The page jumps between widths and scrolls while it's checked, and the browser shows its *"ServiceDesk4u started debugging this browser"* bar until it's done; **Cancel** on that bar stops the check. Your window isn't resized: the widths are emulated the way DevTools' device toolbar does it. The emulation is cleared again and your scroll position restored, even if the check fails or you close the tab.
+
+The widths are 375 px (a phone), 768 px (a tablet in portrait), 1024 px (a small laptop, or a tablet in landscape) and 1366 px (a common laptop), at your window's height, with overlay scrollbars so 375 means 375 px for the page. **Settings → Responsive layout check** changes them: up to 6 widths from 240 to 3840 px (the defaults are `LAYOUT_WIDTHS` in `src/shared/settings.ts`).
+
+By default it's a desktop browser at those widths, like resizing the window: no touch, and `<meta name="viewport">` isn't applied. Tick **Check widths under 1024 px as a phone or tablet** in Settings to check those widths as a touch screen that applies the page's viewport tag, as a real phone does (touch media queries such as `pointer: coarse` apply too). A page without a usable viewport tag is then laid out for a desktop and shrunk to fit; that's reported as **Not mobile-ready** (serious), and the other checks at that width measure the shrunk page. The browser's user agent isn't changed and the page isn't reloaded, so a server that sends phones different HTML isn't covered.
+
+What it looks for at each width:
+
+| Problem | Impact | How it's found |
+|---|---|---|
+| **The page scrolls sideways**, or content is cut off at the right edge (`overflow-x: hidden` on the page) | serious | The page is wider than the screen. The elements that stick out past the edge are listed, outermost first, with hints such as `min-width`, text that doesn't wrap, or an image or table that's too wide |
+| **Spills out of its container** | moderate | An element runs over the right, left or bottom edge of the box it's in. Absolutely positioned and floated elements, and ones pulled out with negative margins, are left out (that's usually on purpose) |
+| **Text cut off** | moderate | Text hidden by `overflow: hidden` with no "…" (`text-overflow: ellipsis` and `line-clamp` count as on purpose) |
+| **Hard or impossible to reach** | serious | A button, link or field that's off the left edge, past the right edge, less than 75% visible because a box cuts it off, or covered by something else at its centre. Drawers closed off-screen are left out |
+| **Overlap** | serious | Two interactive elements whose boxes overlap (at least 3 × 3 px and 15% of the smaller one). Each pair is its own problem, and says which one is on top |
+| **Navigation** | serious, or critical | A menu (`<nav>` or `role="navigation"`) whose links are cut off or off-screen (a row of links that scrolls is fine). Critical: a menu shown at a wider width but gone at this one, with no visible menu button (`aria-controls` pointing at it, a "Menu" label, or a hamburger or toggle class) |
+| **Wrapping** | minor | A short button, link, tab, label or column heading that's on one line at 1366 px but on two or more here |
+| **Disappears** | moderate or minor | Landmarks (header, main, aside, footer, forms, search), `h1` and `h2` headings, and controls shown at the next wider width but hidden here. Moderate when they show again at a narrower width (a gap between two breakpoints), minor when they stay hidden from here down. Outlined on the wider width's screenshot |
+
+Fixed and sticky headers, dialogs, tooltips, menus and popovers are left out of the overlap and "covered" checks, since they're meant to sit on top. Only interactive elements are checked for overlap.
+
+`layout.html` opens with:
+
+- a tab and a count for each width, so you see at once which widths have problems, and **↻ Check 375px again** for the width you're on: after a fix, it checks that width again on the page's tab (switching to it, since the page has to be on screen, then back) and updates the report. What you ticked and filed stays, and problems found by comparing widths (wrapping, menus and parts that disappear) are worked out again
+- **⬇ Filmstrip**: one picture of every width side by side, the top two screens of each, with every problem's elements outlined in its impact's colour, each width's problem count, and the screen's edge where the page is wider. **Attach a filmstrip of every width** (ticked to start with) adds it to the bugs you file
+- that width's screenshot of the page from the top (stitched a screen at a time, with fixed and sticky elements only in the first screen), the selected problem's elements outlined and numbered, and a dashed line at the screen's edge when the page is wider
+- each problem with what's wrong with each element, its selector and **Show on page**, which switches to the page and shows it at the problem's width (the same emulation as the check, with a note on the page saying so), scrolled to the element and outlined. It goes back to normal when you switch to another tab, or after a minute. For a part that disappears, it's shown at the wider width where it's still there
+- **File N bugs**, as for accessibility: one bug per problem, or one for all of them. Critical and serious problems are ticked to start with, and ones already open on that page are flagged. Each bug gets the width, steps (*make the window 375 px wide…*, or *open it on a phone 375 px wide…* in phone mode), the outlined screenshot, the filmstrip and the details as `layout-results.json`. One bug for several problems gets one screenshot per width.
+
+Severity follows the impact, as for accessibility.
 
 ### Which project
 
@@ -201,6 +241,7 @@ How each part is handled:
 - **Exploratory sessions** keep their timeline and screenshots on this computer (the newest 20 sessions; screenshots as JPEG). Drafting test cases sends the charter, your notes, the page titles and paths, and the step texts. It doesn't send screenshots, errors or requests.
 - **Screen recordings** are made only when you press **Start recording** on the *Record a flow video* card (saved with **Save to project**), or tick "Record a video of my screen" / press "Record the screen" in a session (shared with **Share to a project** on its report), and only of what you pick in the browser's own "Choose what to share" dialog. A flow video is recorded by its own ServiceDesk4u tab (`recorder.html`), which opens next to your app when you press Start, so it keeps recording when the side panel is closed; closing that tab stops it. A flow video includes your voice when **Record my voice** is ticked and the tab's sound when **Include the tab's sound** is ticked and you share a tab's audio; session recordings are silent. The microphone is turned off when the recording stops (the browser shows that it's sharing for as long as it lasts). The video is saved in this browser as it's recorded (about 7 MB a minute, 7.5 with your voice; the newest 3 recordings are kept) and is sent nowhere until you press **Save to project** or **Share to a project** (up to 100 MB, about 13 minutes), which uploads it to ServiceDesk4u for everyone on that project. No extra extension permission is needed: the browser asks what to share each time, and for the microphone once.
 - **Accessibility checks** run axe-core inside the page. Nothing leaves the browser until you file a bug.
+- **Responsive layout checks** use the browser's debugger, only on the tab you start one on and only while it runs, or while **Show on page** shows it at a width (the browser shows its debugging bar meanwhile). The screenshots and results are kept on this computer (the newest 6 checks). Nothing leaves the browser until you file a bug.
 - **Running a case with AI** sends, for each action: the page's address and title, its visible text and a list of its buttons, links and fields with their current values (passwords and similar fields are left out), a screenshot of the visible part if you allowed screenshots, your notes, and what the AI has done so far. They go to ServiceDesk4u and the AI provider your organisation has set up, and aren't stored by ServiceDesk4u.
 
 Turning a site off gives its permission back to Chrome. The extension can reach two sites without asking: the production ServiceDesk4u API and Cloudinary, where bug attachments are stored (needed to play replays). Your sign-in is kept in `chrome.storage.local`, one per API address.
@@ -220,6 +261,7 @@ Open them from the popup (**Settings**) or from `chrome://extensions` → Servic
 - **Sites being recorded**, with **Stop recording** for each.
 - **Session replay:** on/off, and *Hide all page text in replays*.
 - **Desktop notifications:** on/off. Checked once a minute. Urgent ones (SLA, approvals) stay on screen until dismissed.
+- **Responsive layout check:** the widths to check (up to 6, from 240 to 3840 px; **Reset** for 375, 768, 1024, 1366), and whether widths under 1024 px are checked as a phone or tablet. See [Responsive layout check](#responsive-layout-check).
 - **Screenshots on any site:** see [Known limits](#known-limits).
 - **Keyboard shortcut:** **Change it** opens `chrome://extensions/shortcuts` (`edge://extensions/shortcuts` in Edge).
 
@@ -262,6 +304,7 @@ npm run typecheck
 | `alarms` | refresh the badge, check for notifications |
 | `contextMenus` | the right-click items |
 | `notifications` | desktop notifications |
+| `debugger` | the responsive layout check: show the page at other widths without resizing the window, and screenshot it at each; **Show on page** at a problem's width. Attached only to that tab, only while the check runs or the page is shown |
 | `res.cloudinary.com` | download attached replays to play them |
 | optional site access | recording, one site at a time or every site at once; optionally screenshots on any site |
 | `externally_connectable` | the ServiceDesk4u website hands over a session (Google sign-in) |
@@ -305,6 +348,8 @@ To publish it:
 | `src/background/flow.ts` | The flow being recorded (`chrome.storage.session`), turning recorder actions into steps, saving it to IndexedDB and opening `flow.html#<id>` |
 | `src/background/explore.ts` | The running session (`chrome.storage.local`, so it survives a restart): notes, timeline, screenshots (IndexedDB), the timebox alarm |
 | `src/a11y/a11y.ts` | `a11y.html`: results, outlines, filing bugs |
+| `src/background/layoutCheck.ts` | Responsive layout check: attaches the debugger, sets each width (`Emulation.setDeviceMetricsOverride`), scans the page in an isolated world, stitches a screenshot per width, compares the widths, always clears and detaches → IndexedDB, opens `layout.html#<id>`. Also checks one width again, and shows the page at a width for **Show on page** |
+| `src/layout/layout.ts` | `layout.html`: a tab per width, checking a width again, outlines, the filmstrip, filing bugs |
 | `src/flow/` | `flow.html`: editing steps, saving a test case (`flow.ts`); Cypress and Playwright code (`exporters.ts`) |
 | `src/session/session.ts` | `session.html`: timeline, report bug notes, AI test cases, HTML and Markdown export |
 | `src/shared/siteProject.ts`, `pageAware.ts` | Picking the project for each site, and the "open bugs on this page" box |
@@ -313,7 +358,7 @@ To publish it:
 | `src/popup/popup.ts` | Report buttons, recording, quick requests, retest banner, assigned work |
 | `src/options/options.ts` | Environment, recorded sites, replay, notifications, screenshot access |
 | `src/shared/api.ts` | API client. The server rotates refresh tokens, so refreshes are serialised across all extension pages with a Web Lock |
-| `src/shared/captureStore.ts` | IndexedDB for captures, drafts and (v3) accessibility checks, flows, sessions and session screenshots |
+| `src/shared/captureStore.ts` | IndexedDB for captures, drafts and (v3) accessibility checks, flows, sessions and session screenshots, and layout checks |
 | `src/shared/zip.ts` | Minimal zip writer and reader (CompressionStream) |
 
 **Server and web-app changes made for v2:**
@@ -370,6 +415,7 @@ Extension pages reach the API from a `chrome-extension://` origin. Hosts in `hos
 | Google-only accounts have no password | Sign in through the website (above) |
 | A bug description holds 3,000 characters; environment 255 | Accessibility bugs list up to 8 elements per rule, then 3, then cut. One bug for many rules shows fewer elements per rule until it fits. The full results go in `a11y-results.json` |
 | axe can report hundreds of elements for one rule | 25 per rule are kept (the total is shown), and only those on screen are outlined |
+| A layout check's screenshots are a page tall, at each of 4 widths | They're stitched a screen at a time, down to 8 screens or 6,000 px (the "covered" check goes as far), at most twice the screen's width, as JPEG. The newest 6 checks are kept |
 | Elements in iframes or shadow DOM can't be outlined or shown | They're listed with their path (`frame → element`), without **Show on page** |
 | The side panel can't take screenshots or inject scripts on its own (`activeTab` comes from the icon, the shortcut or the right-click menu) | The check from the side panel works on sites with recording on, and says so otherwise. Session screenshots ask for **capture any page** when you start; without it the session runs with no screenshots |
 | A test case takes at least one step and an expected result; the AI takes 120 steps × 300 characters and 8,000 characters of notes | Flows stop at 150 steps. The AI gets the first 120 steps of a flow, or an even spread of a session's steps. Session notes drop page lines first, then get trimmed. The form checks before saving |
@@ -386,6 +432,7 @@ Extension pages reach the API from a `chrome-extension://` origin. Hosts in `hos
 - **Google sign-in on custom addresses.** Sign-in through the website only works from addresses listed in the manifest's `externally_connectable`: the production site and localhost. For any other web-app address, add it there and rebuild.
 - **Notification delay.** Notifications can arrive up to a minute late.
 - **Automated accessibility checks** catch about a third of problems. Keyboard and screen-reader testing are still needed.
+- **The responsive layout check** looks at the page's own document: not inside iframes or shadow DOM, and not at content that only appears after you open, hover or type something. It works by rules of thumb, so some results need a person to judge (wrapping and disappearing parts are often on purpose). Elements are matched across widths by where they sit in the page, so a page that rebuilds itself very differently at each width can show something as disappearing when it only moved. On pages that size things to the screen's height, or load content as you scroll, outlines can be slightly off. It can't run while another tool is debugging the tab, and the browser never lets it check its own pages or the extension stores.
 - **Flows across sites.** A flow is recorded only on sites with recording on. Steps on another site (a payment page, say) aren't captured.
 - **Sessions and page titles.** Without the "capture any page" permission, the browser hides the address and title of tabs on sites without recording on, so those pages don't appear on the timeline.
 - **"Open bugs on this page"** matches the page address the extension writes into a bug's environment. Bugs filed elsewhere without it aren't found.

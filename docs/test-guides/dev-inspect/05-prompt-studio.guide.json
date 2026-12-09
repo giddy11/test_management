@@ -1,0 +1,189 @@
+{
+  "title": "🤖 5 · Prompt Studio: hand a bug to a coding agent",
+  "feature": "FR-20261208-422 Agent Prompt Generator",
+  "source": {
+    "tool": "claude-code",
+    "repository": "test_management",
+    "branch": "main",
+    "prompt": "For all the features done, create a guide which will help me test all of them, modelled on COMMUNITY_WORKFLOW_TESTING_GUIDE.pdf",
+    "files": [
+      "client/src/lib/agentPrompt.ts",
+      "client/src/components/browserLog/AgentPromptMenu.tsx",
+      "client/src/components/bugs/BugAgentPrompts.tsx",
+      "chrome-extension/src/report/report.ts"
+    ]
+  },
+  "content": {
+    "intro": "Your mission: turn a bug into a ready prompt for a developer's coding agent (Claude Code, Cursor, Copilot chat…) from three places: the report page, the inspector and the web app. You'll prove each prompt has the right evidence, that secrets are redacted, and that it's only copied or handed to VS Code, never sent anywhere.",
+    "personas": [
+      {
+        "key": "tester",
+        "name": "Tester",
+        "role": "Member of the ServiceDesk4u project, with the Chrome extension",
+        "purpose": "Reports bugs from the practice page and runs the checks. Does almost every step."
+      },
+      {
+        "key": "developer",
+        "name": "Developer",
+        "role": "Member of the ServiceDesk4u project, with the VS Code extension and this repository open",
+        "purpose": "Opens bugs in the web app, follows stack frames and clicks into VS Code, and uses agent prompts. Can be the same person as the Tester on the same computer."
+      }
+    ],
+    "setup": {
+      "links": [
+        {
+          "label": "Practice page (start it first, see Step 1)",
+          "url": "http://localhost:5500"
+        }
+      ],
+      "preconditions": [
+        "Practice page running (node docs/testing/dev-inspect-practice/server.mjs) with recording turned on for it. Do the guide \"🧰 0 · Getting ready\" once first.",
+        "The VS Code extension installed, with the test_management folder open."
+      ],
+      "warnings": [
+        "Read this before you start: the AI answers (Explain, Draft with AI) are different every time. Check that they are about the right thing and use the evidence on screen, not that the wording matches this guide.",
+        "Reload the practice page once after turning recording on for it. The extension can only see which listener takes a click from the start of a page load, so without a reload some clicks say 'none' for the listener.",
+        "Bugs you file land in the real ServiceDesk4u project. Start every title with [TEST] so they are easy to find and close afterwards.",
+        "Pro tip: use two windows side by side, the practice page on the left and the extension's page (report, inspector, replay or layout report) on the right."
+      ],
+      "resetInstructions": "To start over: close the [TEST] bugs in the project, stop and start the practice page server, and reload the practice page. To clear what the extension has saved on this computer, remove it and load it again from chrome-extension/dist. Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366."
+    },
+    "sections": [
+      {
+        "id": "ready",
+        "title": "Step 1: Before you start (2 minutes)",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "id": "ready.check",
+            "title": "1.1 Practice page on, recording on",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open http://localhost:5500. Not loading? In the test_management folder run: node docs/testing/dev-inspect-practice/server.mjs",
+                "expected": "The Dev Inspect practice page, with a clock ticking in the top bar.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar.",
+                "expected": "It shows the ServiceDesk4u project and that recording is on for this site. If it asks \"Record on this site?\", click **Turn on**.",
+                "kind": "pass"
+              },
+              {
+                "action": "Reload the page (F5).",
+                "kind": "info"
+              },
+              {
+                "action": "Click the icon → **🔍 Inspect requests (developers)** and keep that tab open beside the page.",
+                "expected": "The inspector, with **Network**, **Console** and **Timeline**.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "step-fr422.report",
+        "title": "Step 2: From the report page",
+        "checks": [
+          {
+            "id": "fr422.report",
+            "title": "2.1 From the report page",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click **Save customer**, report a bug, and click **✨ Draft with AI**.",
+                "kind": "info"
+              },
+              {
+                "action": "Find **Agent prompt** below Suggested investigation and open the list of what the agent should do.",
+                "expected": "Choices including Fix this responsive layout issue, Investigate this CSS conflict, Fix this broken user interaction, Fix this console error, Investigate this failed API request, Investigate this performance problem and Write a regression test for this bug.",
+                "kind": "pass",
+                "sourceRef": "client/src/lib/agentPrompt.ts"
+              },
+              {
+                "action": "Pick Investigate this failed API request, click **🤖 Copy agent prompt** and paste into Notepad.",
+                "expected": "The prompt has an objective, the evidence (page, viewport, PUT /api/customers/12 with its 500 and response body, the steps), expected and actual behaviour, and testing requirements.",
+                "kind": "pass"
+              },
+              {
+                "action": "Look for the Email field's value or any cookie or token in the pasted prompt.",
+                "expected": "Request bodies are redacted: no secrets, no cookies, no auth headers.",
+                "kind": "blocked"
+              },
+              {
+                "action": "Click **Open in VS Code**.",
+                "expected": "VS Code comes to the front and the ServiceDesk4u extension receives the prompt for its chat (it's also on the clipboard).",
+                "kind": "pass"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 6
+      },
+      {
+        "id": "step-fr422.inspector",
+        "title": "Step 3: From a console error",
+        "checks": [
+          {
+            "id": "fr422.inspector",
+            "title": "3.1 From a console error",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "In the inspector's **Console**, on the Load profile error, click **🤖 Agent prompt** (or **🤖 Copy agent prompt**).",
+                "expected": "A Fix this console error prompt with the message and the original frames (src/practice.ts:23), plus the AI's explanation if you clicked **✨ Explain** first.",
+                "kind": "pass",
+                "sourceRef": "chrome-extension/src/inspect/inspect.ts"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 3
+      },
+      {
+        "id": "step-fr422.web",
+        "title": "Step 4: From the web app",
+        "checks": [
+          {
+            "id": "fr422.web",
+            "title": "4.1 From the web app",
+            "persona": "developer",
+            "items": [
+              {
+                "action": "On a bug, click **Inspect requests**, open the failed request and click **Copy agent prompt**; open the arrow next to it.",
+                "expected": "The prompt is copied (a toast says so). The menu lists the other kinds that fit and **Open in VS Code**.",
+                "kind": "pass",
+                "sourceRef": "client/src/components/browserLog/AgentPromptMenu.tsx"
+              },
+              {
+                "action": "On the bug's page, find **Agent prompt** and copy Write a regression test for this bug.",
+                "expected": "A prompt asking for a test that fails with the bug and passes once fixed.",
+                "kind": "pass",
+                "sourceRef": "client/src/components/bugs/BugAgentPrompts.tsx"
+              },
+              {
+                "action": "Set the bug's status to fixed and look at the same button.",
+                "expected": "It's now **Review the fix**: a read-only prompt asking the agent to check the change and what's around it for regressions.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 5
+      }
+    ],
+    "knownBehaviours": [
+      "Very long agent prompts are only copied, not handed to VS Code."
+    ],
+    "suspectedIssues": [],
+    "reportChecklist": [
+      "Which step and check (e.g. 5.1, third line)",
+      "Which account you were using (Tester or Developer)",
+      "Which page and button (practice page card and button name, or the web app page)",
+      "What you expected (copy the line from this guide) and what happened instead",
+      "A screenshot, and the [TEST] bug's link if one was created",
+      "Chrome's version and whether you reloaded the page after turning recording on"
+    ]
+  }
+}

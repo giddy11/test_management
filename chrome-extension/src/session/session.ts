@@ -353,7 +353,16 @@ function eventRow(e: SessionEvent): HTMLElement {
   } else if (e.kind === "start" || e.kind === "end") {
     row.append(h("strong", { class: "small" }, LABEL[e.kind]));
   } else if (e.kind !== "shot") {
-    row.append(h("span", {}, e.kind === "step" ? "" : `${LABEL[e.kind]}: `, e.text));
+    row.append(
+      h(
+        "span",
+        {},
+        e.kind === "step" ? "" : `${LABEL[e.kind]}: `,
+        e.text,
+        // A click: what it did, with the answers behind the badge on hover (FR-20261208-417).
+        e.effect ? h("span", { class: `effect ${e.effect.verdict}`, title: e.effect.facts.join("\n") }, e.effect.badge) : null
+      )
+    );
   } else {
     row.append(h("span", { class: "small muted" }, `📸 ${e.text}`));
   }
@@ -565,7 +574,7 @@ async function downloadHtml(): Promise<void> {
     const picture = e.shotId ? await shot(e.shotId) : undefined;
     const img = picture ? `<img src="${picture.dataUrl}" alt="Screenshot">` : "";
     const cls = NOTES.has(e.kind) ? `note ${e.kind}` : MINOR.has(e.kind) ? "minor" : e.kind;
-    items.push(`<li class="${cls}"><time>${offset(e.t)}</time><b>${esc(LABEL[e.kind])}</b> ${esc(e.text)}${e.url ? `<div class="url">${esc(e.url)}</div>` : ""}${img}</li>`);
+    items.push(`<li class="${cls}"><time>${offset(e.t)}</time><b>${esc(LABEL[e.kind])}</b> ${esc(e.text)}${e.effect ? ` <em>(${esc(e.effect.badge)})</em>` : ""}${e.url ? `<div class="url">${esc(e.url)}</div>` : ""}${img}</li>`);
   }
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(`Session: ${s.charter.slice(0, 80)}`)}</title>
 <style>body{font:14px/1.5 system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#1b1f27}h1{font-size:20px}.meta{color:#5f6774}

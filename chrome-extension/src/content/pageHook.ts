@@ -12,6 +12,12 @@
 //     copies asks for it (every request by default). Nothing sent to sign-in,
 //     password or verification addresses is kept.
 //   - single-page-app navigation (history.pushState / replaceState / popstate)
+//   - for a click in a React or Vue app, the handler, the components and where
+//     the element is written in the source (clickTrace.ts): names and file
+//     locations only, never props, state or text
+//   - what each click did in the 1.5 s after it (clickEffects.ts): which
+//     listener took it, how much of the page changed, the address, storage
+//     writes and re-renders; counts and paths only
 // Each event is handed to recorder.ts as a JSON string on a window event; the
 // recorder passes it to the background, which keeps the last few minutes.
 // Nothing here changes what the page does: every wrapper calls the original.
@@ -28,6 +34,8 @@ import type { eventWithTime } from "@rrweb/types";
 import type { RecorderEvent } from "../shared/types";
 import type { ResponseBodies } from "../shared/settings";
 import { REPLAY_CHUNK, REPLAY_CONFIG, REPLAY_HELLO, REPLAY_REQUEST, REPLAY_RESPONSE, encodeChunk, type ReplayChunk, type ReplayConfig } from "./bridge";
+import { traceClick } from "./clickTrace";
+import { quietly, watchClickEffects } from "./clickEffects";
 import { AUTH_PATH, BODY_READ_LIMIT, BODY_TYPES, PRIVATE_REQUEST_PATH, formFields, shapeBody, shapeRequest } from "./redact";
 
 const EVENT = "__servicedesk4u_recorder";
@@ -271,6 +279,24 @@ declare global {
   }
   window.addEventListener("popstate", navigated);
 
+  // ── What's behind a click (React and Vue apps) ─────────────────────────────
+  // On the window, in the capture phase: before the recorder's listener on the
+  // document writes the click step, so it can add this to it (clickTrace.ts).
+  // Then what the click did, 1.5 s later (clickEffects.ts): the recorder adds it to the step too.
+  const clicks = watchClickEffects((t, effects) => emit({ kind: "effects", t, effects }));
+  quietly(() =>
+    window.addEventListener(
+      "click",
+      (e) => {
+        const t = Date.now();
+        const trace = traceClick(e.target);
+        emit({ kind: "trace", t, ...(trace ? { trace } : {}) });
+        clicks.onClick(e, t, Boolean(trace?.handler));
+      },
+      true
+    )
+  );
+
   // ── Session replay ─────────────────────────────────────────────────────────
   // Not kept here: the events go to the recorder every couple of seconds, and
   // the background stores them for the tab (background/replayStore.ts), so the
@@ -305,7 +331,8 @@ declare global {
     pending = [];
     segment = 0;
     flushTimer = setInterval(flush, FLUSH_MS);
-    stopReplay =
+    // quietly: the replay's own listeners on the document aren't the page's (clickEffects.ts).
+    stopReplay = quietly(() =>
       record({
         emit(event, isCheckout) {
           // A new segment: what came before belongs to the old one.
@@ -325,7 +352,8 @@ declare global {
         collectFonts: false,
         sampling: { mousemove: 60, scroll: 150, input: "last" },
         errorHandler: () => true, // a recording problem must never break the page
-      }) ?? undefined;
+      })
+    ) ?? undefined;
   };
 
   window.addEventListener(REPLAY_CONFIG, (e) => {

@@ -1,6 +1,9 @@
 // src/shared/types.ts
 // The parts of the ServiceDesk4u API the Chrome extension uses, and the shapes
 // passed between the extension's own pieces.
+import type { ClickTrace, StepEffects } from "../../../client/src/lib/browserLog";
+
+export type { ClickTrace, StepEffects };
 
 export interface Tokens {
   accessToken: string;
@@ -286,6 +289,8 @@ export interface StepEntry {
   t: number;
   text: string;
   url: string;
+  trace?: ClickTrace; // a click: the handler and components behind the element (pageHook.ts)
+  effects?: StepEffects; // a click: what it did in the page, added 1.5 s later (clickEffects.ts)
 }
 
 export interface PageLog {
@@ -299,6 +304,10 @@ export type RecorderEvent =
   | ({ kind: "console" } & ConsoleEntry)
   | ({ kind: "network" } & NetworkEntry)
   | ({ kind: "step" } & StepEntry)
+  // pageHook.ts, just before a click reaches the page: what's behind the element (recorder.ts adds it to the click step).
+  | { kind: "trace"; t: number; trace?: ClickTrace }
+  // A click's effects, 1.5 s after it: from pageHook.ts keyed by the trace event's t; from recorder.ts by the step's t.
+  | { kind: "effects"; t: number; effects: StepEffects }
   | { kind: "flow"; action: FlowActionEvent };
 
 // A testing-guide step a bug is being reported from.
@@ -596,6 +605,82 @@ export interface A11yScan {
   engine: string;
 }
 
+// ── Responsive layout check: the page at several widths ─────────────────────
+
+export type LayoutProblemKind = "hscroll" | "overflow" | "clipped-text" | "wrap" | "unreachable" | "overlap" | "nav" | "missing" | "viewport";
+
+export interface LayoutRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface LayoutNode {
+  selector: string; // CSS selector (from the page's own document; shadow DOM and frames aren't checked)
+  label: string; // what a person would call it: button “Sign in”
+  html: string;
+  note: string; // what's wrong with this one
+  rect: LayoutRect | null; // in page coordinates (CSS px from the top-left of the page), at the problem's shotOf width
+}
+
+export interface LayoutProblem {
+  id: string; // unique within the check: width, kind and the elements
+  kind: LayoutProblemKind;
+  width: number; // the width it happens at
+  impact: A11yImpact;
+  title: string;
+  detail: string;
+  nodes: LayoutNode[];
+  nodeCount: number; // all of them; only the first few are kept in nodes
+  shotOf?: number; // outline on this width's screenshot instead (something that's gone at `width`)
+  compared?: boolean; // found by comparing widths (worked out again when a width is checked again)
+}
+
+// What one width's scan keeps to compare with the other widths.
+export interface LayoutTracked {
+  key: string; // CSS path: the same element (or the same one re-rendered) at every width
+  selector: string;
+  label: string;
+  html: string;
+  rect: LayoutRect;
+}
+
+export interface LayoutRaw {
+  labels: (LayoutTracked & { lines: number })[]; // short labels, and how many lines each takes
+  components: (LayoutTracked & { shown: boolean; parent: string | null })[];
+  componentsCut: boolean; // more components than were listed
+  navs: (LayoutTracked & { shown: boolean })[];
+  hasMenuButton: boolean;
+}
+
+export interface LayoutWidth {
+  width: number;
+  height: number; // the viewport height used
+  phone: boolean; // checked as a phone or tablet (touch, <meta name="viewport">)
+  viewportWidth: number; // how wide the page is laid out (CSS px): `width`, or more on a phone page with no viewport tag
+  pageWidth: number; // how wide the page's content is (more than viewportWidth: it scrolls sideways)
+  pageHeight: number;
+  screenshot: Blob | null; // the page from the top, stitched, 1 px per CSS px
+  shotWidth: number;
+  shotHeight: number;
+  problems: LayoutProblem[];
+  checkedAt: number;
+  raw?: LayoutRaw;
+  error?: string; // this width couldn't be checked
+}
+
+export interface LayoutScan {
+  id: string;
+  createdAt: number;
+  tabId: number | null;
+  url: string;
+  title: string;
+  browser: string;
+  phone: boolean; // widths under PHONE_BELOW checked as phones and tablets
+  widths: LayoutWidth[];
+}
+
 // ── v3: recorded flows (a test case from what you did) ──────────────────────
 
 export type FlowActionKind = "navigate" | "click" | "fill" | "select" | "check" | "uncheck" | "press" | "expectText" | "expectUrl";
@@ -649,6 +734,9 @@ export interface SessionEvent {
   text: string;
   url?: string;
   shotId?: string;
+  at?: number; // a step: the recorder's time for it, to add its effects to
+  // A click: what it did (FR-20261208-417), its badge and the answers behind it.
+  effect?: { verdict: "no-effect" | "failed" | "error" | "worked"; badge: string; facts: string[] };
 }
 
 export interface ExploreSession {

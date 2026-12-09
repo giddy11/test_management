@@ -16,6 +16,7 @@ const {
 const { AppError } = require("../../../shared/errors/AppError");
 const { can } = require("../../../shared/access/can");
 const { parseReferenceCode } = require("../../../shared/utils/referenceCode");
+const { mapLimit, BULK_CONCURRENCY } = require("../../../shared/utils/mapLimit");
 const { UserRole, BugStatus } = require("../../../config/constants");
 
 // PATCH /bugs/:id fields that need manage rights vs. ones the reporter may also
@@ -314,13 +315,23 @@ class BugService {
   // Assigns several bugs to one member in a single validated batch. Every bug
   // and its project membership are checked up front so the batch never stops
   // halfway through.
+  //
+  // Everything that is the same for the whole batch (the project, the assignee) is
+  // fetched once, and the per-bug work runs a few at a time: a long selection used
+  // to take one-bug-at-a-time round-trips and outlive the client's request timeout.
   async bulkAssign(actor, { ids, assignedToId }) {
     const uniqueIds = [...new Set(ids)];
-    const bugs = [];
-    for (const id of uniqueIds) {
-      bugs.push(await this.getAccessible(actor, id));
-    }
+    const bugs = await mapLimit(uniqueIds, BULK_CONCURRENCY, async (id) => {
+      const bug = await this.bugRepo.findById(id);
+      if (!bug || bug.deletedAt) throw new AppError("Bug not found", 404);
+      return bug;
+    });
     const projectIds = [...new Set(bugs.map((b) => b.projectId))];
+    // Access to the project is the same for every bug in it, so check it once.
+    const projects = new Map();
+    for (const projectId of projectIds) {
+      projects.set(projectId, await this.projectService.getProject(actor, projectId));
+    }
     for (const projectId of projectIds) {
       await this.projectService.assertCanContribute(actor, projectId);
       await this.projectService.assertCanManageProject(actor, projectId);
@@ -331,15 +342,16 @@ class BugService {
     for (const projectId of changingProjectIds) {
       await this._assertAssigneeBelongsToProject(projectId, assignedToId, actor);
     }
-    const results = [];
-    for (const bug of bugs) {
-      if (bug.assignedToId === assignedToId) {
-        results.push(bug);
-      } else {
-        results.push(await this._applyUpdate(actor, bug, { assignedToId }));
-      }
-    }
-    return results;
+    const changing = bugs.filter((b) => b.assignedToId !== assignedToId);
+    const assignee =
+      changing.length && assignedToId !== actor.id
+        ? await this.authRepo.findUserById(assignedToId)
+        : null;
+    return mapLimit(bugs, BULK_CONCURRENCY, (bug) =>
+      bug.assignedToId === assignedToId
+        ? bug
+        : this._applyUpdate(actor, bug, { assignedToId }, { project: projects.get(bug.projectId), assignee })
+    );
   }
 
   // The assignee saying their work is done, from the reminder. Open to them
@@ -379,7 +391,11 @@ class BugService {
 
   // Saves a change the caller has already been cleared to make, with everything
   // that goes with it: timestamps, history, activity log and notifications.
-  async _applyUpdate(actor, bug, data) {
+  //
+  // `known` lets a batch hand over what it already fetched — `project` (the bug's
+  // project) and `assignee` (the user being assigned) — so each bug doesn't look
+  // them up again.
+  async _applyUpdate(actor, bug, data, known = {}) {
     const patch = {};
     if (data.severity !== undefined) patch.severity = data.severity;
     if (data.priority !== undefined) patch.priority = data.priority;
@@ -425,7 +441,7 @@ class BugService {
     }
 
     const updated = await this.bugRepo.update(bug.id, patch);
-    const project = await this.projectService.getProject(actor, bug.projectId);
+    const project = known.project ?? (await this.projectService.getProject(actor, bug.projectId));
 
     // One history row per status entered — powers the SLA "paused time"
     // calculation and a timeline, same as FeedbackService.
@@ -476,8 +492,9 @@ class BugService {
       data.assignedToId !== bug.assignedToId &&
       data.assignedToId !== actor.id
     ) {
-      this.authRepo
-        .findUserById(data.assignedToId)
+      Promise.resolve(
+        known.assignee?.id === data.assignedToId ? known.assignee : this.authRepo.findUserById(data.assignedToId)
+      )
         .then((assignee) => {
           if (assignee) {
             this.notificationService.notifyBugAssigned(assignee, {

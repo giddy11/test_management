@@ -8,16 +8,18 @@ import type { Capture, Draft } from "./types";
 
 const DB = "servicedesk4u";
 // 2: v3 added accessibility scans, recorded flows and testing sessions.
-const VERSION = 2;
+// 3: responsive layout checks.
+const VERSION = 3;
 const CAPTURES = "captures";
 const DRAFTS = "drafts";
 const KEEP_CAPTURES = 8;
 
 // v3 stores, all keyed by id with a createdAt index. Session screenshots are
 // kept apart from their session so adding a note doesn't rewrite megabytes.
-export type ItemStore = "scans" | "flows" | "sessions" | "shots";
-const ITEM_STORES: ItemStore[] = ["scans", "flows", "sessions", "shots"];
-const KEEP: Record<ItemStore, number> = { scans: 10, flows: 20, sessions: 20, shots: 400 };
+// Layout checks hold a stitched screenshot per width, so fewer are kept.
+export type ItemStore = "scans" | "flows" | "sessions" | "shots" | "layouts";
+const ITEM_STORES: ItemStore[] = ["scans", "flows", "sessions", "shots", "layouts"];
+const KEEP: Record<ItemStore, number> = { scans: 10, flows: 20, sessions: 20, shots: 400, layouts: 6 };
 
 let opening: Promise<IDBDatabase> | null = null;
 
@@ -30,7 +32,14 @@ function db(): Promise<IDBDatabase> {
       if (!d.objectStoreNames.contains(DRAFTS)) d.createObjectStore(DRAFTS, { keyPath: "id" });
       for (const name of ITEM_STORES) if (!d.objectStoreNames.contains(name)) d.createObjectStore(name, { keyPath: "id" }).createIndex("createdAt", "createdAt");
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // A newer version (after an update) is waiting for this connection to close.
+      req.result.onversionchange = () => {
+        req.result.close();
+        opening = null;
+      };
+      resolve(req.result);
+    };
     req.onerror = () => {
       opening = null;
       reject(req.error);

@@ -11,7 +11,7 @@ import { pageAware } from "../shared/pageAware";
 import { openInspector } from "../shared/openInspector";
 import { openSettings } from "../shared/openSettings";
 import { recordEverySiteButton } from "../shared/recordEverywhere";
-import { EVERY_SITE, endpoints } from "../shared/settings";
+import { EVERY_SITE, cleanLayoutWidths, endpoints, getSettings } from "../shared/settings";
 import { signInForm } from "../shared/signin";
 import { getSavedGuestTickets, guestMode, openGuestTicketsPanel, setGuestMode } from "../shared/guest";
 import { productBox } from "../shared/guestProduct";
@@ -92,6 +92,28 @@ async function render(): Promise<void> {
     h("span", { class: "icon" }, "♿"),
     h("span", {}, "Accessibility")
   );
+  const layoutWidths = cleanLayoutWidths((await getSettings()).layoutWidths);
+  const layoutLabel = "📐 Check layout on phone, tablet and laptop";
+  const layout: HTMLButtonElement = h(
+    "button",
+    {
+      class: "block",
+      disabled: !capturable,
+      title: capturable ? `Show this page at ${layoutWidths.join(", ")}px wide and find what breaks: sideways scrolling, overlaps, cut-off buttons, menus and content that disappear` : "Open the page you want to check first",
+      onclick: async () => {
+        layout.disabled = true;
+        layout.textContent = `Checking ${layoutWidths.length} widths…`;
+        const reply = await send({ type: "layout:check", tabId: tab?.id });
+        if (reply.ok) window.close();
+        else {
+          layout.disabled = false;
+          layout.textContent = layoutLabel;
+          site.prepend(h("div", { class: "notice bad" }, reply.error));
+        }
+      },
+    },
+    layoutLabel
+  );
   const explore = () => {
     if (!tab) return;
     void openSidePanel(tab.windowId).then(() => window.close());
@@ -118,6 +140,7 @@ async function render(): Promise<void> {
       },
       "🔍 Inspect requests (developers)"
     ),
+    layout,
     tab ? pageAware(client, tab) : null,
     retest,
     h(

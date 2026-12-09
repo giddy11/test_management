@@ -26,6 +26,7 @@ const options = {
     replay: "src/replay/replay.ts",
     create: "src/create/create.ts",
     a11y: "src/a11y/a11y.ts",
+    layout: "src/layout/layout.ts",
     flow: "src/flow/flow.ts",
     session: "src/session/session.ts",
     recorder: "src/recorder/recorder.ts",

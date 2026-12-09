@@ -296,3 +296,11 @@
 .tm-scroll:focus-within {
   scrollbar-color: color-mix(in oklab, currentColor 30%, transparent) transparent;
 }
+
+/* A click with no effect on a session replay's timeline (lib/replayMarkers.ts): taller than rrweb-player's own markers. */
+.rr-progress [title^="No effect"] {
+  width: 3px !important;
+  height: 12px !important;
+  border-radius: 1px;
+  z-index: 1;
+}

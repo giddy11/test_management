@@ -45,6 +45,7 @@ const {
   sendTicketLookupCodeEmail,
 } = require("../../../shared/utils/mailer");
 const { generateOtp, hashToken } = require("../../../shared/utils/password");
+const { mapLimit, BULK_CONCURRENCY } = require("../../../shared/utils/mapLimit");
 const { AppError } = require("../../../shared/errors/AppError");
 const { can } = require("../../../shared/access/can");
 const {
@@ -731,12 +732,16 @@ export class FeedbackService {
   ) {
     const mode = data.mode ?? "set";
     const uniqueIds = [...new Set(data.ids)];
-    const items: Feedback[] = [];
-    for (const id of uniqueIds) {
+    // Tickets are read a few at a time, and project access is checked once per
+    // project rather than once per ticket — a long selection used to take
+    // one-ticket-at-a-time round-trips and outlive the client's request timeout.
+    const items: Feedback[] = await mapLimit(uniqueIds, BULK_CONCURRENCY, async (id: string) => {
       const fb = await this.feedbackRepo.findById(id);
       this.assertVisibleToOrg(fb);
-      await this.projectService.getProject(actor, fb.projectId);
-      items.push(fb);
+      return fb;
+    });
+    for (const projectId of new Set(items.map((fb) => fb.projectId))) {
+      await this.projectService.getProject(actor, projectId);
     }
 
     const projectIds = [...new Set(items.map((fb) => fb.projectId))];
@@ -761,8 +766,7 @@ export class FeedbackService {
       }
     }
 
-    const results: (Feedback | null)[] = [];
-    for (const fb of items) {
+    const results: (Feedback | null)[] = await mapLimit(items, BULK_CONCURRENCY, (fb: Feedback) => {
       const currentIds = (fb.assignees ?? []).map((u) => u.id);
       const nextIds =
         mode === "add"
@@ -771,12 +775,8 @@ export class FeedbackService {
       const unchanged =
         currentIds.length === nextIds.length &&
         nextIds.every((uid) => currentIds.includes(uid));
-      if (unchanged) {
-        results.push(fb);
-      } else {
-        results.push(await this.manageFeedback(actor, fb.id, { assignedToIds: nextIds }));
-      }
-    }
+      return unchanged ? fb : this.manageFeedback(actor, fb.id, { assignedToIds: nextIds });
+    });
     return results.filter((r): r is Feedback => Boolean(r));
   }
 

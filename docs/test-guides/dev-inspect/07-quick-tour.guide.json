@@ -1,0 +1,240 @@
+{
+  "title": "⚡ Quick tour: all six features in 15 minutes",
+  "feature": "Smoke test of FR-409, FR-415, FR-416, FR-417, FR-422, FR-424",
+  "source": {
+    "tool": "claude-code",
+    "repository": "test_management",
+    "branch": "main",
+    "prompt": "For all the features done, create a guide which will help me test all of them, modelled on COMMUNITY_WORKFLOW_TESTING_GUIDE.pdf",
+    "files": [
+      "chrome-extension/src/report/report.ts",
+      "chrome-extension/src/inspect/inspect.ts",
+      "chrome-extension/src/inspect/trace.ts",
+      "chrome-extension/src/content/clickEffects.ts",
+      "chrome-extension/src/content/pageHook.ts",
+      "chrome-extension/src/shared/frameResolver.ts",
+      "chrome-extension/src/replay/replay.ts",
+      "chrome-extension/src/background/layoutCheck.ts",
+      "chrome-extension/src/layout/layout.ts",
+      "chrome-extension/src/options/options.ts",
+      "client/src/components/browserLog/BrowserLogDialog.tsx",
+      "client/src/components/browserLog/ExplainFailure.tsx",
+      "client/src/components/browserLog/AgentPromptMenu.tsx",
+      "client/src/components/browserLog/StackFrames.tsx",
+      "client/src/components/browserLog/ClickEffects.tsx",
+      "client/src/components/bugs/SessionReplayDialog.tsx",
+      "client/src/components/bugs/BugAgentPrompts.tsx",
+      "client/src/lib/browserLog.ts",
+      "client/src/lib/replayMarkers.ts",
+      "client/src/lib/agentPrompt.ts",
+      "docs/testing/dev-inspect-practice/index.html"
+    ]
+  },
+  "content": {
+    "intro": "Short on time? This tour touches each feature once, with one bug report shared by all of them. If anything here fails, open that feature's own guide (1–6) for the full checks.",
+    "personas": [
+      {
+        "key": "tester",
+        "name": "Tester",
+        "role": "Member of the ServiceDesk4u project, with the Chrome extension",
+        "purpose": "Reports bugs from the practice page and runs the checks. Does almost every step."
+      },
+      {
+        "key": "developer",
+        "name": "Developer",
+        "role": "Member of the ServiceDesk4u project, with the VS Code extension and this repository open",
+        "purpose": "Opens bugs in the web app, follows stack frames and clicks into VS Code, and uses agent prompts. Can be the same person as the Tester on the same computer."
+      }
+    ],
+    "setup": {
+      "links": [
+        {
+          "label": "Practice page (start it first, see Step 1)",
+          "url": "http://localhost:5500"
+        }
+      ],
+      "preconditions": [
+        "Practice page running (node docs/testing/dev-inspect-practice/server.mjs) with recording turned on for it. Do the guide \"🧰 0 · Getting ready\" once first."
+      ],
+      "warnings": [
+        "Read this before you start: the AI answers (Explain, Draft with AI) are different every time. Check that they are about the right thing and use the evidence on screen, not that the wording matches this guide.",
+        "Reload the practice page once after turning recording on for it. The extension can only see which listener takes a click from the start of a page load, so without a reload some clicks say 'none' for the listener.",
+        "Bugs you file land in the real ServiceDesk4u project. Start every title with [TEST] so they are easy to find and close afterwards.",
+        "Pro tip: use two windows side by side, the practice page on the left and the extension's page (report, inspector, replay or layout report) on the right."
+      ],
+      "resetInstructions": "To start over: close the [TEST] bugs in the project, stop and start the practice page server, and reload the practice page. To clear what the extension has saved on this computer, remove it and load it again from chrome-extension/dist. Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366."
+    },
+    "sections": [
+      {
+        "id": "ready",
+        "title": "Step 1: Before you start",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "id": "ready.check",
+            "title": "1.1 Practice page on, recording on",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open http://localhost:5500. Not loading? In the test_management folder run: node docs/testing/dev-inspect-practice/server.mjs",
+                "expected": "The Dev Inspect practice page, with a clock ticking in the top bar.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar.",
+                "expected": "It shows the ServiceDesk4u project and that recording is on for this site. If it asks \"Record on this site?\", click **Turn on**.",
+                "kind": "pass"
+              },
+              {
+                "action": "Reload the page (F5).",
+                "kind": "info"
+              },
+              {
+                "action": "Click the icon → **🔍 Inspect requests (developers)** and keep that tab open beside the page.",
+                "expected": "The inspector, with **Network**, **Console** and **Timeline**.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tour.do",
+        "title": "Step 2: Break three things",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "id": "tour.do.c",
+            "title": "2.1 Click, click, click",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click **Load profile (throws once)**, then **Save customer**, then **Save email**, two seconds apart.",
+                "expected": "Nothing visible happens for any of them. That's the point: three silent bugs.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tour.inspect",
+        "title": "Step 3: The inspector explains them",
+        "estimatedMinutes": 4,
+        "checks": [
+          {
+            "id": "tour.inspect.c",
+            "title": "3.1 Errors, frames and clicks",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "**Console** → click **✨ Explain** on the error.",
+                "expected": "The cause: the customer is null. (AI Error Detective)",
+                "kind": "pass"
+              },
+              {
+                "action": "Look at the error's stack frames and hover the first one.",
+                "expected": "src/practice.ts:23, and five lines of code on hover. (Traceability)",
+                "kind": "pass"
+              },
+              {
+                "action": "**Timeline**: look at the three click steps.",
+                "expected": "Save customer: **Failed · 500**. Save email: **No effect**. (Interaction Recorder)",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tour.report",
+        "title": "Step 4: One report with everything",
+        "estimatedMinutes": 4,
+        "checks": [
+          {
+            "id": "tour.report.c",
+            "title": "4.1 Report, draft, prompt",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Press Alt+Shift+B and click **✨ Draft with AI**.",
+                "expected": "Title, Expected, Actual, Evidence and Suggested investigation filled in from the screenshot and the log. (Visual Bug Reporter)",
+                "kind": "pass"
+              },
+              {
+                "action": "Under Agent prompt, click **🤖 Copy agent prompt** and paste it into Notepad.",
+                "expected": "A prompt with objective, evidence, expected/actual and testing requirements. (Prompt Studio)",
+                "kind": "pass"
+              },
+              {
+                "action": "Click **▶ Watch it first**.",
+                "expected": "The replay, with a red mark on the timeline for the Save email click.",
+                "kind": "pass"
+              },
+              {
+                "action": "Start the title with [TEST] and click **Create bug**.",
+                "kind": "info"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tour.layout",
+        "title": "Step 5: The layout check",
+        "estimatedMinutes": 3,
+        "checks": [
+          {
+            "id": "tour.layout.c",
+            "title": "5.1 Phone, tablet, laptop",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "On the practice page: icon → **📐 Check layout on phone, tablet and laptop**.",
+                "expected": "A few seconds later the layout report opens. At 375px: the page scrolls sideways, the menu is gone (critical), two buttons overlap. (Responsive Design Detective)",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tour.web",
+        "title": "Step 6: The developer's view",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "id": "tour.web.c",
+            "title": "6.1 The bug in the web app",
+            "persona": "developer",
+            "items": [
+              {
+                "action": "Open the [TEST] bug → **Watch replay**.",
+                "expected": "The steps with their badges and \"1 with no effect · red on the timeline\" (or more).",
+                "kind": "pass"
+              },
+              {
+                "action": "**Inspect requests** → **Console** → click the src/practice.ts:23 frame.",
+                "expected": "VS Code opens the file at line 23.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "knownBehaviours": [
+      "The AI answers (Explain, Draft with AI) are worded differently every time. That's expected.",
+      "Right after turning recording on, clicks show 'none' for the listener until you reload the page once."
+    ],
+    "suspectedIssues": [],
+    "reportChecklist": [
+      "Which step and check (e.g. 5.1, third line)",
+      "Which account you were using (Tester or Developer)",
+      "Which page and button (practice page card and button name, or the web app page)",
+      "What you expected (copy the line from this guide) and what happened instead",
+      "A screenshot, and the [TEST] bug's link if one was created",
+      "Chrome's version and whether you reloaded the page after turning recording on"
+    ]
+  }
+}

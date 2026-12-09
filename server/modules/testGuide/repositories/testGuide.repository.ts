@@ -316,22 +316,30 @@ export class TestGuideRepository {
   }
 
   // Makes `rows` the guide's whole set of testers: drops everyone else, keeps
-  // (and updates) the rest, adds the new ones. One transaction.
+  // (and updates) the rest, adds the new ones. One transaction, and one statement
+  // for all the testers — a statement per tester cost a database round-trip each,
+  // which added up to a timeout on a guide with many testers.
   async replaceAssignees(guideId: string, rows: NewAssignee[], assignedById: string): Promise<void> {
     await AppDataSource.transaction(async (m) => {
       await m.query(`DELETE FROM "test_guide_assignees" WHERE "guide_id" = $1 AND NOT ("user_id" = ANY($2::uuid[]))`, [
         guideId,
         rows.map((r) => r.userId),
       ]);
-      for (const r of rows) {
-        await m.query(
-          `INSERT INTO "test_guide_assignees" ("guide_id", "user_id", "section_ids", "due_date", "assigned_by_id")
-           VALUES ($1, $2, $3::jsonb, $4::date, $5)
-           ON CONFLICT ("guide_id", "user_id")
-             DO UPDATE SET "section_ids" = EXCLUDED."section_ids", "due_date" = EXCLUDED."due_date", "updated_at" = now()`,
-          [guideId, r.userId, r.sectionIds ? JSON.stringify(r.sectionIds) : null, r.dueDate, assignedById]
-        );
-      }
+      if (rows.length === 0) return;
+      await m.query(
+        `INSERT INTO "test_guide_assignees" ("guide_id", "user_id", "section_ids", "due_date", "assigned_by_id")
+         SELECT $1::uuid, t."user_id", t."section_ids"::jsonb, t."due_date", $5::uuid
+           FROM unnest($2::uuid[], $3::text[], $4::date[]) AS t("user_id", "section_ids", "due_date")
+         ON CONFLICT ("guide_id", "user_id")
+           DO UPDATE SET "section_ids" = EXCLUDED."section_ids", "due_date" = EXCLUDED."due_date", "updated_at" = now()`,
+        [
+          guideId,
+          rows.map((r) => r.userId),
+          rows.map((r) => (r.sectionIds ? JSON.stringify(r.sectionIds) : null)),
+          rows.map((r) => r.dueDate),
+          assignedById,
+        ]
+      );
     });
   }
 

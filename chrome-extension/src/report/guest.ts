@@ -30,6 +30,7 @@ import type { Capture } from "../shared/types";
 import type { Annotator } from "./annotate";
 import { blobToDataUrl } from "./annotate";
 import { replayZip } from "./attachments";
+import { mapCaptureFrames } from "../shared/frameResolver";
 import { browserLogForAi, environmentLine, hasLog, logCounts, logSummaryForAi, logText, pageAddress } from "./logText";
 
 const DESCRIPTION_MAX = 5000;
@@ -277,6 +278,7 @@ export async function buildGuestForm(right: HTMLElement, o: GuestFormOptions): P
       const threadFiles: File[] = [];
       const labels: string[] = [];
       if (logAvailable && includeLog.checked) {
+        await mapCaptureFrames(c);
         threadFiles.push(new File([logText(c)], "browser-log.txt", { type: "text/plain" }));
         labels.push("network & console log");
       }

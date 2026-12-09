@@ -1,0 +1,249 @@
+{
+  "title": "🖱️ 4 · Did the click do anything? Click badges, dead clicks and replay markers",
+  "feature": "FR-20261208-417 User Interaction Recorder and the dead-click markers",
+  "source": {
+    "tool": "claude-code",
+    "repository": "test_management",
+    "branch": "main",
+    "prompt": "For all the features done, create a guide which will help me test all of them, modelled on COMMUNITY_WORKFLOW_TESTING_GUIDE.pdf",
+    "files": [
+      "chrome-extension/src/content/clickEffects.ts",
+      "chrome-extension/src/replay/replay.ts",
+      "client/src/components/bugs/SessionReplayDialog.tsx",
+      "client/src/lib/replayMarkers.ts",
+      "client/src/lib/browserLog.ts"
+    ]
+  },
+  "content": {
+    "intro": "Your mission: prove the extension can tell a working click from a dead one. Card C of the practice page has one button for each answer: a dead click, a dialog, a ripple that only looks busy, a disabled button and a link; card B adds a 500 and a working request. You'll check the badge on each click, jump through the replay step by step, and spot the dead clicks as red marks on the replay's timeline.",
+    "personas": [
+      {
+        "key": "tester",
+        "name": "Tester",
+        "role": "Member of the ServiceDesk4u project, with the Chrome extension",
+        "purpose": "Reports bugs from the practice page and runs the checks. Does almost every step."
+      },
+      {
+        "key": "developer",
+        "name": "Developer",
+        "role": "Member of the ServiceDesk4u project, with the VS Code extension and this repository open",
+        "purpose": "Opens bugs in the web app, follows stack frames and clicks into VS Code, and uses agent prompts. Can be the same person as the Tester on the same computer."
+      }
+    ],
+    "setup": {
+      "links": [
+        {
+          "label": "Practice page (start it first, see Step 1)",
+          "url": "http://localhost:5500"
+        }
+      ],
+      "preconditions": [
+        "Practice page running (node docs/testing/dev-inspect-practice/server.mjs) with recording turned on for it. Do the guide \"🧰 0 · Getting ready\" once first."
+      ],
+      "warnings": [
+        "Reload the practice page once after turning recording on for it. The extension can only see which listener takes a click from the start of a page load, so without a reload some clicks say 'none' for the listener.",
+        "Bugs you file land in the real ServiceDesk4u project. Start every title with [TEST] so they are easy to find and close afterwards.",
+        "Pro tip: use two windows side by side, the practice page on the left and the extension's page (report, inspector, replay or layout report) on the right."
+      ],
+      "resetInstructions": "To start over: close the [TEST] bugs in the project, stop and start the practice page server, and reload the practice page. To clear what the extension has saved on this computer, remove it and load it again from chrome-extension/dist. Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366."
+    },
+    "sections": [
+      {
+        "id": "ready",
+        "title": "Step 1: Before you start (2 minutes)",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "id": "ready.check",
+            "title": "1.1 Practice page on, recording on",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open http://localhost:5500. Not loading? In the test_management folder run: node docs/testing/dev-inspect-practice/server.mjs",
+                "expected": "The Dev Inspect practice page, with a clock ticking in the top bar.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar.",
+                "expected": "It shows the ServiceDesk4u project and that recording is on for this site. If it asks \"Record on this site?\", click **Turn on**.",
+                "kind": "pass"
+              },
+              {
+                "action": "Reload the page (F5).",
+                "kind": "info"
+              },
+              {
+                "action": "Click the icon → **🔍 Inspect requests (developers)** and keep that tab open beside the page.",
+                "expected": "The inspector, with **Network**, **Console** and **Timeline**.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "step-fr417.badges",
+        "title": "Step 2: The badge on each click",
+        "checks": [
+          {
+            "id": "fr417.badges",
+            "title": "2.1 The badge on each click",
+            "persona": "tester",
+            "context": "Click the buttons in this order, waiting 2 seconds between clicks, then open the inspector's **Timeline**.",
+            "items": [
+              {
+                "action": "Click **Save email** (card C).",
+                "expected": "Timeline: the step says **No effect**: no request, nothing changed on the page.",
+                "kind": "pass",
+                "sourceRef": "chrome-extension/src/content/clickEffects.ts"
+              },
+              {
+                "action": "Click **Open edit dialog**, then **Close** in the dialog.",
+                "expected": "Open edit dialog says the page changed (UI updated). Close also changed the page.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click **Save customer** (card B).",
+                "expected": "**Failed · 500**, and the step links to PUT /api/customers/12.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click **Load customers**.",
+                "expected": "1 request · UI updated (the list of two emails appears).",
+                "kind": "pass"
+              },
+              {
+                "action": "Click **Ripple only**.",
+                "expected": "**No effect**: the ripple that flashes on the button is left out, because it came and went.",
+                "kind": "blocked"
+              },
+              {
+                "action": "Click the grey **Submit order** button.",
+                "expected": "The step says the button was disabled (the browser never delivers the click).",
+                "kind": "pass"
+              },
+              {
+                "action": "Click the link **Jump to the layout section**.",
+                "expected": "The step says the browser's own action took it (following the link) and the address changed (#layout).",
+                "kind": "pass"
+              },
+              {
+                "action": "Look at the clock in the top bar and the /api/ping polls during those clicks.",
+                "expected": "Neither is counted for any click: the clock was already changing, and a GET the page also makes when nobody clicks is a poll.",
+                "kind": "blocked"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 8
+      },
+      {
+        "id": "step-fr417.replay",
+        "title": "Step 3: The replay: jump to a step, see its answers",
+        "checks": [
+          {
+            "id": "fr417.replay",
+            "title": "3.1 The replay: jump to a step, see its answers",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Report a bug from the practice page ([TEST] Clicks), click **▶ Watch it first**.",
+                "expected": "The replay plays, with the click steps listed beside it, each with its badge.",
+                "kind": "pass",
+                "sourceRef": "chrome-extension/src/replay/replay.ts"
+              },
+              {
+                "action": "Click the Save email step.",
+                "expected": "The replay jumps to that moment and lists the answers: listener handleSaveEmail on the element, no requests, address unchanged, no storage writes, nothing on the page changed.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click the Save customer step, then the request in its answers.",
+                "expected": "The failed PUT /api/customers/12 (500) is shown and flashes.",
+                "kind": "pass"
+              },
+              {
+                "action": "Look at the timeline bar under the replay.",
+                "expected": "A red mark for each click with no effect (Save email, Ripple only). None for the clicks that worked.",
+                "kind": "pass"
+              },
+              {
+                "action": "Hover a red mark, then click it.",
+                "expected": "Hover shows the step (\"No effect\" and its text). Clicking jumps the replay to that moment.",
+                "kind": "pass"
+              },
+              {
+                "action": "Create the bug.",
+                "kind": "info"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 8
+      },
+      {
+        "id": "step-fr417.web",
+        "title": "Step 4: The same in the web app",
+        "checks": [
+          {
+            "id": "fr417.web",
+            "title": "4.1 The same in the web app",
+            "persona": "developer",
+            "items": [
+              {
+                "action": "Open the [TEST] Clicks bug and click **Watch replay**.",
+                "expected": "The step list has the same badges, and the header says how many clicks had no effect, \"· red on the timeline\".",
+                "kind": "pass",
+                "sourceRef": "client/src/components/bugs/SessionReplayDialog.tsx"
+              },
+              {
+                "action": "Click a step.",
+                "expected": "The replay jumps there and the step opens with its answers (as in the extension's replay).",
+                "kind": "pass"
+              },
+              {
+                "action": "Hover and click a red mark on the replay's timeline bar.",
+                "expected": "It shows the step, and jumps there.",
+                "kind": "pass"
+              },
+              {
+                "action": "Open **Inspect requests** → **Timeline**.",
+                "expected": "The same badges on the click steps; Failed · 500 links to the request.",
+                "kind": "pass"
+              },
+              {
+                "action": "Download browser-log.txt.",
+                "expected": "Each click step has a line starting with ⇒, e.g. ⇒ no effect · listener dom:handleSaveEmail · dom +0 -0 ~0 · watched 1500ms. No text the page showed or values typed.",
+                "kind": "pass",
+                "sourceRef": "client/src/lib/browserLog.ts"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 6
+      }
+    ],
+    "knownBehaviours": [
+      "Right after turning recording on, clicks show 'none' for the listener until you reload the page once.",
+      "The /api/ping request every 3 seconds is never counted for a click: a GET the page also makes when nobody clicks is treated as a poll.",
+      "The ripple and the clock change the page but don't count for a click: changes already happening, and elements that come and go, are left out.",
+      "Re-renders are only listed when the React or Vue devtools are installed in Chrome.",
+      "A request that starts more than 1.5 seconds after a click isn't counted for it."
+    ],
+    "suspectedIssues": [
+      {
+        "title": "Dead-click detection by time",
+        "detail": "A request is matched to a click by time (1.5 seconds). A click made while another request is still starting can be credited with it, so a dead click can look alive.",
+        "sourceRef": "client/src/lib/browserLog.ts"
+      }
+    ],
+    "reportChecklist": [
+      "Which step and check (e.g. 5.1, third line)",
+      "Which account you were using (Tester or Developer)",
+      "Which page and button (practice page card and button name, or the web app page)",
+      "What you expected (copy the line from this guide) and what happened instead",
+      "A screenshot, and the [TEST] bug's link if one was created",
+      "Chrome's version and whether you reloaded the page after turning recording on"
+    ]
+  }
+}

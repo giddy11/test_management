@@ -10,6 +10,7 @@ import { createZip } from "../shared/zip";
 import type { Annotator } from "./annotate";
 import { recordEverySiteButton } from "../shared/recordEverywhere";
 import { hasLog, logCounts, logText } from "./logText";
+import { mapCaptureFrames } from "../shared/frameResolver";
 
 const MAX_UPLOAD = 9_500_000; // the server takes 10 MB a file
 
@@ -101,6 +102,8 @@ export function attachBlock(capture: Capture, onChange: () => void): AttachBlock
       const files: { name: string; blob: Blob }[] = [];
       const skipped: string[] = [];
       if (annotator && includeShot.checked && !shotRow.classList.contains("hidden")) files.push({ name: capture.fullPage ? "screenshot-full-page.png" : "screenshot.png", blob: await screenshotFile(annotator) });
+      // Console errors' frames with their original file:line, when the site's source maps allow.
+      if (includeLog.checked && hasLog(capture)) await mapCaptureFrames(capture);
       if (includeLog.checked && hasLog(capture)) files.push({ name: "browser-log.txt", blob: new Blob([logText(capture)], { type: "text/plain" }) });
       if (includeReplay.checked && capture.replay) {
         const packed = await replayZip(capture);

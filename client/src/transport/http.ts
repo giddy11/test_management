@@ -95,6 +95,12 @@ function normaliseError(err: unknown): never {
   )
 }
 
+// For actions that touch many records in one request (assign 40 bugs, put a dozen
+// people on a case): each record costs the server a few database round-trips, so a
+// big selection can run past the 20 s default even though it is working. The
+// server reads and writes in small parallel batches; this is the safety net.
+export const BULK_TIMEOUT_MS = 120_000
+
 export interface CallOptions {
   // Overrides the client's default 20 s — for calls that wait on a slow third
   // party (an AI provider checking a key or writing a draft).

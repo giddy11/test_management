@@ -6,13 +6,22 @@
 // agent answers VS Code's chat) or copy it for Claude Code, Cursor or Windsurf.
 // Any web page can open such a link, so nothing is sent without a click, and
 // the chat gets the text without submitting it.
+//
+// VS Code allows one link handler per extension, so this one also takes the
+// log inspectors' "open this stack frame" links (/open, FR-20261208-424).
 import * as vscode from "vscode";
 import { parsePromptUri, promptTitle } from "../prompts/promptUri";
+import { OpenLocationHandler } from "./openLocation";
 
 export class PromptUriHandler implements vscode.UriHandler {
-  constructor(private readonly log: vscode.OutputChannel) {}
+  private readonly openLocation: OpenLocationHandler;
+
+  constructor(private readonly log: vscode.OutputChannel) {
+    this.openLocation = new OpenLocationHandler(log);
+  }
 
   async handleUri(uri: vscode.Uri): Promise<void> {
+    if (await this.openLocation.handle(uri)) return;
     const link = parsePromptUri(uri.path, uri.query);
     if (!link) {
       this.log.appendLine(`Ignored a link that isn't a ServiceDesk4u prompt: ${uri.path}`);

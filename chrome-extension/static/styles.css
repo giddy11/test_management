@@ -167,3 +167,11 @@ button.phone-country { white-space: nowrap; font-weight: 600; padding: 6px 8px; 
 .phone-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; }
 button.phone-opt { display: flex; justify-content: space-between; gap: 8px; border: 0; background: transparent; text-align: left; padding: 6px 8px; border-radius: 6px; font-weight: 400; }
 button.phone-opt.on { background: var(--brand-soft); }
+
+/* What a click did (FR-20261208-417): a badge on click steps in the replay, session and inspector. */
+.effect { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 16px; white-space: nowrap; vertical-align: 1px; background: var(--bg-soft); color: var(--muted); border: 1px solid var(--border); }
+.effect.no-effect, .effect.failed, .effect.error { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+.effect.worked { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.effects { margin: 4px 0 0; padding: 0 0 0 14px; font-size: 11.5px; line-height: 1.5; color: var(--text); }
+.effects li.bad { color: var(--bad); } .effects li.good { color: var(--ok); } .effects li.plain { color: var(--muted); }
+.effects a, .effects button.link { font-size: inherit; }

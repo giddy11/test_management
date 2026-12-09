@@ -1,0 +1,165 @@
+{
+  "title": "🧰 0 · Getting ready: practice page, extensions and accounts",
+  "feature": "Setup for the developer feature guides (1–6)",
+  "source": {
+    "tool": "claude-code",
+    "repository": "test_management",
+    "branch": "main",
+    "prompt": "For all the features done, create a guide which will help me test all of them, modelled on COMMUNITY_WORKFLOW_TESTING_GUIDE.pdf",
+    "files": [
+      "docs/testing/dev-inspect-practice/server.mjs",
+      "docs/testing/dev-inspect-practice/index.html",
+      "chrome-extension/README.md"
+    ]
+  },
+  "content": {
+    "intro": "Do this once, before any of the other guides in this set. You'll install the Chrome and VS Code extensions, start the practice page that comes with the code, and turn recording on for it. The practice page is the star of every other guide: each of its buttons does one known thing (throws an error, gets a 500 from the server, does nothing at all, breaks the layout on a phone), so you always know what the right answer is. ✅ means it should work, 🚫 means the app should stop you or leave something out, and words in **bold** are exact button names.",
+    "personas": [
+      {
+        "key": "tester",
+        "name": "Tester",
+        "role": "Member of the ServiceDesk4u project, with the Chrome extension",
+        "purpose": "Reports bugs from the practice page and runs the checks. Does almost every step."
+      },
+      {
+        "key": "developer",
+        "name": "Developer",
+        "role": "Member of the ServiceDesk4u project, with the VS Code extension and this repository open",
+        "purpose": "Opens bugs in the web app, follows stack frames and clicks into VS Code, and uses agent prompts. Can be the same person as the Tester on the same computer."
+      }
+    ],
+    "setup": {
+      "links": [
+        {
+          "label": "Practice page (start it first, see Step 1)",
+          "url": "http://localhost:5500"
+        },
+        {
+          "label": "Practice page with no viewport tag",
+          "url": "http://localhost:5500/no-viewport.html"
+        },
+        {
+          "label": "Chrome extensions page (to load the extension)",
+          "url": "chrome://extensions"
+        },
+        {
+          "label": "Web app when run locally",
+          "url": "http://localhost:5173"
+        }
+      ],
+      "preconditions": [
+        "Practice page running (node docs/testing/dev-inspect-practice/server.mjs) with recording turned on for it. Do the guide \"🧰 0 · Getting ready\" once first.",
+        "Node.js 20 or newer on the computer, and this repository checked out.",
+        "The Chrome extension built (in chrome-extension: npm install, then npm run build) and loaded: chrome://extensions → turn on Developer mode → Load unpacked → choose the chrome-extension/dist folder. After a rebuild, click the reload arrow on its card.",
+        "The extension asks to accept the new debugger permission after this update (for the layout check). Accept it.",
+        "The VS Code extension installed (in vscode-extension: npm run package, then in VS Code: Extensions → … → Install from VSIX) and the test_management folder open in VS Code.",
+        "In the GrowthPlug organisation, the ServiceDesk4u project lists localhost:5500 and localhost:5173 as websites, and this repository's git remote as a repository, on the project's page in the web app. That's how the extension picks the project and how VS Code finds the files.",
+        "The GrowthPlug organisation has an AI key set (the AI features run on the organisation's own key).",
+        "Both accounts are members of the ServiceDesk4u project, and the Tester is signed in to the extension (click its icon and sign in, or open the web app once while signed in)."
+      ],
+      "warnings": [
+        "Reload the practice page once after turning recording on for it. The extension can only see which listener takes a click from the start of a page load, so without a reload some clicks say 'none' for the listener.",
+        "Bugs you file land in the real ServiceDesk4u project. Start every title with [TEST] so they are easy to find and close afterwards.",
+        "Pro tip: use two windows side by side, the practice page on the left and the extension's page (report, inspector, replay or layout report) on the right."
+      ],
+      "resetInstructions": "To start over: close the [TEST] bugs in the project, stop and start the practice page server, and reload the practice page. To clear what the extension has saved on this computer, remove it and load it again from chrome-extension/dist. Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366."
+    },
+    "sections": [
+      {
+        "id": "step-setup.server",
+        "title": "Step 1: Start the practice page",
+        "estimatedMinutes": 4,
+        "checks": [
+          {
+            "id": "setup.server",
+            "title": "1.1 Start the practice page",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open a terminal in the test_management folder and run: node docs/testing/dev-inspect-practice/server.mjs",
+                "expected": "It prints \"Practice page: http://localhost:5500\" and keeps running.",
+                "kind": "pass",
+                "sourceRef": "docs/testing/dev-inspect-practice/server.mjs"
+              },
+              {
+                "action": "Open http://localhost:5500 in Chrome.",
+                "expected": "A page called \"Dev Inspect practice page\" with a blue bar at the top (Practice Shop, four links and a clock that ticks every second) and four cards: A. Console errors, B. Requests, C. Clicks, D. Layout.",
+                "kind": "pass"
+              },
+              {
+                "action": "Look at the terminal after a few seconds.",
+                "expected": "A line \"GET /api/ping\" every 3 seconds. That's the page's background poll; later steps check that it's ignored.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "step-setup.record",
+        "title": "Step 2: Turn recording on for the practice page",
+        "estimatedMinutes": 4,
+        "checks": [
+          {
+            "id": "setup.record",
+            "title": "2.1 Turn recording on for the practice page",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "On the practice page, click the ServiceDesk4u icon in Chrome's toolbar.",
+                "expected": "The popup shows the ServiceDesk4u project for this site and asks \"Record on this site?\" with a **Turn on** button.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click **Turn on** and allow access when Chrome asks.",
+                "expected": "The popup now shows recording is on for localhost:5500.",
+                "kind": "pass"
+              },
+              {
+                "action": "Reload the practice page (F5).",
+                "kind": "info"
+              },
+              {
+                "action": "Click the icon again → **🔍 Inspect requests (developers)**.",
+                "expected": "The inspector opens in a new tab with **Network**, **Console** and **Timeline** views. Network lists the page's files and the /api/ping polls.",
+                "kind": "pass",
+                "sourceRef": "chrome-extension/src/inspect/inspect.ts"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "step-setup.vscode",
+        "title": "Step 3: VS Code is ready",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "id": "setup.vscode",
+            "title": "3.1 VS Code is ready",
+            "persona": "developer",
+            "items": [
+              {
+                "action": "Open the test_management folder in VS Code and look for ServiceDesk4u in the side bar.",
+                "expected": "The ServiceDesk4u view is there, signed in, with the ServiceDesk4u project.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "knownBehaviours": [
+      "Right after turning recording on, clicks show 'none' for the listener until you reload the page once."
+    ],
+    "suspectedIssues": [],
+    "reportChecklist": [
+      "Which step and check (e.g. 5.1, third line)",
+      "Which account you were using (Tester or Developer)",
+      "Which page and button (practice page card and button name, or the web app page)",
+      "What you expected (copy the line from this guide) and what happened instead",
+      "A screenshot, and the [TEST] bug's link if one was created",
+      "Chrome's version and whether you reloaded the page after turning recording on"
+    ]
+  }
+}

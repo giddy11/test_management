@@ -18,6 +18,7 @@ const {
 const { AppError } = require("../../../shared/errors/AppError");
 const { can } = require("../../../shared/access/can");
 const { parseReferenceCode } = require("../../../shared/utils/referenceCode");
+const { mapLimit, BULK_CONCURRENCY } = require("../../../shared/utils/mapLimit");
 const { UserRole, FeatureRequestStatus } = require("../../../config/constants");
 
 // done/rejected both count as "resolved" for the SLA. Only Done is final:
@@ -358,13 +359,24 @@ class FeatureRequestService {
   // Assigns several feature requests to one member in a single validated batch.
   // Unreviewed ("new") requests advance automatically to "under_review" so they
   // enter active triage cleanly; rejected requests must be reopened first.
+  //
+  // Everything that is the same for the whole batch (the project, the assignee,
+  // the "is this person on the project" check) is done once, and the per-request
+  // work runs a few at a time: a long selection used to take one-request-at-a-time
+  // round-trips and outlive the client's request timeout.
   async bulkAssign(actor, { ids, assignedToId }) {
     const uniqueIds = [...new Set(ids)];
-    const requests = [];
-    for (const id of uniqueIds) {
-      requests.push(await this.getAccessible(actor, id));
-    }
+    const requests = await mapLimit(uniqueIds, BULK_CONCURRENCY, async (id) => {
+      const fr = await this.frRepo.findById(id);
+      if (!fr || fr.deletedAt) throw new AppError("Feature request not found", 404);
+      return fr;
+    });
     const projectIds = [...new Set(requests.map((r) => r.projectId))];
+    // Access to the project is the same for every request in it, so check it once.
+    const projects = new Map();
+    for (const projectId of projectIds) {
+      projects.set(projectId, await this.projectService.getProject(actor, projectId));
+    }
     for (const projectId of projectIds) {
       await this.projectService.assertCanContribute(actor, projectId);
       await this.projectService.assertCanManageProject(actor, projectId);
@@ -383,18 +395,24 @@ class FeatureRequestService {
     for (const projectId of changingProjectIds) {
       await this._assertAssigneeBelongsToProject(projectId, assignedToId, actor);
     }
-    const results = [];
-    for (const fr of requests) {
-      if (fr.assignedToId === assignedToId) {
-        results.push(fr);
-      } else {
-        const payload =
-          fr.status === FeatureRequestStatus.NEW
-            ? { status: FeatureRequestStatus.UNDER_REVIEW, assignedToId }
-            : { assignedToId };
-        results.push(await this._applyUpdate(actor, fr, payload));
-      }
-    }
+    const changing = requests.filter((r) => r.assignedToId !== assignedToId);
+    const assignee =
+      changing.length && assignedToId !== actor.id
+        ? await this.authRepo.findUserById(assignedToId)
+        : null;
+    const results = await mapLimit(requests, BULK_CONCURRENCY, (fr) => {
+      if (fr.assignedToId === assignedToId) return fr;
+      const payload =
+        fr.status === FeatureRequestStatus.NEW
+          ? { status: FeatureRequestStatus.UNDER_REVIEW, assignedToId }
+          : { assignedToId };
+      // The assignee was already checked against the project above.
+      return this._applyUpdate(actor, fr, payload, {
+        project: projects.get(fr.projectId),
+        assignee,
+        assigneeChecked: true,
+      });
+    });
     return this.annotate(actor, results);
   }
 
@@ -441,7 +459,12 @@ class FeatureRequestService {
 
   // Saves a change the caller has already been cleared to make, with everything
   // that goes with it: timestamps, history, activity log and notifications.
-  async _applyUpdate(actor, fr, data) {
+  //
+  // `known` lets a batch hand over what it already fetched or checked — `project`
+  // (the request's project), `assignee` (the user being assigned) and
+  // `assigneeChecked` (they are already confirmed to be on the project) — so each
+  // request doesn't repeat that work.
+  async _applyUpdate(actor, fr, data, known = {}) {
     const patch = {};
     for (const field of CONTENT_FIELDS) {
       if (data[field] !== undefined) patch[field] = data[field];
@@ -482,7 +505,9 @@ class FeatureRequestService {
     if (assigneeChanged) {
       if (data.assignedToId) {
         assertCanAssignFeatureRequest(patch.status ?? fr.status);
-        await this._assertAssigneeBelongsToProject(fr.projectId, data.assignedToId, actor);
+        if (!known.assigneeChecked) {
+          await this._assertAssigneeBelongsToProject(fr.projectId, data.assignedToId, actor);
+        }
       }
       patch.assignedToId = data.assignedToId;
     }
@@ -500,7 +525,7 @@ class FeatureRequestService {
     }
 
     const updated = await this.frRepo.update(fr.id, patch);
-    const project = await this.projectService.getProject(actor, fr.projectId);
+    const project = known.project ?? (await this.projectService.getProject(actor, fr.projectId));
 
     // One history row per status entered — powers the SLA "paused time"
     // calculation and a timeline, same as FeedbackService.
@@ -559,8 +584,9 @@ class FeatureRequestService {
       data.assignedToId !== fr.assignedToId &&
       data.assignedToId !== actor.id
     ) {
-      this.authRepo
-        .findUserById(data.assignedToId)
+      Promise.resolve(
+        known.assignee?.id === data.assignedToId ? known.assignee : this.authRepo.findUserById(data.assignedToId)
+      )
         .then((assignee) => {
           if (assignee) {
             this.notificationService.notifyFeatureRequestAssigned(assignee, {

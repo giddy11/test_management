@@ -53,6 +53,32 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px
 .cause { align-self: flex-start; white-space: normal; text-align: left; }
 .msg .explain { align-self: flex-start; }
 .msg .badge.count { font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Stack frames (FR-20261208-424): original file:line from source maps, each opens in VS Code. */
+.frames summary { cursor: pointer; }
+.frames ol { margin: 4px 0 0; padding-left: 22px; font-family: var(--mono, ui-monospace, monospace); font-size: 11.5px; }
+.frame { padding: 1px 0; overflow-wrap: anywhere; }
+.frame a { color: inherit; text-decoration: none; }
+.frame a:hover .at { text-decoration: underline; color: var(--brand); }
+.frame .fn { font-weight: 600; margin-right: 6px; }
+.frame.mapped .at { color: var(--brand); }
+.frame.lib { opacity: 0.55; }
+.frame .bundle { margin-left: 8px; font-size: 10.5px; }
+/* The code around a frame, on hover (when the site's source map carries it). */
+.frame { position: relative; }
+.frame .snippet { display: none; position: absolute; left: 0; top: 100%; z-index: 20; min-width: 320px; max-width: min(92vw, 640px); padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
+.frame:hover .snippet, .frame:focus-within .snippet { display: block; }
+.frame .snippet pre { margin: 4px 0 0; overflow: hidden; white-space: pre; font-size: 11px; line-height: 1.45; }
+.frame .snippet .ln { display: inline-block; margin-right: 10px; color: var(--muted); white-space: pre; }
+.frame .snippet .focus { background: var(--bad-soft); font-weight: 600; border-radius: 3px; }
+/* A click traced to its handler, component, source and requests (React and Vue apps). */
+.click-trace { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin-top: 2px; font-size: 11px; font-weight: 400; }
+.click-trace .fw { font-size: 10px; padding: 0 5px; }
+.click-trace .handler, .click-trace .src { font-family: var(--mono, ui-monospace, monospace); }
+.click-trace .comp { font-family: var(--mono, ui-monospace, monospace); color: var(--brand); }
+.click-trace .src { color: inherit; text-decoration: underline dotted; }
+.click-trace .src.mapped { color: var(--brand); }
+.click-trace .req.bad { color: var(--bad); }
+.click-trace .arrow { font-size: 10px; }
 .console-ai { margin: 8px 8px 0; gap: 6px; }
 .console-ai select.project { max-width: 200px; }
 .moment { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; padding: 4px 12px; border-bottom: 1px solid var(--border); font-size: 12px; overflow-wrap: anywhere; }

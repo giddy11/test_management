@@ -39,7 +39,13 @@ function makeSuiteService() {
 }
 
 function makeAuthRepo() {
-  return { findUserById: jest.fn() };
+  const repo = { findUserById: jest.fn() };
+  // The service looks assignees up in one batch; the tests describe users one at a time.
+  repo.findUsersByIds = jest.fn(async (ids) => {
+    const users = await Promise.all(ids.map((id) => repo.findUserById(id)));
+    return users.filter(Boolean);
+  });
+  return repo;
 }
 
 function makeRunResultRepo() {

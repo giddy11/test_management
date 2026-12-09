@@ -30,6 +30,9 @@ export type Message =
   | { type: "auth:web" }
   | { type: "create:open"; kind: "feature" | "it"; selection?: string; url?: string; title?: string }
   | { type: "a11y:scan"; tabId?: number }
+  | { type: "layout:check"; tabId?: number }
+  | { type: "layout:recheck"; scanId: string; width: number } // from layout.html: check one width again
+  | { type: "layout:show"; tabId: number; width: number; phone: boolean; selector: string } // from layout.html: show an element at that width
   | { type: "flow:start"; tabId?: number }
   | { type: "flow:stop" }
   | { type: "flow:discard" }
@@ -58,6 +61,9 @@ export interface Replies {
   "auth:web": { ok: boolean; error?: string };
   "create:open": void;
   "a11y:scan": { ok: true; scanId: string } | { ok: false; error: string; needsPermission?: boolean };
+  "layout:check": { ok: true; scanId: string } | { ok: false; error: string };
+  "layout:recheck": { ok: boolean; error?: string };
+  "layout:show": { ok: boolean; error?: string };
   "flow:start": { ok: true } | { ok: false; error: string; needsSite?: string };
   "flow:stop": { ok: true; flowId: string } | { ok: false; error: string };
   "flow:discard": void;

@@ -21,6 +21,25 @@ export interface Settings {
   replayMaskText: boolean; // hide all page text in replays, not just inputs
   responseBodies: ResponseBodies; // what the log keeps of each response
   notifications: boolean; // desktop notifications for new ServiceDesk4u notifications
+  layoutWidths: number[]; // the widths the responsive layout check looks at, in CSS px
+  layoutPhone: boolean; // ...checking the ones under PHONE_BELOW as a touch device that applies <meta name="viewport">
+}
+
+// The responsive layout check's widths, unless changed in Settings: a phone,
+// a tablet in portrait, a small laptop or tablet in landscape, a common laptop.
+export const LAYOUT_WIDTHS = [375, 768, 1024, 1366];
+export const LAYOUT_MIN = 240;
+export const LAYOUT_MAX = 3840;
+export const LAYOUT_MAX_WIDTHS = 6;
+// With phone emulation on, widths under this are phones and tablets.
+export const PHONE_BELOW = 1024;
+
+// Whole numbers within range, without repeats, narrowest first, at most
+// LAYOUT_MAX_WIDTHS; the defaults if nothing's left.
+export function cleanLayoutWidths(widths: unknown): number[] {
+  const list = Array.isArray(widths) ? widths : [];
+  const ok = [...new Set(list.map((w) => Math.round(Number(w))).filter((w) => Number.isFinite(w) && w >= LAYOUT_MIN && w <= LAYOUT_MAX))].sort((a, b) => a - b);
+  return ok.length ? ok.slice(0, LAYOUT_MAX_WIDTHS) : [...LAYOUT_WIDTHS];
 }
 
 export interface Endpoints {
@@ -39,6 +58,8 @@ export const DEFAULT_SETTINGS: Settings = {
   replayMaskText: false,
   responseBodies: "all",
   notifications: true,
+  layoutWidths: LAYOUT_WIDTHS,
+  layoutPhone: false,
 };
 
 const KEY = "settings";

@@ -171,9 +171,13 @@ class TestCaseService {
     const deactivated = new Map(
       (tc.assignees ?? []).filter((u) => u.deletedAt).map((u) => [u.id, u])
     );
+    // One query for everyone being assigned, not one per person.
+    const found = new Map(
+      (await this.authRepo.findUsersByIds(userIds.filter((uid) => !deactivated.has(uid)))).map((u) => [u.id, u])
+    );
     const users = [];
     for (const uid of userIds) {
-      const user = deactivated.get(uid) ?? (await this.authRepo.findUserById(uid));
+      const user = deactivated.get(uid) ?? found.get(uid);
       if (!user) throw new AppError(`User not found: ${uid}`, 404);
       if (user.organizationId !== actor.organizationId) {
         throw new AppError("You can only assign users from your organisation", 403);
@@ -227,9 +231,11 @@ class TestCaseService {
   // "remove". The add path is idempotent (ON CONFLICT DO NOTHING), so a retried
   // request after a client timeout is a harmless no-op rather than a double-assign.
   async bulkAssignUsers(actor, { caseIds, userIds, deadline, mode = "add" }) {
+    // One query for everyone being assigned, not one per person.
+    const found = new Map((await this.authRepo.findUsersByIds(userIds)).map((u) => [u.id, u]));
     const users = [];
     for (const uid of userIds) {
-      const user = await this.authRepo.findUserById(uid);
+      const user = found.get(uid);
       if (!user) throw new AppError(`User not found: ${uid}`, 404);
       if (user.organizationId !== actor.organizationId) {
         throw new AppError("You can only assign users from your organisation", 403);

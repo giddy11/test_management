@@ -1,6 +1,7 @@
 // src/report/logText.ts
 // The browser log attached to a bug (browser-log.txt), the environment line,
 // and the short version of the log the AI reads.
+import { clickOutcome, effectsText, fromPageLog, outcomeWord, traceText } from "../../../client/src/lib/browserLog";
 import type { Capture, NetworkEntry } from "../shared/types";
 
 const isFailed = (n: NetworkEntry) => n.status === 0 || n.status >= 400;
@@ -70,7 +71,14 @@ export function logText(c: Capture): string {
   if (!c.log.network.length) lines.push("(none)");
 
   lines.push("", `== What the tester did (${c.log.steps.length}) ==`);
-  for (const s of c.log.steps) lines.push(`[${time(s.t)}] ${s.text}`);
+  const full = fromPageLog(c.log);
+  for (const s of c.log.steps) {
+    lines.push(`[${time(s.t)}] ${s.text}`);
+    // A click in a React or Vue app: the handler, where the element is written and the components around it.
+    if (s.trace) lines.push(`             ↪ ${traceText(s.trace)}`);
+    // What a click did (FR-20261208-417): the verdict, then what the extension saw.
+    if (s.effects) lines.push(`             ⇒ ${effectsText(s.effects, outcomeWord(clickOutcome(full, s)))}`);
+  }
   if (!c.log.steps.length) lines.push("(none)");
   return lines.join("\n");
 }

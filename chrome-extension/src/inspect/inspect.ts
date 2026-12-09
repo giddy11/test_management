@@ -44,6 +44,7 @@ import {
   type PromptKind,
 } from "../../../client/src/lib/agentPrompt";
 import { VSCODE_MESSAGES, openPromptInVsCode } from "../shared/agentPromptLink";
+import { clickTraceRow, framesBox, promptFrames, traceOf } from "./trace";
 import { errorText, getClient, type Client } from "../shared/api";
 import { $, clear, h } from "../shared/dom";
 import { send } from "../shared/messages";
@@ -327,6 +328,9 @@ function consoleList(): void {
             const c = g.first;
             const warn = c.level === "warn";
             const cause = warn ? undefined : likelyCause(state.log, c);
+            const trace = traceOf(c.message, state.log.page, redrawConsole);
+            // The group with its frames as the original file:line where the source maps tell.
+            const mapped = { ...g, frames: promptFrames(trace, g.frames) };
             return h(
               "div",
               { class: `msg ${warn ? "warn" : "bad"}`, "data-key": g.key },
@@ -341,15 +345,16 @@ function consoleList(): void {
                 ),
                 h("button", { class: "link small", onclick: () => copy(c.message, "Message") }, "Copy")
               ),
-              h("pre", {}, c.message),
+              h("pre", {}, trace ? withoutFrames(c.message) : c.message),
+              framesBox(trace, repositories()),
               cause ? h("button", { class: "small cause", onclick: () => show(cause) }, "Probably from ", statusBadge(cause), `${cause.method} ${splitUrl(cause.url).path}`) : null,
               h(
                 "div",
                 { class: "row wrap" },
                 agentPromptRow(["console_error", "regression_test", "broken_interaction"], (kind) =>
-                  buildAgentPrompt({ kind, evidence: { ...consoleEvidence(state.log, g), browser: navigator.userAgent, analysis: errorExplanations.get(g.key) ?? null } })
+                  buildAgentPrompt({ kind, evidence: { ...consoleEvidence(state.log, mapped), browser: navigator.userAgent, analysis: errorExplanations.get(g.key) ?? null } })
                 ),
-                explainErrorBox(g)
+                explainErrorBox(mapped)
               )
             );
           }),
@@ -358,9 +363,44 @@ function consoleList(): void {
   );
 }
 
+// The message without its stack lines, which the frames box shows (mapped and clickable).
+const withoutFrames = (message: string) =>
+  message
+    .split("\n")
+    .filter((line) => !/^\s*at\s+\S/.test(line) && !/^\s*[^\s@]*@\S+:\d+(?::\d+)?\s*$/.test(line))
+    .join("\n");
+
+// The project's repositories, so VS Code opens the file in the matching folder.
+const repositories = () => projects.find((p) => p.id === projectId)?.repositories ?? [];
+
+// Source maps resolve in the background: redraw the console once, not per frame.
+let redrawQueued = false;
+function redrawConsole(): void {
+  if (redrawQueued) return;
+  redrawQueued = true;
+  setTimeout(() => {
+    redrawQueued = false;
+    if (state.view === "console") consoleList();
+  }, 50);
+}
+
+// A click's element position mapped through the source maps: redraw the timeline.
+function redrawTimeline(): void {
+  if (state.view === "timeline") timeline();
+}
+
 function timeline(): void {
   const moments = [
-    ...state.log.steps.map((s) => ({ t: s.t, node: h("div", { class: "moment" }, h("span", { class: "muted" }, clock(s.t)), h("strong", {}, s.text)) })),
+    ...state.log.steps.map((s) => ({
+      t: s.t,
+      node: h(
+        "div",
+        { class: "moment" },
+        h("span", { class: "muted" }, clock(s.t)),
+        // A click: what handled it, in which component, where it's written, and the requests it started.
+        h("div", {}, h("strong", {}, s.text), clickTraceRow(s, state.log, repositories(), redrawTimeline, show))
+      ),
+    })),
     ...state.log.console.map((c) => ({
       t: c.t,
       node: h("div", { class: `moment ${c.level === "warn" ? "warn" : "bad"}` }, h("span", { class: "muted" }, clock(c.t)), h("span", {}, c.message.split("\n")[0] ?? "")),

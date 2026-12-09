@@ -10,8 +10,10 @@
 //     action with a way to find its element again and what was typed, so it
 //     can become a test case and Cypress/Playwright code. Password values are
 //     still never sent. Shift+Alt+click on text adds a check that it's shown.
+//   - adds to each click step what it did, from the page hook 1.5 s later
+//     (clickEffects.ts), and notes clicks on disabled buttons
 import { getSettings, onSettingsChanged } from "../shared/settings";
-import type { FlowActionEvent, FlowTarget, RecorderEvent } from "../shared/types";
+import type { ClickTrace, FlowActionEvent, FlowTarget, RecorderEvent } from "../shared/types";
 import { REPLAY_CHUNK, REPLAY_CONFIG, REPLAY_HELLO, REPLAY_REQUEST, REPLAY_RESPONSE, decodeChunk, type ReplayConfig } from "./bridge";
 
 const EVENT = "__servicedesk4u_recorder";
@@ -46,10 +48,31 @@ declare global {
     }
   };
 
-  const step = (text: string) => {
-    if (!text || text === lastStep) return;
+  // Writes a step down; its time when it was sent (not when it repeats the last one).
+  const step = (text: string, trace?: ClickTrace): number | null => {
+    if (!text || text === lastStep) return null;
     lastStep = text;
-    send({ kind: "step", text: text.slice(0, 480), t: Date.now(), url: `${location.origin}${location.pathname}` });
+    const t = Date.now();
+    send({ kind: "step", text: text.slice(0, 480), t, url: `${location.origin}${location.pathname}`, ...(trace ? { trace } : {}) });
+    return t;
+  };
+
+  // The page hook's click (it comes just before ours): what's behind the
+  // element, and the time its effects will come back under.
+  let lastClick: { t: number; trace?: ClickTrace } | null = null;
+  const takeClick = () => {
+    const found = lastClick && Date.now() - lastClick.t < 1000 ? lastClick : null;
+    lastClick = null;
+    return found;
+  };
+  // The hook's click time → the step's, for the effects 1.5 s later (FR-20261208-417).
+  const clickSteps = new Map<number, number>();
+  const clickStep = (text: string) => {
+    const hook = takeClick();
+    const t = step(text, hook?.trace);
+    if (t === null || !hook) return;
+    clickSteps.set(hook.t, t);
+    if (clickSteps.size > 20) clickSteps.delete(clickSteps.keys().next().value!);
   };
 
   // Events from pageHook.ts (the page's own world).
@@ -59,6 +82,13 @@ declare global {
     try {
       const event = JSON.parse(detail) as RecorderEvent;
       if (event.kind === "step") step(event.text);
+      else if (event.kind === "trace") lastClick = { t: event.t, ...(event.trace ? { trace: event.trace } : {}) };
+      else if (event.kind === "effects") {
+        const t = clickSteps.get(event.t);
+        if (t === undefined) return; // a click that wrote no step (no name, or the same as the last)
+        clickSteps.delete(event.t);
+        send({ kind: "effects", t, effects: event.effects });
+      }
       else if (event.kind === "console" || event.kind === "network") send(event);
     } catch {
       /* not ours */
@@ -330,7 +360,22 @@ declare global {
       if (el instanceof HTMLLabelElement && el.control) return;
       const name = accessibleName(el);
       if (!name) return;
-      step(`Click the ${quote(name)} ${roleWord(el)}`);
+      clickStep(`Click the ${quote(name)} ${roleWord(el)}`);
+    },
+    true
+  );
+
+  // A disabled button gets no click at all: write the click down from the
+  // press, marked as not passed on (FR-20261208-417).
+  document.addEventListener(
+    "pointerup",
+    (e) => {
+      const target = e.target instanceof Element ? e.target : null;
+      const el = target?.closest<HTMLElement>('button, input[type="submit"], input[type="button"], input[type="reset"]');
+      if (!el?.matches(":disabled")) return;
+      const name = accessibleName(el);
+      const t = name ? step(`Click the ${quote(name)} ${roleWord(el)}`) : null;
+      if (t !== null) send({ kind: "effects", t, effects: { ms: 0, disabled: true, dom: { added: 0, removed: 0, changed: 0 } } });
     },
     true
   );

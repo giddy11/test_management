@@ -1,0 +1,301 @@
+{
+  "title": "📐 6 · Responsive Design Detective: check the layout on phone, tablet and laptop",
+  "feature": "FR-20261208-416 Responsive Design Detective",
+  "source": {
+    "tool": "claude-code",
+    "repository": "test_management",
+    "branch": "main",
+    "prompt": "For all the features done, create a guide which will help me test all of them, modelled on COMMUNITY_WORKFLOW_TESTING_GUIDE.pdf",
+    "files": [
+      "chrome-extension/src/background/layoutCheck.ts",
+      "chrome-extension/src/layout/layout.ts",
+      "chrome-extension/src/options/options.ts",
+      "chrome-extension/src/shared/settings.ts"
+    ]
+  },
+  "content": {
+    "intro": "Your mission: find the layout bugs hidden in card D of the practice page, without resizing your window. It looks fine on a laptop, but on a phone the page scrolls sideways, the menu disappears and two buttons overlap; on a tablet the help box vanishes. You'll run the check, read the report width by width, show a problem on the page, check one width again, download the filmstrip, file the bugs, and try custom widths and phone mode.",
+    "personas": [
+      {
+        "key": "tester",
+        "name": "Tester",
+        "role": "Member of the ServiceDesk4u project, with the Chrome extension",
+        "purpose": "Reports bugs from the practice page and runs the checks. Does almost every step."
+      }
+    ],
+    "setup": {
+      "links": [
+        {
+          "label": "Practice page (start it first, see Step 1)",
+          "url": "http://localhost:5500"
+        },
+        {
+          "label": "Practice page with no viewport tag",
+          "url": "http://localhost:5500/no-viewport.html"
+        }
+      ],
+      "preconditions": [
+        "Practice page running (node docs/testing/dev-inspect-practice/server.mjs) with recording turned on for it. Do the guide \"🧰 0 · Getting ready\" once first."
+      ],
+      "warnings": [
+        "Reload the practice page once after turning recording on for it. The extension can only see which listener takes a click from the start of a page load, so without a reload some clicks say 'none' for the listener.",
+        "Bugs you file land in the real ServiceDesk4u project. Start every title with [TEST] so they are easy to find and close afterwards.",
+        "Pro tip: use two windows side by side, the practice page on the left and the extension's page (report, inspector, replay or layout report) on the right."
+      ],
+      "resetInstructions": "To start over: close the [TEST] bugs in the project, stop and start the practice page server, and reload the practice page. To clear what the extension has saved on this computer, remove it and load it again from chrome-extension/dist. Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366."
+    },
+    "sections": [
+      {
+        "id": "ready",
+        "title": "Step 1: Before you start (2 minutes)",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "id": "ready.check",
+            "title": "1.1 Practice page on, recording on",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open http://localhost:5500. Not loading? In the test_management folder run: node docs/testing/dev-inspect-practice/server.mjs",
+                "expected": "The Dev Inspect practice page, with a clock ticking in the top bar.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar.",
+                "expected": "It shows the ServiceDesk4u project and that recording is on for this site. If it asks \"Record on this site?\", click **Turn on**.",
+                "kind": "pass"
+              },
+              {
+                "action": "Reload the page (F5).",
+                "kind": "info"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "step-fr416.run",
+        "title": "Step 2: Run the check",
+        "checks": [
+          {
+            "id": "fr416.run",
+            "title": "2.1 Run the check",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "On the practice page, click the icon → **📐 Check layout on phone, tablet and laptop**.",
+                "expected": "Chrome shows its bar \"ServiceDesk4u started debugging this browser\" and the page jumps between widths and scrolls for a few seconds. Your window keeps its size.",
+                "kind": "pass",
+                "sourceRef": "chrome-extension/src/background/layoutCheck.ts"
+              },
+              {
+                "action": "Wait until it's done.",
+                "expected": "The debugging bar goes away, the page is back to normal at your scroll position, and the layout report opens in a new tab.",
+                "kind": "pass"
+              },
+              {
+                "action": "Run it again and click **Cancel** on Chrome's debugging bar halfway.",
+                "expected": "The check stops and the page goes back to normal.",
+                "kind": "blocked"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 4
+      },
+      {
+        "id": "step-fr416.report",
+        "title": "Step 3: What it finds on the practice page",
+        "checks": [
+          {
+            "id": "fr416.report",
+            "title": "3.1 What it finds on the practice page",
+            "persona": "tester",
+            "context": "Use the width tabs at the top of the report. Each tab shows a count; the problems are on the left and the screenshot with outlines on the right.",
+            "items": [
+              {
+                "action": "Open the 375px tab.",
+                "expected": "**The page scrolls sideways** (serious), pointing at the Orders table, which is too wide.",
+                "kind": "pass",
+                "sourceRef": "chrome-extension/src/layout/layout.ts"
+              },
+              {
+                "action": "Still at 375px.",
+                "expected": "**Navigation** (critical): the menu shown at wider widths is gone and there's no menu button.",
+                "kind": "pass"
+              },
+              {
+                "action": "Still at 375px.",
+                "expected": "**Overlap** (serious): Archive order over Delete order, saying which is on top. **Wrapping** (minor): Download the monthly report on two lines.",
+                "kind": "pass"
+              },
+              {
+                "action": "Open the 768px tab.",
+                "expected": "The Overlap is still there; the sideways scroll and navigation problems are not.",
+                "kind": "pass"
+              },
+              {
+                "action": "Open the 1024px tab.",
+                "expected": "**Disappears** (moderate): the Need help? box is shown at 1366 and 375 but hidden here. Its outline is on the 1366px screenshot.",
+                "kind": "pass"
+              },
+              {
+                "action": "Look for **Text cut off** on any tab.",
+                "expected": "The delivery note (cut off with no …) is listed.",
+                "kind": "pass"
+              },
+              {
+                "action": "Open the 1366px tab.",
+                "expected": "No overlap, sideways scroll or navigation problem: the page is fine on a laptop apart from the cut-off text.",
+                "kind": "blocked"
+              },
+              {
+                "action": "Click a problem.",
+                "expected": "Its elements are outlined and numbered on the screenshot; a dashed line marks the screen's edge when the page is wider.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 6
+      },
+      {
+        "id": "step-fr416.tools",
+        "title": "Step 4: Show on page, check again, filmstrip",
+        "checks": [
+          {
+            "id": "fr416.tools",
+            "title": "4.1 Show on page, check again, filmstrip",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "On the 375px Overlap, click **Show on page**.",
+                "expected": "The practice page tab comes to the front at 375 px wide, scrolled to the buttons, outlined, with a small note saying it's shown at that width.",
+                "kind": "pass"
+              },
+              {
+                "action": "Switch to another tab and back.",
+                "expected": "The practice page is back to its normal width.",
+                "kind": "pass"
+              },
+              {
+                "action": "On the 1024px Disappears problem, click **Show on page**.",
+                "expected": "It shows the page at the wider width where the help box is still visible.",
+                "kind": "pass"
+              },
+              {
+                "action": "Tick one problem at 375px, then click **↻ Check 375px again**.",
+                "expected": "It switches to the page, checks 375 px again, comes back and updates the report. Your tick is still there.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click **⬇ Filmstrip**.",
+                "expected": "One picture downloads with every width side by side, problems outlined in their impact's colour and each width's count.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 6
+      },
+      {
+        "id": "step-fr416.file",
+        "title": "Step 5: File the problems as bugs",
+        "checks": [
+          {
+            "id": "fr416.file",
+            "title": "5.1 File the problems as bugs",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Look at what's ticked.",
+                "expected": "Critical and serious problems are ticked to start with; **Attach a filmstrip of every width** is ticked.",
+                "kind": "pass"
+              },
+              {
+                "action": "Choose one bug for all of them and click **File N bugs**.",
+                "expected": "One bug is filed, with a screenshot per width, the filmstrip and layout-results.json. Steps start with \"make the window 375 px wide…\".",
+                "kind": "pass"
+              },
+              {
+                "action": "Run the check again and open the same report's filing bar.",
+                "expected": "Problems already open on that page are flagged.",
+                "kind": "pass"
+              },
+              {
+                "action": "Rename the filed bug's title to start with [TEST].",
+                "kind": "info"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 4
+      },
+      {
+        "id": "step-fr416.settings",
+        "title": "Step 6: Widths and phone mode in Settings",
+        "checks": [
+          {
+            "id": "fr416.settings",
+            "title": "6.1 Widths and phone mode in Settings",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click the icon → **Settings** → **Responsive layout check**. Enter the widths 300, 300, 5000, abc and save.",
+                "expected": "Only 300 is kept: repeats, widths outside 240–3840 and text are dropped.",
+                "kind": "blocked",
+                "sourceRef": "chrome-extension/src/options/options.ts"
+              },
+              {
+                "action": "Enter seven widths, e.g. 320, 375, 414, 768, 1024, 1280, 1440.",
+                "expected": "At most 6 are kept.",
+                "kind": "blocked"
+              },
+              {
+                "action": "Click **Reset**.",
+                "expected": "Back to 375, 768, 1024, 1366.",
+                "kind": "pass"
+              },
+              {
+                "action": "Tick **Check widths under 1024 px as a phone or tablet**, open http://localhost:5500/no-viewport.html and run the check.",
+                "expected": "At 375px: **Not mobile-ready** (serious), because the page has no viewport tag.",
+                "kind": "pass"
+              },
+              {
+                "action": "With phone mode still on, check http://localhost:5500 again.",
+                "expected": "No Not mobile-ready problem (it has a viewport tag). Filed steps say \"open it on a phone 375 px wide…\".",
+                "kind": "blocked"
+              },
+              {
+                "action": "Untick phone mode.",
+                "kind": "info"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 5
+      }
+    ],
+    "knownBehaviours": [
+      "The layout check works by rules of thumb: wrapping and parts that disappear are sometimes on purpose. It doesn't look inside iframes or at menus that only appear after a click.",
+      "Chrome's \"started debugging this browser\" bar during the layout check and Show on page is normal.",
+      "The layout check can't run on chrome:// pages, the Chrome Web Store, or while DevTools is debugging the same tab.",
+      "Phone mode doesn't change the browser's identity or reload the page, so sites that send phones different HTML aren't covered."
+    ],
+    "suspectedIssues": [
+      {
+        "title": "The layout check's latest additions haven't been tried in a real browser",
+        "detail": "The filmstrip, phone mode, custom widths, Check again and Show on page at a problem's width were built and compile, but nobody has run them in Chrome yet. Test Step 7 carefully, especially that the page always goes back to normal (width and scroll) after Show on page and after a cancelled check.",
+        "sourceRef": "chrome-extension/src/background/layoutCheck.ts"
+      }
+    ],
+    "reportChecklist": [
+      "Which step and check (e.g. 5.1, third line)",
+      "Which account you were using (Tester or Developer)",
+      "Which page and button (practice page card and button name, or the web app page)",
+      "What you expected (copy the line from this guide) and what happened instead",
+      "A screenshot, and the [TEST] bug's link if one was created",
+      "Chrome's version and whether you reloaded the page after turning recording on"
+    ]
+  }
+}

@@ -20,6 +20,7 @@ import {
   errorsAfter,
   headline,
   isFailed,
+  mappedFrames,
   SLOW_MS,
   splitUrl,
   type BrowserLog,
@@ -517,13 +518,22 @@ export function requestEvidence(log: BrowserLog, r: LogRequest): PromptEvidence 
   }
 }
 
+// The frames as the original file:line where the extension wrote one into the log.
+function withOriginals(g: ConsoleGroup): StackFrame[] {
+  const mapped = mappedFrames(g.first.message)
+  return g.frames.map((f, i) => {
+    const m = mapped[i]
+    return m ? { ...(f.fn ? { fn: f.fn } : {}), file: m.path, line: m.line, ...(m.column ? { col: m.column } : {}) } : f
+  })
+}
+
 /** The evidence for a console error (a group of the same error). */
 export function consoleEvidence(log: BrowserLog, g: ConsoleGroup): PromptEvidence {
   const context = errorExplainContext(log, g)
   return {
     ...(log.page ? { page: log.page } : {}),
     ...(log.browser ? { browser: log.browser } : {}),
-    error: { level: g.first.level, message: g.first.message, count: g.count, frames: g.frames },
+    error: { level: g.first.level, message: g.first.message, count: g.count, frames: withOriginals(g) },
     ...(context.likelyRequest ? { likelyRequest: context.likelyRequest } : {}),
     consoleErrors: context.otherErrors.map((o) => o.replace(/^before: /, "")),
     otherRequests: context.otherRequests,

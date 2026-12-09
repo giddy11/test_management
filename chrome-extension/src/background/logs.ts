@@ -43,6 +43,11 @@ export async function record(tabId: number, event: RecorderEvent): Promise<void>
   } else if (event.kind === "step") {
     const { kind: _k, ...entry } = event;
     log.steps.push(entry);
+  } else if (event.kind === "effects") {
+    // What a click did, 1.5 s after it: onto its step.
+    const step = [...log.steps].reverse().find((s) => s.t === event.t);
+    if (!step) return;
+    step.effects = event.effects;
   } else {
     return; // flow actions go to the flow being recorded, not the page log
   }

@@ -12,6 +12,8 @@ import { BROWSER, BROWSER_PAGES, STORE_NAME } from "../shared/browser";
 import { putItem } from "../shared/captureStore";
 import { browserDescription } from "./capture";
 import type { ExploreSession, RecorderEvent, SessionEvent, SessionEventKind, SessionNoteKind } from "../shared/types";
+import { clickOutcome, fromPageLog, outcomeBadge } from "../../../client/src/lib/browserLog";
+import { read as readLog } from "./logs";
 
 export const SESSION_KEY = "explore:active";
 export const TIMEBOX_ALARM = "explore:timebox";
@@ -144,6 +146,18 @@ export function sessionRecorderEvent(tab: chrome.tabs.Tab | undefined, event: Re
     if (!s || tab.windowId !== s.windowId) return;
     let kind: SessionEventKind | null = null;
     let text = "";
+    if (event.kind === "effects") {
+      // What a click did: onto its step, judged with the tab's requests and errors around it.
+      const row = [...s.events].reverse().find((e) => e.kind === "step" && e.at === event.t);
+      if (!row || tab.id === undefined) return;
+      const log = fromPageLog(await readLog(tab.id));
+      const step = log.steps.find((x) => x.t === event.t) ?? { t: event.t, text: row.text, effects: event.effects };
+      const outcome = clickOutcome(log, step);
+      if (!outcome.verdict) return;
+      row.effect = { verdict: outcome.verdict, badge: outcomeBadge(outcome), facts: outcome.facts.map((f) => f.text) };
+      await save(s);
+      return;
+    }
     if (event.kind === "step") {
       if (event.text.startsWith("Open ")) return; // pages come from tabs.onUpdated, with their title
       kind = "step";
@@ -158,7 +172,7 @@ export function sessionRecorderEvent(tab: chrome.tabs.Tab | undefined, event: Re
     if (!kind) return;
     const last = s.events.at(-1);
     if (last && last.kind === kind && last.text === text) return; // the same error in a loop
-    push(s, kind, text, { url: tab.url });
+    push(s, kind, text, { url: tab.url, ...(event.kind === "step" ? { at: event.t } : {}) });
     await save(s);
     if (kind === "error" && s.autoShots && tab.active && Date.now() - lastAutoShot > AUTO_SHOT_GAP_MS) {
       lastAutoShot = Date.now();

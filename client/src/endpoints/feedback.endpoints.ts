@@ -1,5 +1,5 @@
 // endpoints/feedback.endpoints.ts
-import { wrapCall, uploadFilesWithFields } from "@/transport/http"
+import { wrapCall, uploadFilesWithFields, BULK_TIMEOUT_MS } from "@/transport/http"
 import type {
   Feedback,
   FeedbackComment,
@@ -47,14 +47,15 @@ export const FeedbackEndpoints = {
     wrapCall<Feedback[]>(
       "POST",
       "/api/v1/feedback/bulk-assign",
-      payload as unknown as Record<string, unknown>
+      payload as unknown as Record<string, unknown>,
+      { timeoutMs: BULK_TIMEOUT_MS }
     ),
 
   remove: (id: string) =>
     wrapCall<null>("DELETE", `/api/v1/feedback/${id}`),
 
   bulkDelete: (ids: string[]) =>
-    wrapCall<null>("POST", "/api/v1/feedback/bulk-delete", { ids }),
+    wrapCall<null>("POST", "/api/v1/feedback/bulk-delete", { ids }, { timeoutMs: BULK_TIMEOUT_MS }),
 
   history: (id: string) =>
     wrapCall<FeedbackStatusHistoryEntry[]>("GET", `/api/v1/feedback/${id}/history`),

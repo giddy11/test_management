@@ -1,5 +1,5 @@
 // endpoints/testMgmt.endpoints.ts — suites, cases, runs, results, attachments, dashboard.
-import { wrapCall, uploadCall, uploadWithFields, downloadFile } from "@/transport/http"
+import { wrapCall, uploadCall, uploadWithFields, downloadFile, BULK_TIMEOUT_MS } from "@/transport/http"
 import type {
   Attachment,
   CaseRunNote,
@@ -47,19 +47,19 @@ export const CaseEndpoints = {
     wrapCall<TestCase>("PATCH", `/api/v1/test-cases/${id}`, obj(payload)),
   remove: (id: string) => wrapCall<null>("DELETE", `/api/v1/test-cases/${id}`),
   assign: (id: string, userIds: string[], deadline?: string | null) =>
-    wrapCall<TestCase>("PATCH", `/api/v1/test-cases/${id}/assignees`, { userIds, deadline }),
+    wrapCall<TestCase>("PATCH", `/api/v1/test-cases/${id}/assignees`, { userIds, deadline }, { timeoutMs: BULK_TIMEOUT_MS }),
   bulkAssign: (
     caseIds: string[],
     userIds: string[],
     deadline?: string | null,
     mode: "add" | "remove" = "add",
   ) =>
-    wrapCall<{ assignedCount: number }>("PATCH", "/api/v1/test-cases/assignees/bulk", {
-      caseIds,
-      userIds,
-      deadline,
-      mode,
-    }),
+    wrapCall<{ assignedCount: number }>(
+      "PATCH",
+      "/api/v1/test-cases/assignees/bulk",
+      { caseIds, userIds, deadline, mode },
+      { timeoutMs: BULK_TIMEOUT_MS }
+    ),
 }
 
 export const AttachmentEndpoints = {

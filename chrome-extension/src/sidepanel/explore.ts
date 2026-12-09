@@ -7,14 +7,16 @@
 //   - Record a flow: what you do becomes a test case and Cypress/Playwright
 //     code (background/flow.ts, flow.html).
 //   - An accessibility check of the page (background/a11y.ts, a11y.html).
+//   - A responsive layout check at several widths (background/layoutCheck.ts, layout.html).
 // Plus the recent ones of each, to reopen.
 import { BROWSER } from "../shared/browser";
 import type { Client } from "../shared/api";
 import { listItems } from "../shared/captureStore";
 import { clear, h, openTab, timeAgo } from "../shared/dom";
 import { send } from "../shared/messages";
+import { cleanLayoutWidths, getSettings } from "../shared/settings";
 import { requestScreenshotAccess } from "../shared/recordEverywhere";
-import type { A11yScan, ExploreSession, Flow, SessionNoteKind } from "../shared/types";
+import type { A11yScan, ExploreSession, Flow, LayoutScan, SessionNoteKind } from "../shared/types";
 import { KEEP_SESSIONS, deleteVideo } from "../shared/videoStore";
 import { activeTab, confirmInline, plural, projectPicker, segmentBar } from "./ui";
 import { mountFlowVideo } from "./flowVideo";
@@ -37,9 +39,10 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
   const sessionBox = h("section", { class: "card stack" });
   const flowBox = h("section", { class: "card stack" });
   const a11yBox = h("section", { class: "card stack" });
+  const layoutBox = h("section", { class: "card stack" });
   const recentBox = h("section", { class: "stack" });
-  const intro = h("p", { class: "muted small", style: "margin:0" }, "Show how something is done, look for bugs, save a path as a repeatable test, or check the page's accessibility.");
-  clear(pane, h("div", { class: "stack" }, intro, videoCard, sessionBox, flowBox, a11yBox, recentBox));
+  const intro = h("p", { class: "muted small", style: "margin:0" }, "Show how something is done, look for bugs, save a path as a repeatable test, or check the page's accessibility and layout.");
+  clear(pane, h("div", { class: "stack" }, intro, videoCard, sessionBox, flowBox, a11yBox, layoutBox, recentBox));
   mountFlowVideo(videoCard, client);
 
   let session: ExploreSession | null = null;
@@ -459,18 +462,53 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
     );
   }
 
+  // ── Responsive layout ─────────────────────────────────────────────────────
+
+  async function paintLayout(): Promise<void> {
+    const widths = cleanLayoutWidths((await getSettings()).layoutWidths);
+    const label = "📐 Check this page's layout";
+    const status = h("div");
+    const button = h("button", { class: "block" }, label);
+    button.addEventListener("click", async () => {
+      clear(status);
+      button.disabled = true;
+      button.textContent = `Checking ${widths.length} widths…`;
+      const tab = await activeTab();
+      const r = await send({ type: "layout:check", tabId: tab?.id });
+      button.disabled = false;
+      button.textContent = label;
+      if (!r.ok) status.append(h("div", { class: "notice bad" }, r.error));
+    });
+    clear(
+      layoutBox,
+      h("strong", {}, "📐 Responsive layout check"),
+      h(
+        "p",
+        { class: "muted small", style: "margin:0" },
+        `Shows the page at ${widths.join(", ")}px wide, without resizing your window, and finds what breaks: sideways scrolling, things spilling out or overlapping, buttons you can't reach, menus and content that disappear. ${BROWSER} shows a “debugging this browser” bar while it runs.`
+      ),
+      button,
+      status
+    );
+  }
+
   // ── Recent ────────────────────────────────────────────────────────────────
 
   async function paintRecent(): Promise<void> {
-    const [sessions, flows, scans] = await Promise.all([
+    const [sessions, flows, scans, layouts] = await Promise.all([
       listItems<ExploreSession>("sessions").catch(() => []),
       listItems<Flow>("flows").catch(() => []),
       listItems<A11yScan>("scans").catch(() => []),
+      listItems<LayoutScan>("layouts").catch(() => []),
     ]);
     const items = [
       ...sessions.map((s) => ({ at: s.createdAt, icon: "🧭", text: s.charter, detail: `${plural(s.events.filter((e) => e.kind === "bug").length, "bug")} · ${plural(s.events.filter((e) => ["note", "question", "idea"].includes(e.kind)).length, "note")}`, url: `session.html#${s.id}` })),
       ...flows.map((f) => ({ at: f.createdAt, icon: "⏺️", text: f.title || f.startUrl, detail: plural(f.actions.length, "step"), url: `flow.html#${f.id}` })),
       ...scans.map((s) => ({ at: s.createdAt, icon: "♿", text: s.title || s.url, detail: s.violations.length ? plural(s.violations.length, "issue") : "no issues", url: `a11y.html#${s.id}` })),
+      ...layouts.map((s) => {
+        const n = s.widths.reduce((sum, w) => sum + w.problems.length, 0);
+        return { at: s.createdAt, icon: "📐", text: s.title || s.url, detail: n ? plural(n, "layout problem") : "layout OK", url: `layout.html#${s.id}` };
+      }),
     ]
       .sort((a, b) => b.at - a.at)
       .slice(0, 8);
@@ -493,6 +531,7 @@ export function mountExplore(pane: HTMLElement, client: Client): void {
     paintSession();
     paintFlow();
     paintA11y();
+    void paintLayout();
     void paintRecent();
   });
 }

@@ -28,6 +28,7 @@ import { buildGuestForm } from "./guest";
 import { reportAgentPrompt, reportPromptKinds } from "./agentPrompt";
 import { PROMPT_KINDS, type PromptKind } from "../../../client/src/lib/agentPrompt";
 import { VSCODE_MESSAGES, openPromptInVsCode } from "../shared/agentPromptLink";
+import { mapCaptureFrames } from "../shared/frameResolver";
 import { type GuestReportType, guestMode, setGuestMode } from "../shared/guest";
 
 const captureId = location.hash.slice(1);
@@ -56,6 +57,8 @@ async function init(): Promise<void> {
 
   const stored = captureId ? await getCapture(captureId).catch(() => undefined) : undefined;
   capture = stored ?? blankCapture(Boolean(captureId));
+  // Start reading the site's source maps now, so the log is ready by the time the bug is sent.
+  void mapCaptureFrames(capture);
   $("#page").textContent = capture.url ? `${capture.title ? `${capture.title} — ` : ""}${pageAddress(capture.url)}` : "";
 
   await setScreenshot(capture.screenshot);

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dev Inspect practice page · ServiceDesk4u</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <strong class="brand">Practice Shop</strong>
+      <!-- Hidden under 768 px with no menu button: a broken navigation menu on phones. -->
+      <nav class="main-nav" aria-label="Main">
+        <a href="#errors">Errors</a>
+        <a href="#requests">Requests</a>
+        <a href="#clicks">Clicks</a>
+        <a href="#layout">Layout</a>
+      </nav>
+      <span class="clock-box">Time: <span id="clock">--:--:--</span></span>
+    </header>
+
+    <main>
+      <h1>Dev Inspect practice page</h1>
+      <p class="intro">Every button here does one thing the testing guide checks. Nothing is saved anywhere: the server only answers this page.</p>
+
+      <section id="errors" class="card">
+        <h2>A. Console errors</h2>
+        <p>Both throw <em>Cannot read properties of null (reading 'email')</em> from minified code that has a source map.</p>
+        <button id="throw-once" type="button">Load profile (throws once)</button>
+        <button id="throw-five" type="button">Load profile 5 times</button>
+        <p>Email: <span id="profile-email">not loaded</span></p>
+      </section>
+
+      <section id="requests" class="card">
+        <h2>B. Requests</h2>
+        <p><b>Save customer</b> sends <code>PUT /api/customers/12</code> and the server answers <b>500</b>. The page says nothing about it (that's the bug). <b>Load customers</b> answers 200. A <code>GET /api/ping</code> runs every 3 seconds in the background.</p>
+        <label>Email <input id="email" type="email" value="ada@example.com" /></label>
+        <button id="save-customer" type="button">Save customer</button>
+        <span id="save-status" class="muted"></span>
+        <button id="load-customers" type="button">Load customers</button>
+        <ul id="customers" class="list"></ul>
+      </section>
+
+      <section id="clicks" class="card">
+        <h2>C. Clicks</h2>
+        <div class="row">
+          <button id="save-email" type="button">Save email</button>
+          <span class="muted">runs a listener, sends nothing, changes nothing: a dead click</span>
+        </div>
+        <div class="row">
+          <button id="open-dialog" type="button">Open edit dialog</button>
+          <span class="muted">opens a dialog</span>
+        </div>
+        <div class="row">
+          <button id="ripple" type="button" class="ripple-button">Ripple only</button>
+          <span class="muted">a ripple comes and goes; nothing else happens</span>
+        </div>
+        <div class="row">
+          <button id="submit-order" type="button" disabled>Submit order</button>
+          <span class="muted">disabled: the browser never delivers the click</span>
+        </div>
+        <div class="row">
+          <a id="go-layout" href="#layout">Jump to the layout section</a>
+          <span class="muted">a link: the browser's own action</span>
+        </div>
+      </section>
+
+      <section id="layout" class="card">
+        <h2>D. Layout</h2>
+        <p>Looks fine on a laptop. At phone and tablet widths this section has problems on purpose.</p>
+
+        <h3>Orders</h3>
+        <!-- 720 px wide whatever the screen: the page scrolls sideways at 375 px. -->
+        <table class="orders">
+          <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Total</th><th>Placed on</th></tr></thead>
+          <tbody>
+            <tr><td>#1042</td><td>Ada Obi</td><td>Paid</td><td>₦45,000</td><td>8 Dec 2026</td></tr>
+            <tr><td>#1043</td><td>Tunde Bello</td><td>Refunded</td><td>₦12,500</td><td>9 Dec 2026</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Actions</h3>
+        <!-- Under 900 px the second button slides back over the first: overlapping controls. -->
+        <div class="actions">
+          <button type="button" class="act">Delete order</button>
+          <button type="button" class="act second">Archive order</button>
+        </div>
+
+        <!-- One line on a laptop, two on a phone: wrapping. -->
+        <button type="button" class="wrap-me">Download the monthly report</button>
+
+        <!-- Cut off with no "…": text cut off. -->
+        <p class="clipped">Delivery note: leave the parcel with the security guard at the gate of the estate.</p>
+
+        <!-- Shown on phones and laptops, gone between 700 and 1100 px: a part that disappears. -->
+        <aside class="help">
+          <h2>Need help?</h2>
+          <p>Call support on 0800 000 0000.</p>
+        </aside>
+      </section>
+    </main>
+
+    <script src="/dist/app.min.js"></script>
+  </body>
+</html>

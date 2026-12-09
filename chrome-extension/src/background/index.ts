@@ -10,6 +10,7 @@ import { saveDraft } from "../shared/captureStore";
 import { EVERY_SITE, getSettings, onSettingsChanged, sitePattern } from "../shared/settings";
 import { scanAccessibility } from "./a11y";
 import { refreshBadge } from "./badge";
+import { checkLayout, layoutTabActivated, layoutTabClosed, recheckLayout, showAtWidth } from "./layoutCheck";
 import { capture, retake } from "./capture";
 import { handleExternal, startWebSignIn } from "./connect";
 import { TIMEBOX_ALARM, addNote, discardSession, endSession, manualShot, sessionPageLoaded, sessionRecorderEvent, sessionWindowClosed, startSession, timeboxReached } from "./explore";
@@ -27,6 +28,7 @@ const MENU_FEATURE = "feature-from-selection";
 const MENU_IT = "it-from-selection";
 const MENU_GUIDES = "open-guides";
 const MENU_A11Y = "check-accessibility";
+const MENU_LAYOUT = "check-layout";
 const MENU_INSPECT = "inspect-requests";
 const BADGE_ALARM = "my-work";
 
@@ -42,6 +44,7 @@ chrome.runtime.onInstalled.addListener(() => {
     chrome.contextMenus.create({ id: "sep-2", parentId: MENU_ROOT, type: "separator", contexts: ["page"] });
     chrome.contextMenus.create({ id: MENU_INSPECT, parentId: MENU_ROOT, title: "Inspect this page's requests (developers)", contexts: ["page"] });
     chrome.contextMenus.create({ id: MENU_A11Y, parentId: MENU_ROOT, title: "Check accessibility of this page", contexts: ["page"] });
+    chrome.contextMenus.create({ id: MENU_LAYOUT, parentId: MENU_ROOT, title: "Check layout at phone, tablet and laptop widths", contexts: ["page"] });
     chrome.contextMenus.create({ id: MENU_GUIDES, parentId: MENU_ROOT, title: "Open the side panel", contexts: ["page"] });
   });
   void setUp();
@@ -106,6 +109,9 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     case MENU_A11Y:
       void scanAccessibility(tab);
       break;
+    case MENU_LAYOUT:
+      void checkLayout(tab);
+      break;
     case MENU_GUIDES:
       // sidePanel.open must run straight from the click, before any await.
       void chrome.sidePanel.open({ windowId: tab.windowId });
@@ -118,11 +124,15 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   void clearReplay(tabId).catch(() => undefined);
   void tabClosed(tabId);
   void flowTabClosed(tabId);
+  layoutTabClosed(tabId);
 });
 chrome.tabs.onUpdated.addListener((_id, change, tab) => {
   if (change.status === "complete") void sessionPageLoaded(tab);
 });
-chrome.tabs.onActivated.addListener(({ tabId }) => void chrome.tabs.get(tabId).then(sessionPageLoaded, () => undefined));
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+  void chrome.tabs.get(tabId).then(sessionPageLoaded, () => undefined);
+  layoutTabActivated(tabId, windowId);
+});
 chrome.windows.onRemoved.addListener((windowId) => void sessionWindowClosed(windowId));
 chrome.permissions.onAdded.addListener(async (added) => {
   const pending = (await chrome.storage.session.get(PENDING_SITE_KEY))[PENDING_SITE_KEY] as { pattern: string; tabId?: number } | undefined;
@@ -200,6 +210,15 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
       if (!tab) return { ok: false, error: "No page to check." };
       return scanAccessibility(tab);
     }
+    case "layout:check": {
+      const tab = message.tabId !== undefined ? await chrome.tabs.get(message.tabId) : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+      if (!tab) return { ok: false, error: "No page to check." };
+      return checkLayout(tab);
+    }
+    case "layout:recheck":
+      return recheckLayout(message.scanId, message.width, sender.tab?.id);
+    case "layout:show":
+      return showAtWidth(message.tabId, message.width, message.phone, message.selector);
     case "flow:start": {
       const tab = message.tabId !== undefined ? await chrome.tabs.get(message.tabId) : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
       if (!tab) return { ok: false, error: "No page to record on." };

@@ -1,5 +1,5 @@
 // endpoints/bug.endpoints.ts
-import { wrapCall, uploadCall, fetchBytes } from "@/transport/http"
+import { wrapCall, uploadCall, fetchBytes, BULK_TIMEOUT_MS } from "@/transport/http"
 import type {
   Bug,
   BugAttachment,
@@ -35,8 +35,9 @@ export const BugEndpoints = {
   manage: (id: string, payload: ManageBugPayload) =>
     wrapCall<Bug>("PATCH", `/api/v1/bugs/${id}`, obj(payload)),
   bulkAssign: (payload: { ids: string[]; assignedToId: string }) =>
-    wrapCall<Bug[]>("POST", "/api/v1/bugs/bulk-assign", obj(payload)),
-  bulkDelete: (ids: string[]) => wrapCall<null>("POST", "/api/v1/bugs/bulk-delete", obj({ ids })),
+    wrapCall<Bug[]>("POST", "/api/v1/bugs/bulk-assign", obj(payload), { timeoutMs: BULK_TIMEOUT_MS }),
+  bulkDelete: (ids: string[]) =>
+    wrapCall<null>("POST", "/api/v1/bugs/bulk-delete", obj({ ids }), { timeoutMs: BULK_TIMEOUT_MS }),
   history: (id: string) => wrapCall<BugStatusHistoryEntry[]>("GET", `/api/v1/bugs/${id}/history`),
   remove: (id: string) => wrapCall<null>("DELETE", `/api/v1/bugs/${id}`),
 }

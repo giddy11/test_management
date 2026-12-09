@@ -1,0 +1,196 @@
+{
+  "title": "📸 1 · Visual Bug Reporter: a screenshot becomes a full bug report",
+  "feature": "FR-20261208-415 Visual Bug Reporter",
+  "source": {
+    "tool": "claude-code",
+    "repository": "test_management",
+    "branch": "main",
+    "prompt": "For all the features done, create a guide which will help me test all of them, modelled on COMMUNITY_WORKFLOW_TESTING_GUIDE.pdf",
+    "files": [
+      "chrome-extension/src/report/report.ts",
+      "client/src/components/bugs/BugAttachmentsSection.tsx"
+    ]
+  },
+  "content": {
+    "intro": "Your mission: report the silent save on the practice page (Save customer gets a 500 from the server, but the page says nothing) and let the AI write the report from your screenshot and the browser log. You'll prove that the draft uses only what's on screen and in the log, that hidden areas stay hidden, and that the bug arrives with its screenshot, log and replay.",
+    "personas": [
+      {
+        "key": "tester",
+        "name": "Tester",
+        "role": "Member of the ServiceDesk4u project, with the Chrome extension",
+        "purpose": "Reports bugs from the practice page and runs the checks. Does almost every step."
+      },
+      {
+        "key": "developer",
+        "name": "Developer",
+        "role": "Member of the ServiceDesk4u project, with the VS Code extension and this repository open",
+        "purpose": "Opens bugs in the web app, follows stack frames and clicks into VS Code, and uses agent prompts. Can be the same person as the Tester on the same computer."
+      }
+    ],
+    "setup": {
+      "links": [
+        {
+          "label": "Practice page (start it first, see Step 1)",
+          "url": "http://localhost:5500"
+        }
+      ],
+      "preconditions": [
+        "Practice page running (node docs/testing/dev-inspect-practice/server.mjs) with recording turned on for it. Do the guide \"🧰 0 · Getting ready\" once first."
+      ],
+      "warnings": [
+        "Read this before you start: the AI answers (Explain, Draft with AI) are different every time. Check that they are about the right thing and use the evidence on screen, not that the wording matches this guide.",
+        "Reload the practice page once after turning recording on for it. The extension can only see which listener takes a click from the start of a page load, so without a reload some clicks say 'none' for the listener.",
+        "Bugs you file land in the real ServiceDesk4u project. Start every title with [TEST] so they are easy to find and close afterwards.",
+        "Pro tip: use two windows side by side, the practice page on the left and the extension's page (report, inspector, replay or layout report) on the right."
+      ],
+      "resetInstructions": "To start over: close the [TEST] bugs in the project, stop and start the practice page server, and reload the practice page. To clear what the extension has saved on this computer, remove it and load it again from chrome-extension/dist. Settings → Responsive layout check → Reset puts the widths back to 375, 768, 1024 and 1366."
+    },
+    "sections": [
+      {
+        "id": "ready",
+        "title": "Step 1: Before you start (2 minutes)",
+        "estimatedMinutes": 2,
+        "checks": [
+          {
+            "id": "ready.check",
+            "title": "1.1 Practice page on, recording on",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Open http://localhost:5500. Not loading? In the test_management folder run: node docs/testing/dev-inspect-practice/server.mjs",
+                "expected": "The Dev Inspect practice page, with a clock ticking in the top bar.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar.",
+                "expected": "It shows the ServiceDesk4u project and that recording is on for this site. If it asks \"Record on this site?\", click **Turn on**.",
+                "kind": "pass"
+              },
+              {
+                "action": "Reload the page (F5).",
+                "kind": "info"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "step-fr415.capture",
+        "title": "Step 2: Take the screenshot and mark it up",
+        "checks": [
+          {
+            "id": "fr415.capture",
+            "title": "2.1 Take the screenshot and mark it up",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "In card B, click **Save customer**.",
+                "expected": "The page shows nothing (no \"Saved.\", no error). The terminal prints PUT /api/customers/12.",
+                "kind": "pass"
+              },
+              {
+                "action": "Press Alt+Shift+B.",
+                "expected": "The report page opens in a new tab with a screenshot of the practice page.",
+                "kind": "pass",
+                "sourceRef": "chrome-extension/src/report/report.ts"
+              },
+              {
+                "action": "Draw a **Box** around the Save customer button and an **Arrow** to the empty space next to it.",
+                "expected": "Both are drawn on the screenshot.",
+                "kind": "pass"
+              },
+              {
+                "action": "Use **Hide** on the Email field.",
+                "expected": "The field is pixelated on the screenshot.",
+                "kind": "pass"
+              },
+              {
+                "action": "Click **▶ Watch it first**.",
+                "expected": "A replay of the last moments plays, including your click on Save customer.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 5
+      },
+      {
+        "id": "step-fr415.draft",
+        "title": "Step 3: Draft with AI",
+        "checks": [
+          {
+            "id": "fr415.draft",
+            "title": "3.1 Draft with AI",
+            "persona": "tester",
+            "items": [
+              {
+                "action": "Click **✨ Draft with AI**.",
+                "expected": "After a few seconds the title, Expected, Actual, **Evidence** and **Suggested investigation** are filled in.",
+                "kind": "pass",
+                "sourceRef": "chrome-extension/src/report/report.ts"
+              },
+              {
+                "action": "Read the title, Expected and Actual.",
+                "expected": "They describe a save that fails without telling the user (a 500 on saving the customer, nothing shown).",
+                "kind": "pass"
+              },
+              {
+                "action": "Read Evidence.",
+                "expected": "It mentions the PUT /api/customers/12 request and its 500, and what the screenshot shows. It does not mention the hidden Email field's contents.",
+                "kind": "pass"
+              },
+              {
+                "action": "Read Suggested investigation.",
+                "expected": "It points at the failed request and the missing error message. It names no file, CSS class or component that isn't on screen or in the log.",
+                "kind": "blocked"
+              },
+              {
+                "action": "Change the title to start with [TEST] and click **Create bug**.",
+                "expected": "The bug is created in the ServiceDesk4u project and a link to it is shown.",
+                "kind": "pass"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 6
+      },
+      {
+        "id": "step-fr415.bug",
+        "title": "Step 4: The bug in the web app",
+        "checks": [
+          {
+            "id": "fr415.bug",
+            "title": "4.1 The bug in the web app",
+            "persona": "developer",
+            "items": [
+              {
+                "action": "Open the new bug in the web app.",
+                "expected": "The description has the Evidence and Suggested investigation, the page address and the viewport size.",
+                "kind": "pass"
+              },
+              {
+                "action": "Look at the attachments.",
+                "expected": "Three: the screenshot (with your box, arrow and pixelated field), browser-log.txt (shown as **Inspect requests**) and session-replay.zip (shown as **Watch replay**).",
+                "kind": "pass",
+                "sourceRef": "client/src/components/bugs/BugAttachmentsSection.tsx"
+              }
+            ]
+          }
+        ],
+        "estimatedMinutes": 3
+      }
+    ],
+    "knownBehaviours": [
+      "The AI answers (Explain, Draft with AI) are worded differently every time. That's expected."
+    ],
+    "suspectedIssues": [],
+    "reportChecklist": [
+      "Which step and check (e.g. 5.1, third line)",
+      "Which account you were using (Tester or Developer)",
+      "Which page and button (practice page card and button name, or the web app page)",
+      "What you expected (copy the line from this guide) and what happened instead",
+      "A screenshot, and the [TEST] bug's link if one was created",
+      "Chrome's version and whether you reloaded the page after turning recording on"
+    ]
+  }
+}

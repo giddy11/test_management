@@ -1,5 +1,5 @@
 // endpoints/featureRequest.endpoints.ts
-import { wrapCall, uploadCall } from "@/transport/http"
+import { wrapCall, uploadCall, BULK_TIMEOUT_MS } from "@/transport/http"
 import type {
   CreateFeatureRequestPayload,
   FeatureRequest,
@@ -24,9 +24,11 @@ export const FeatureRequestEndpoints = {
   updateStatus: (id: string, payload: UpdateFeatureRequestStatusPayload) =>
     wrapCall<FeatureRequest>("PATCH", `/api/v1/feature-requests/${id}`, obj(payload)),
   bulkAssign: (payload: { ids: string[]; assignedToId: string }) =>
-    wrapCall<FeatureRequest[]>("POST", "/api/v1/feature-requests/bulk-assign", obj(payload)),
+    wrapCall<FeatureRequest[]>("POST", "/api/v1/feature-requests/bulk-assign", obj(payload), {
+      timeoutMs: BULK_TIMEOUT_MS,
+    }),
   bulkDelete: (ids: string[]) =>
-    wrapCall<null>("POST", "/api/v1/feature-requests/bulk-delete", obj({ ids })),
+    wrapCall<null>("POST", "/api/v1/feature-requests/bulk-delete", obj({ ids }), { timeoutMs: BULK_TIMEOUT_MS }),
   history: (id: string) =>
     wrapCall<FeatureRequestStatusHistoryEntry[]>("GET", `/api/v1/feature-requests/${id}/history`),
   remove: (id: string) => wrapCall<null>("DELETE", `/api/v1/feature-requests/${id}`),

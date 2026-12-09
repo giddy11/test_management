@@ -24,6 +24,7 @@ import {
   startOf,
   type BrowserLog,
   type LogRequest,
+  type LogStep,
 } from "@/lib/browserLog"
 import { buildAgentPrompt, consoleEvidence } from "@/lib/agentPrompt"
 import { cn } from "@/lib/utils"
@@ -34,6 +35,8 @@ import { ExplainConsoleError } from "./ExplainFailure"
 import { consoleExplanation } from "./explanationCache"
 import { InspectorContext, type LogOrigin } from "./inspectorContext"
 import { RequestDetail, StatusBadge } from "./RequestDetail"
+import { StackFrames } from "./StackFrames"
+import { ClickTraceRow } from "./ClickTraceRow"
 
 interface Props {
   /** Where the API serves the file. */
@@ -355,6 +358,7 @@ function ConsoleView({ log, onShow }: { log: BrowserLog; onShow: (r: LogRequest)
                 )}
               </p>
               <pre className="font-mono whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{c.message}</pre>
+              <StackFrames group={g} log={log} />
               {cause && (
                 <button type="button" onClick={() => onShow(cause)} className="flex items-center gap-1.5 rounded border bg-background px-1.5 py-0.5 text-[11px] hover:bg-muted" data-cy="likely-cause">
                   Probably from <StatusBadge r={cause} className="min-w-0 px-1 py-0" />
@@ -384,13 +388,13 @@ function ConsoleView({ log, onShow }: { log: BrowserLog; onShow: (r: LogRequest)
   )
 }
 
-type Moment = { t: number; kind: "step" | "error" | "request"; text: string; r?: LogRequest; warn?: boolean }
+type Moment = { t: number; kind: "step" | "error" | "request"; text: string; r?: LogRequest; warn?: boolean; step?: LogStep }
 
 function TimelineView({ log, onShow }: { log: BrowserLog; onShow: (r: LogRequest) => void }) {
   const moments = useMemo<Moment[]>(
     () =>
       [
-        ...log.steps.map((s) => ({ t: s.t, kind: "step" as const, text: s.text })),
+        ...log.steps.map((s) => ({ t: s.t, kind: "step" as const, text: s.text, step: s })),
         ...log.console.map((c) => ({ t: c.t, kind: "error" as const, text: c.message, warn: c.level === "warn" })),
         ...log.network.map((r) => ({ t: startOf(r), kind: "request" as const, text: `${r.method} ${splitUrl(r.url).path}`, r })),
       ].sort((a, b) => a.t - b.t),
@@ -415,6 +419,7 @@ function TimelineView({ log, onShow }: { log: BrowserLog; onShow: (r: LogRequest
           ) : (
             <span className={cn("min-w-0 flex-1 break-words [overflow-wrap:anywhere]", m.kind === "error" && !m.warn && "text-destructive", m.kind === "step" && "font-medium")}>
               {m.kind === "error" ? m.text.split("\n")[0] : m.text}
+              {m.step && <ClickTraceRow step={m.step} log={log} onShow={onShow} />}
             </span>
           )}
         </li>

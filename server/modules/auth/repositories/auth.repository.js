@@ -1,5 +1,6 @@
 // modules/auth/repositories/auth.repository.js
 // All data access for users + refresh tokens. No business logic here.
+const { In } = require("typeorm");
 const { AppDataSource } = require("../../../infrastructure/database/dataSource");
 const { User } = require("../entities/user.entity");
 const { RefreshToken } = require("../entities/refreshToken.entity");
@@ -17,6 +18,13 @@ class AuthRepository {
   // ── Users ──────────────────────────────────────────────────────────────────
   async findUserById(id) {
     return this.users.findOne({ where: { id } });
+  }
+
+  // Many users in one query (a multi-select of assignees used to cost one
+  // round-trip per person). Ids with no matching user are simply absent.
+  async findUsersByIds(ids) {
+    if (!ids.length) return [];
+    return this.users.find({ where: { id: In([...new Set(ids)]) } });
   }
 
   async findUserByEmail(email) {

@@ -33,7 +33,8 @@
     "sidePanel",
     "alarms",
     "contextMenus",
-    "notifications"
+    "notifications",
+    "debugger"
   ],
   "host_permissions": [
     "https://testmate-api-drd1.onrender.com/*",
