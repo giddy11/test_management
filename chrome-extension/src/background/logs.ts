@@ -89,6 +89,13 @@ async function flush(): Promise<void> {
 
 export const isFailedRequest = (status: number) => status === 0 || status >= 400;
 
+// The latest console error's message, first line only (its stack is in the inspector).
+export function lastError(log: PageLog): string | undefined {
+  const latest = [...log.console].reverse().find((e) => e.level !== "warn");
+  const line = latest?.message.split("\n")[0]?.replace(/^Uncaught\s+/, "").trim();
+  return line ? (line.length > 200 ? `${line.slice(0, 199)}…` : line) : undefined;
+}
+
 export function counts(log: PageLog) {
   return {
     errors: log.console.filter((e) => e.level !== "warn").length,

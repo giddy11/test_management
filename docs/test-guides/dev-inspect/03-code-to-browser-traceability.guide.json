@@ -72,12 +72,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click **Turn on** and allow access when Chrome asks.",
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click [Turn on] and allow access when Chrome asks.",
                 "kind": "info"
               },
               {
                 "action": "Look at the card in the popup.",
-                "expected": "It says **● Recording + replay** beside servicedesk4u-practice.onrender.com.",
+                "expected": "It says [● Recording + replay] beside servicedesk4u-practice.onrender.com.",
                 "kind": "pass"
               },
               {
@@ -91,8 +91,8 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the icon → **🔍 Inspect requests (developers)**.",
-                "expected": "A small window opens beside the page with **Network**, **Console** and **Timeline**. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
+                "action": "Click the icon → [🔍 Inspect requests (developers)].",
+                "expected": "A small window opens beside the page with [Network], [Console] and [Timeline]. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
                 "kind": "pass"
               }
             ]
@@ -108,7 +108,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "In card A click **Load profile (throws once)**. In the inspector open **Console**.",
+                "action": "In card A click [Load profile (throws once)]. In the inspector open [Console].",
                 "expected": "One error: Cannot read properties of null (reading 'email'), with stack frames under it.",
                 "kind": "pass"
               }
@@ -170,7 +170,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Press Alt+Shift+B on the practice page (or click the icon → **🐞 Report a bug on this page**).",
+                "action": "Press Alt+Shift+B on the practice page (or click the icon → [🐞 Report a bug on this page]).",
                 "expected": "The report page opens in a new tab with a screenshot of the practice page.",
                 "kind": "pass"
               },
@@ -179,7 +179,7 @@
                 "kind": "info"
               },
               {
-                "action": "Click **Create bug**.",
+                "action": "Click [Create bug].",
                 "expected": "The bug is created in the ServiceDesk4u project and a link to it is shown. Click it: it opens in the web app.",
                 "kind": "pass"
               }
@@ -224,7 +224,7 @@
             "persona": "developer",
             "items": [
               {
-                "action": "On the bug click **Inspect requests** → **Console**.",
+                "action": "On the bug click [Inspect requests] → [Console].",
                 "expected": "The frames show src/practice.ts:23 straight away.",
                 "kind": "pass"
               }
@@ -253,11 +253,11 @@
             "persona": "developer",
             "items": [
               {
-                "action": "In the web app tab press F12 → **Network**, type .map in the filter and click the clear (🚫) icon.",
+                "action": "In the web app tab press F12 → [Network], type .map in the filter and click the clear (🚫) icon.",
                 "kind": "info"
               },
               {
-                "action": "Close the Browser log dialog and open it again → **Console**.",
+                "action": "Close the Browser log dialog and open it again → [Console].",
                 "kind": "info"
               },
               {
@@ -272,7 +272,7 @@
             "persona": "developer",
             "items": [
               {
-                "action": "Click **Show the code**.",
+                "action": "Click [Show the code].",
                 "expected": "\"Reading source maps…\", then one request for app.min.js.map from servicedesk4u-practice.onrender.com appears in Network.",
                 "kind": "pass"
               },
@@ -295,11 +295,11 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Open that site, click the icon and turn recording on for it (**Turn on**), then reload the site once.",
+                "action": "Open that site, click the icon and turn recording on for it ([Turn on]), then reload the site once.",
                 "kind": "info"
               },
               {
-                "action": "Click a button that does something, for example one that opens or saves something. Then click the icon → **🔍 Inspect requests (developers)** → **Timeline**.",
+                "action": "Click a button that does something, for example one that opens or saves something. Then click the icon → [🔍 Inspect requests (developers)] → [Timeline].",
                 "kind": "info"
               }
             ]
@@ -325,7 +325,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Press Alt+Shift+B, title the bug [TEST] click trace, and **Create bug**. Download its browser-log.txt in the web app.",
+                "action": "Press Alt+Shift+B, title the bug [TEST] click trace, and [Create bug]. Download its browser-log.txt in the web app.",
                 "kind": "info"
               },
               {

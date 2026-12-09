@@ -67,12 +67,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click **Turn on** and allow access when Chrome asks.",
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click [Turn on] and allow access when Chrome asks.",
                 "kind": "info"
               },
               {
                 "action": "Look at the card in the popup.",
-                "expected": "It says **● Recording + replay** beside servicedesk4u-practice.onrender.com.",
+                "expected": "It says [● Recording + replay] beside servicedesk4u-practice.onrender.com.",
                 "kind": "pass"
               },
               {
@@ -86,8 +86,8 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the icon → **🔍 Inspect requests (developers)**.",
-                "expected": "A small window opens beside the page with **Network**, **Console** and **Timeline**. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
+                "action": "Click the icon → [🔍 Inspect requests (developers)].",
+                "expected": "A small window opens beside the page with [Network], [Console] and [Timeline]. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
                 "kind": "pass"
               }
             ]
@@ -103,7 +103,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **Load profile (throws once)**, then **Save customer**, then **Save email**, two seconds apart.",
+                "action": "Click [Load profile (throws once)], then [Save customer], then [Save email], two seconds apart.",
                 "expected": "Nothing visible happens for any of them. That's the point: three silent bugs.",
                 "kind": "pass"
               }
@@ -120,7 +120,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "In the inspector's **Console**, click **✨ Explain** on the error.",
+                "action": "In the inspector's [Console], click [✨ Explain] on the error.",
                 "expected": "After a few seconds: the problem, the likely cause (the customer is null), where to look and a fix.",
                 "kind": "pass"
               }
@@ -142,8 +142,8 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Open **Timeline** and look at the three click steps.",
-                "expected": "Save customer says **Failed · 500**. Save email says **No effect**.",
+                "action": "Open [Timeline] and look at the three click steps.",
+                "expected": "Save customer says [Failed · 500]. Save email says [No effect].",
                 "kind": "pass"
               }
             ]
@@ -159,7 +159,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Press Alt+Shift+B and click **✨ Draft with AI**.",
+                "action": "Press Alt+Shift+B and click [✨ Draft with AI].",
                 "expected": "Title, Expected, Actual, Evidence and Suggested investigation are filled in from the screenshot and the log.",
                 "kind": "pass"
               }
@@ -170,7 +170,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Under **Agent prompt**, click **🤖 Copy agent prompt** and paste it into Notepad.",
+                "action": "Under [Agent prompt], click [🤖 Copy agent prompt] and paste it into Notepad.",
                 "expected": "A prompt with an objective, evidence, expected and actual behaviour and testing requirements.",
                 "kind": "pass"
               }
@@ -181,12 +181,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **▶ Watch it first**.",
+                "action": "Click [▶ Watch it first].",
                 "expected": "The replay plays, with a red mark on its timeline for the Save email click.",
                 "kind": "pass"
               },
               {
-                "action": "Start the title with [TEST] and click **Create bug**.",
+                "action": "Start the title with [TEST] and click [Create bug].",
                 "kind": "info"
               }
             ]
@@ -202,7 +202,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "On the practice page click the icon → **📐 Check layout on phone, tablet and laptop**.",
+                "action": "On the practice page click the icon → [📐 Check layout on phone, tablet and laptop].",
                 "expected": "A few seconds later the layout report opens. At 375px: the page scrolls sideways, the menu is gone (critical) and two buttons overlap.",
                 "kind": "pass"
               }
@@ -219,7 +219,7 @@
             "persona": "developer",
             "items": [
               {
-                "action": "Open the [TEST] bug in the web app → **Watch replay**.",
+                "action": "Open the [TEST] bug in the web app → [Watch replay].",
                 "expected": "The steps with their badges, and \"No effect · red on the timeline\" in the header.",
                 "kind": "pass"
               }
@@ -230,7 +230,7 @@
             "persona": "developer",
             "items": [
               {
-                "action": "**Inspect requests** → **Console** → click the src/practice.ts:23 frame.",
+                "action": "[Inspect requests] → [Console] → click the src/practice.ts:23 frame.",
                 "expected": "VS Code opens the file at line 23.",
                 "kind": "pass"
               }

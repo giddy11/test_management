@@ -70,12 +70,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click **Turn on** and allow access when Chrome asks.",
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click [Turn on] and allow access when Chrome asks.",
                 "kind": "info"
               },
               {
                 "action": "Look at the card in the popup.",
-                "expected": "It says **● Recording + replay** beside servicedesk4u-practice.onrender.com.",
+                "expected": "It says [● Recording + replay] beside servicedesk4u-practice.onrender.com.",
                 "kind": "pass"
               },
               {
@@ -89,8 +89,8 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the icon → **🔍 Inspect requests (developers)**.",
-                "expected": "A small window opens beside the page with **Network**, **Console** and **Timeline**. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
+                "action": "Click the icon → [🔍 Inspect requests (developers)].",
+                "expected": "A small window opens beside the page with [Network], [Console] and [Timeline]. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
                 "kind": "pass"
               }
             ]
@@ -106,8 +106,8 @@
             "persona": "tester",
             "items": [
               {
-                "action": "In card C click **Save email**. Wait two seconds, then open the inspector's **Timeline**.",
-                "expected": "The step says **No effect**: no request was sent and nothing on the page changed.",
+                "action": "In card C click [Save email]. Wait two seconds, then open the inspector's [Timeline].",
+                "expected": "The step says [No effect]: no request was sent and nothing on the page changed.",
                 "kind": "pass"
               }
             ]
@@ -123,7 +123,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **Open edit dialog**, wait, then click **Close** in the dialog.",
+                "action": "Click [Open edit dialog], wait, then click [Close] in the dialog.",
                 "expected": "Open edit dialog says the page changed (UI updated). Close changed it too.",
                 "kind": "pass"
               }
@@ -140,13 +140,13 @@
             "persona": "tester",
             "items": [
               {
-                "action": "In card B click **Save customer**.",
-                "expected": "The step says **Failed · 500**.",
+                "action": "In card B click [Save customer].",
+                "expected": "The step says [Failed · 500].",
                 "kind": "pass"
               },
               {
                 "action": "Click the request named in that step.",
-                "expected": "It opens PUT /api/customers/12 in **Network**, failed with a 500.",
+                "expected": "It opens PUT /api/customers/12 in [Network], failed with a 500.",
                 "kind": "pass"
               }
             ]
@@ -162,7 +162,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **Load customers**.",
+                "action": "Click [Load customers].",
                 "expected": "The step says 1 request · UI updated, and the list of two emails appears under the button.",
                 "kind": "pass"
               }
@@ -179,8 +179,8 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **Ripple only**.",
-                "expected": "**No effect**: the ripple that flashes on the button came and went, so it isn't counted as the page changing.",
+                "action": "Click [Ripple only].",
+                "expected": "[No effect]: the ripple that flashes on the button came and went, so it isn't counted as the page changing.",
                 "kind": "blocked"
               }
             ]
@@ -207,7 +207,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the grey **Submit order** button.",
+                "action": "Click the grey [Submit order] button.",
                 "expected": "The step says the button was disabled: the browser never delivers that click.",
                 "kind": "pass"
               }
@@ -218,7 +218,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the link **Jump to the layout section**.",
+                "action": "Click the link [Jump to the layout section].",
                 "expected": "The step says the browser's own action took it (following the link) and the address changed (#layout).",
                 "kind": "pass"
               }
@@ -235,7 +235,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Press Alt+Shift+B on the practice page (or click the icon → **🐞 Report a bug on this page**).",
+                "action": "Press Alt+Shift+B on the practice page (or click the icon → [🐞 Report a bug on this page]).",
                 "expected": "The report page opens in a new tab with a screenshot of the practice page.",
                 "kind": "pass"
               },
@@ -244,7 +244,7 @@
                 "kind": "info"
               },
               {
-                "action": "Click **Create bug**.",
+                "action": "Click [Create bug].",
                 "expected": "The bug is created in the ServiceDesk4u project and a link to it is shown. Click it: it opens in the web app.",
                 "kind": "pass"
               }
@@ -261,7 +261,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "On the report page (before you create the bug, or from the bug in the web app) click **▶ Watch it first**.",
+                "action": "On the report page (before you create the bug, or from the bug in the web app) click [▶ Watch it first].",
                 "expected": "The replay plays, with the click steps listed beside it, each with its badge.",
                 "kind": "pass"
               }
@@ -328,7 +328,7 @@
             "persona": "developer",
             "items": [
               {
-                "action": "Open the [TEST] bug in the web app → **Watch replay**.",
+                "action": "Open the [TEST] bug in the web app → [Watch replay].",
                 "expected": "The step list has the same badges, and the header says how many clicks had no effect, \"· red on the timeline\".",
                 "kind": "pass"
               },
@@ -344,8 +344,8 @@
             "persona": "developer",
             "items": [
               {
-                "action": "Open **Inspect requests** → **Timeline**.",
-                "expected": "The same badges on the click steps; **Failed · 500** links to the request.",
+                "action": "Open [Inspect requests] → [Timeline].",
+                "expected": "The same badges on the click steps; [Failed · 500] links to the request.",
                 "kind": "pass"
               },
               {

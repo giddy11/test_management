@@ -299,7 +299,17 @@ async function renderSite(card: HTMLElement, tab: chrome.tabs.Tab): Promise<void
           },
           status.everywhere ? "Turn off everywhere" : "Turn off"
         )
-      )
+      ),
+      // What the latest error was, not only how many: the stack is in the inspector.
+      errors && status.lastError
+        ? h(
+            "div",
+            { class: "notice bad small", style: "margin-top:6px" },
+            h("div", { class: "muted" }, "Latest error"),
+            h("div", { style: "word-break:break-word" }, status.lastError),
+            tab.id !== undefined ? h("a", { onclick: () => void openInspector(tab.id!).then(() => window.close()) }, "See it with its stack in the inspector →") : null
+          )
+        : null
     );
     return;
   }

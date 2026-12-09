@@ -15,7 +15,7 @@ import { capture, retake } from "./capture";
 import { handleExternal, startWebSignIn } from "./connect";
 import { TIMEBOX_ALARM, addNote, discardSession, endSession, manualShot, sessionPageLoaded, sessionRecorderEvent, sessionWindowClosed, startSession, timeboxReached } from "./explore";
 import { addFlowCheck, discardFlow, flowEvent, flowTabClosed, isRecordingFlow, startFlow, stopFlow } from "./flow";
-import { counts, forget, read, record } from "./logs";
+import { counts, forget, lastError, read, record } from "./logs";
 import { NOTIFY_ALARM, notificationClicked, notificationClosed, pollNotifications } from "./notify";
 import { appendChunk, clearAllReplays, clearReplay, replayInfo } from "./replayStore";
 import { activeSites, disableSite, dropEverySiteIfRevoked, enableSite, isRecordingNow, syncContentScripts } from "./sites";
@@ -261,5 +261,6 @@ async function siteStatus(tabId: number): Promise<SiteStatus> {
   const enabled = everywhere || sites.includes(pattern);
   const replay = enabled && settings.replay;
   const kept = replay ? await replayInfo(tabId).catch(() => null) : null;
-  return { pattern, enabled, everywhere, counts: counts(await read(tabId)), replay, replaySeconds: kept?.seconds ?? 0 };
+  const log = await read(tabId);
+  return { pattern, enabled, everywhere, counts: counts(log), lastError: lastError(log), replay, replaySeconds: kept?.seconds ?? 0 };
 }

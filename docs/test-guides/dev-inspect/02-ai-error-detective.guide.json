@@ -70,12 +70,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click **Turn on** and allow access when Chrome asks.",
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click [Turn on] and allow access when Chrome asks.",
                 "kind": "info"
               },
               {
                 "action": "Look at the card in the popup.",
-                "expected": "It says **● Recording + replay** beside servicedesk4u-practice.onrender.com.",
+                "expected": "It says [● Recording + replay] beside servicedesk4u-practice.onrender.com.",
                 "kind": "pass"
               },
               {
@@ -89,8 +89,8 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the icon → **🔍 Inspect requests (developers)**.",
-                "expected": "A small window opens beside the page with **Network**, **Console** and **Timeline**. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
+                "action": "Click the icon → [🔍 Inspect requests (developers)].",
+                "expected": "A small window opens beside the page with [Network], [Console] and [Timeline]. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
                 "kind": "pass"
               }
             ]
@@ -106,12 +106,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "In card A click **Load profile (throws once)**.",
+                "action": "In card A click [Load profile (throws once)].",
                 "expected": "Nothing visible changes: Email stays \"not loaded\".",
                 "kind": "pass"
               },
               {
-                "action": "In the inspector open **Console**.",
+                "action": "In the inspector open [Console].",
                 "expected": "One error: Cannot read properties of null (reading 'email'), with its stack frames under it.",
                 "kind": "pass"
               }
@@ -122,7 +122,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **Load profile 5 times**, then look at **Console** again.",
+                "action": "Click [Load profile 5 times], then look at [Console] again.",
                 "expected": "The repeats are grouped with the first error as one entry with a count (×5 or more), not five separate rows.",
                 "kind": "pass"
               }
@@ -139,7 +139,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **✨ Explain** on the error.",
+                "action": "Click [✨ Explain] on the error.",
                 "expected": "The button changes to \"Reading the error…\", then an answer appears under the error.",
                 "kind": "pass"
               }
@@ -155,7 +155,7 @@
                 "kind": "pass"
               },
               {
-                "action": "Click **✨ Explain** on a different error before you have clicked it.",
+                "action": "Click [✨ Explain] on a different error before you have clicked it.",
                 "expected": "Nothing is asked until you click: each answer costs AI credits.",
                 "kind": "blocked"
               }
@@ -172,13 +172,13 @@
             "persona": "tester",
             "items": [
               {
-                "action": "In card B click **Save customer**.",
+                "action": "In card B click [Save customer].",
                 "expected": "Nothing visible happens.",
                 "kind": "pass"
               },
               {
-                "action": "In the inspector open **Network** and find PUT /api/customers/12.",
-                "expected": "It's marked failed with status 500, and the failed count is at the top of **Network**.",
+                "action": "In the inspector open [Network] and find PUT /api/customers/12.",
+                "expected": "It's marked failed with status 500, and the failed count is at the top of [Network].",
                 "kind": "pass"
               }
             ]
@@ -194,7 +194,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Open the request and click **✨ Explain this failure**.",
+                "action": "Open the request and click [✨ Explain this failure].",
                 "expected": "\"Reading the log…\", then an answer.",
                 "kind": "pass"
               }
@@ -222,8 +222,8 @@
             "persona": "tester",
             "items": [
               {
-                "action": "In card B click **Load customers**, then open GET /api/customers in **Network**.",
-                "expected": "It's a 200, and the button says **✨ Ask AI about this request** instead of Explain this failure.",
+                "action": "In card B click [Load customers], then open GET /api/customers in [Network].",
+                "expected": "It's a 200, and the button says [✨ Ask AI about this request] instead of Explain this failure.",
                 "kind": "pass"
               },
               {
@@ -244,12 +244,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Look above the list in **Console** and under an open request.",
+                "action": "Look above the list in [Console] and under an open request.",
                 "expected": "If you're a member of more than one project there's a picker (\"Explain errors in\"); the AI request is made in the project you choose, using that organisation's AI. With one project there's no picker.",
                 "kind": "pass"
               },
               {
-                "action": "Look at the line under **✨ Explain this failure**.",
+                "action": "Look at the line under [✨ Explain this failure].",
                 "expected": "\"Sends this request, the answer and what happened around it to your organisation's AI.\"",
                 "kind": "pass"
               }
@@ -266,7 +266,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Press Alt+Shift+B on the practice page (or click the icon → **🐞 Report a bug on this page**).",
+                "action": "Press Alt+Shift+B on the practice page (or click the icon → [🐞 Report a bug on this page]).",
                 "expected": "The report page opens in a new tab with a screenshot of the practice page.",
                 "kind": "pass"
               },
@@ -275,7 +275,7 @@
                 "kind": "info"
               },
               {
-                "action": "Click **Create bug**.",
+                "action": "Click [Create bug].",
                 "expected": "The bug is created in the ServiceDesk4u project and a link to it is shown. Click it: it opens in the web app.",
                 "kind": "pass"
               }
@@ -292,8 +292,8 @@
             "persona": "developer",
             "items": [
               {
-                "action": "On the bug click **Inspect requests**.",
-                "expected": "The Browser log dialog opens with **Network**, **Console**, **Timeline** and **As text**; Network shows a failed count.",
+                "action": "On the bug click [Inspect requests].",
+                "expected": "The Browser log dialog opens with [Network], [Console], [Timeline] and [As text]; Network shows a failed count.",
                 "kind": "pass"
               }
             ]
@@ -303,7 +303,7 @@
             "persona": "developer",
             "items": [
               {
-                "action": "Open PUT /api/customers/12 and click **Explain this failure**.",
+                "action": "Open PUT /api/customers/12 and click [Explain this failure].",
                 "expected": "\"Reading the log…\" then an explanation like the one in the extension: DB_READONLY, a server-side problem.",
                 "kind": "pass"
               },
@@ -325,12 +325,12 @@
             "persona": "developer",
             "items": [
               {
-                "action": "In the Browser log dialog open **Console**.",
+                "action": "In the Browser log dialog open [Console].",
                 "expected": "The error from Step 2 (or Load profile, if you clicked it before filing).",
                 "kind": "pass"
               },
               {
-                "action": "Click **Explain** on it.",
+                "action": "Click [Explain] on it.",
                 "expected": "\"Reading the error…\" then an answer that uses its stack and what happened just before.",
                 "kind": "pass"
               }

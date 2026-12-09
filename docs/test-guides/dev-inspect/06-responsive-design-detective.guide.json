@@ -68,12 +68,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click **Turn on** and allow access when Chrome asks.",
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click [Turn on] and allow access when Chrome asks.",
                 "kind": "info"
               },
               {
                 "action": "Look at the card in the popup.",
-                "expected": "It says **● Recording + replay** beside servicedesk4u-practice.onrender.com.",
+                "expected": "It says [● Recording + replay] beside servicedesk4u-practice.onrender.com.",
                 "kind": "pass"
               },
               {
@@ -93,7 +93,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "On the practice page click the icon → **📐 Check layout on phone, tablet and laptop**.",
+                "action": "On the practice page click the icon → [📐 Check layout on phone, tablet and laptop].",
                 "expected": "Chrome shows its bar \"ServiceDesk4u started debugging this browser\". The page jumps between widths and scrolls for a few seconds, and your window keeps its size.",
                 "kind": "pass"
               }
@@ -121,7 +121,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Run the check again and click **Cancel** on Chrome's debugging bar after a second or two.",
+                "action": "Run the check again and click [Cancel] on Chrome's debugging bar after a second or two.",
                 "kind": "info"
               },
               {
@@ -170,7 +170,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Open the **375px** tab and find **The page scrolls sideways**.",
+                "action": "Open the [375px] tab and find [The page scrolls sideways].",
                 "expected": "Serious. It points at the Orders table, which is wider than the screen, with a hint about min-width or text that doesn't wrap.",
                 "kind": "pass"
               }
@@ -187,7 +187,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Still on **375px**, find **Navigation**.",
+                "action": "Still on [375px], find [Navigation].",
                 "expected": "Critical: the menu shown at wider widths is gone, and there is no menu button.",
                 "kind": "pass"
               }
@@ -204,7 +204,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Find **Overlap**.",
+                "action": "Find [Overlap].",
                 "expected": "Serious: Archive order over Delete order, saying which is on top.",
                 "kind": "pass"
               }
@@ -215,7 +215,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Find **Wrapping**.",
+                "action": "Find [Wrapping].",
                 "expected": "Minor: Download the monthly report is on one line at 1366 and on two or more here.",
                 "kind": "pass"
               }
@@ -232,7 +232,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Open the **768px** tab.",
+                "action": "Open the [768px] tab.",
                 "expected": "The overlap is still there; the sideways scroll and the navigation problem are not.",
                 "kind": "pass"
               }
@@ -243,7 +243,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Open the **1024px** tab and find **Disappears**.",
+                "action": "Open the [1024px] tab and find [Disappears].",
                 "expected": "Moderate: the Need help? box is shown at 1366 and 375 but hidden here. Its outline is on the 1366px screenshot.",
                 "kind": "pass"
               }
@@ -254,7 +254,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Open the **1366px** tab.",
+                "action": "Open the [1366px] tab.",
                 "expected": "No overlap, no sideways scroll and no navigation problem: the page is fine on a laptop apart from the cut-off text.",
                 "kind": "blocked"
               }
@@ -271,7 +271,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "On any tab find **Text cut off**.",
+                "action": "On any tab find [Text cut off].",
                 "expected": "Moderate: the delivery note is cut off with no \"…\".",
                 "kind": "pass"
               }
@@ -288,7 +288,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "On the 375px **Overlap** click **Show on page**.",
+                "action": "On the 375px [Overlap] click [Show on page].",
                 "expected": "The practice page's tab comes to the front at 375 px wide, scrolled to the two buttons and outlined, with a small note on the page saying so.",
                 "kind": "pass"
               },
@@ -304,7 +304,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "On the 1024px **Disappears** click **Show on page**.",
+                "action": "On the 1024px [Disappears] click [Show on page].",
                 "expected": "It shows the page at the wider width where the help box is still visible.",
                 "kind": "pass"
               }
@@ -325,7 +325,7 @@
                 "kind": "info"
               },
               {
-                "action": "Click **↻ Check 375px again**.",
+                "action": "Click [↻ Check 375px again].",
                 "expected": "It switches to the practice page, checks 375 px again, comes back and updates the report. Your tick is still there.",
                 "kind": "pass"
               }
@@ -342,7 +342,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **⬇ Filmstrip**.",
+                "action": "Click [⬇ Filmstrip].",
                 "expected": "One picture downloads, with every width side by side, problems outlined in their impact's colour and each width's problem count.",
                 "kind": "pass"
               }
@@ -360,7 +360,7 @@
             "items": [
               {
                 "action": "Look at the filing bar.",
-                "expected": "Critical and serious problems are ticked to start with, and **Attach a filmstrip of every width** is ticked.",
+                "expected": "Critical and serious problems are ticked to start with, and [Attach a filmstrip of every width] is ticked.",
                 "kind": "pass"
               }
             ]
@@ -370,7 +370,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Start the title with [TEST], choose one bug for all of them and click **File N bugs**.",
+                "action": "Start the title with [TEST], choose one bug for all of them and click [File N bugs].",
                 "kind": "info"
               },
               {
@@ -402,7 +402,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the icon → **Settings** → **Responsive layout check**.",
+                "action": "Click the icon → [Settings] → [Responsive layout check].",
                 "kind": "info"
               },
               {
@@ -422,7 +422,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **Reset**.",
+                "action": "Click [Reset].",
                 "expected": "Back to 375, 768, 1024 and 1366.",
                 "kind": "pass"
               }
@@ -439,12 +439,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "In **Settings**, tick **Check widths under 1024 px as a phone or tablet**. Open the no-viewport page (link above) and run the check.",
+                "action": "In [Settings], tick [Check widths under 1024 px as a phone or tablet]. Open the no-viewport page (link above) and run the check.",
                 "kind": "info"
               },
               {
                 "action": "Open the 375px tab.",
-                "expected": "**Not mobile-ready** (serious): the page has no viewport tag, so a phone lays it out as a desktop page and shrinks it.",
+                "expected": "[Not mobile-ready] (serious): the page has no viewport tag, so a phone lays it out as a desktop page and shrinks it.",
                 "kind": "pass"
               }
             ]

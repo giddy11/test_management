@@ -69,12 +69,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click **Turn on** and allow access when Chrome asks.",
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click [Turn on] and allow access when Chrome asks.",
                 "kind": "info"
               },
               {
                 "action": "Look at the card in the popup.",
-                "expected": "It says **● Recording + replay** beside servicedesk4u-practice.onrender.com.",
+                "expected": "It says [● Recording + replay] beside servicedesk4u-practice.onrender.com.",
                 "kind": "pass"
               },
               {
@@ -88,8 +88,8 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the icon → **🔍 Inspect requests (developers)**.",
-                "expected": "A small window opens beside the page with **Network**, **Console** and **Timeline**. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
+                "action": "Click the icon → [🔍 Inspect requests (developers)].",
+                "expected": "A small window opens beside the page with [Network], [Console] and [Timeline]. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
                 "kind": "pass"
               }
             ]
@@ -105,12 +105,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "In card B click **Save customer**.",
+                "action": "In card B click [Save customer].",
                 "expected": "The page shows nothing: no \"Saved.\", no error. That's the bug you'll report.",
                 "kind": "pass"
               },
               {
-                "action": "Look at the inspector's **Network**.",
+                "action": "Look at the inspector's [Network].",
                 "expected": "A PUT /api/customers/12 marked failed, status 500.",
                 "kind": "pass"
               }
@@ -138,7 +138,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Close the report tab. Right-click the practice page → **ServiceDesk4u** → **Report a bug**.",
+                "action": "Close the report tab. Right-click the practice page → [ServiceDesk4u] → [Report a bug].",
                 "kind": "info"
               },
               {
@@ -147,7 +147,7 @@
                 "kind": "pass"
               },
               {
-                "action": "Close it. Click the icon → **🐞 Report a bug on this page**. Do the same with **📜** (the whole page).",
+                "action": "Close it. Click the icon → [🐞 Report a bug on this page]. Do the same with [📜] (the whole page).",
                 "kind": "info"
               },
               {
@@ -162,7 +162,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "On a report page, click **📷 Retake**, then **📜 Whole page**.",
+                "action": "On a report page, click [📷 Retake], then [📜 Whole page].",
                 "expected": "A new screenshot from the practice page's tab replaces the old one.",
                 "kind": "pass"
               }
@@ -179,7 +179,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Choose **Box** and draw around the **Save customer** button. Choose **Arrow** and point it at the empty space beside it.",
+                "action": "Choose [Box] and draw around the [Save customer] button. Choose [Arrow] and point it at the empty space beside it.",
                 "expected": "Both are drawn on the screenshot.",
                 "kind": "pass"
               }
@@ -190,7 +190,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Choose **Pen** and underline the button's label. Choose **Text** and type \"nothing happens\" next to it.",
+                "action": "Choose [Pen] and underline the button's label. Choose [Text] and type \"nothing happens\" next to it.",
                 "expected": "The line and the words appear.",
                 "kind": "pass"
               }
@@ -207,7 +207,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Choose **Hide** and drag it over the Email field (ada@example.com).",
+                "action": "Choose [Hide] and drag it over the Email field (ada@example.com).",
                 "expected": "The field is pixelated on the screenshot.",
                 "kind": "pass"
               },
@@ -229,8 +229,8 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **✨ Draft with AI**.",
-                "expected": "After a few seconds the title, Expected, Actual, **Evidence** and **Suggested investigation** are filled in.",
+                "action": "Click [✨ Draft with AI].",
+                "expected": "After a few seconds the title, Expected, Actual, [Evidence] and [Suggested investigation] are filled in.",
                 "kind": "pass"
               },
               {
@@ -251,7 +251,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Read **Evidence**.",
+                "action": "Read [Evidence].",
                 "expected": "It mentions the PUT /api/customers/12 request and its 500, and what the screenshot shows.",
                 "kind": "pass"
               },
@@ -267,7 +267,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Read **Suggested investigation**.",
+                "action": "Read [Suggested investigation].",
                 "expected": "It points at the failed request and the missing error message.",
                 "kind": "pass"
               },
@@ -289,7 +289,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **▶ Watch it first**.",
+                "action": "Click [▶ Watch it first].",
                 "expected": "A replay of the last moments plays, including your click on Save customer.",
                 "kind": "pass"
               }
@@ -300,7 +300,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Start the title with [TEST] and click **Create bug**.",
+                "action": "Start the title with [TEST] and click [Create bug].",
                 "kind": "info"
               },
               {
@@ -333,11 +333,11 @@
             "items": [
               {
                 "action": "Look at the attachments.",
-                "expected": "Three: the screenshot (with your box, arrow, pen, text and pixelated field), browser-log.txt (shown as **Inspect requests**) and session-replay.zip (shown as **Watch replay**).",
+                "expected": "Three: the screenshot (with your box, arrow, pen, text and pixelated field), browser-log.txt (shown as [Inspect requests]) and session-replay.zip (shown as [Watch replay]).",
                 "kind": "pass"
               },
               {
-                "action": "Click **Watch replay**.",
+                "action": "Click [Watch replay].",
                 "expected": "The replay plays the same moments.",
                 "kind": "pass"
               }

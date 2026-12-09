@@ -72,12 +72,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click **Turn on** and allow access when Chrome asks.",
+                "action": "Click the ServiceDesk4u icon in Chrome's toolbar. If the card says \"Record on this site?\" click [Turn on] and allow access when Chrome asks.",
                 "kind": "info"
               },
               {
                 "action": "Look at the card in the popup.",
-                "expected": "It says **● Recording + replay** beside servicedesk4u-practice.onrender.com.",
+                "expected": "It says [● Recording + replay] beside servicedesk4u-practice.onrender.com.",
                 "kind": "pass"
               },
               {
@@ -91,8 +91,8 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the icon → **🔍 Inspect requests (developers)**.",
-                "expected": "A small window opens beside the page with **Network**, **Console** and **Timeline**. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
+                "action": "Click the icon → [🔍 Inspect requests (developers)].",
+                "expected": "A small window opens beside the page with [Network], [Console] and [Timeline]. Keep it open while you test. Network already lists the page's files and the /api/ping polls.",
                 "kind": "pass"
               }
             ]
@@ -108,12 +108,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **Load profile (throws once)**, then **Save customer**.",
+                "action": "Click [Load profile (throws once)], then [Save customer].",
                 "expected": "Nothing visible happens for either.",
                 "kind": "pass"
               },
               {
-                "action": "Press Alt+Shift+B and click **✨ Draft with AI**.",
+                "action": "Press Alt+Shift+B and click [✨ Draft with AI].",
                 "expected": "The report page is filled in from the screenshot and the log.",
                 "kind": "pass"
               }
@@ -130,7 +130,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Find **Agent prompt** below Suggested investigation and open the list.",
+                "action": "Find [Agent prompt] below Suggested investigation and open the list.",
                 "expected": "Choices including Fix this responsive layout issue, Investigate this CSS conflict, Fix this broken user interaction, Fix this console error, Investigate this failed API request, Investigate this performance problem and Write a regression test for this bug.",
                 "kind": "pass"
               }
@@ -147,7 +147,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Pick **Investigate this failed API request**, click **🤖 Copy agent prompt** and paste into Notepad.",
+                "action": "Pick [Investigate this failed API request], click [🤖 Copy agent prompt] and paste into Notepad.",
                 "kind": "info"
               }
             ]
@@ -179,7 +179,7 @@
                 "kind": "blocked"
               },
               {
-                "action": "Look at the browser's own network list (F12 → Network) while you click **🤖 Copy agent prompt**.",
+                "action": "Look at the browser's own network list (F12 → Network) while you click [🤖 Copy agent prompt].",
                 "expected": "No new request is sent: the prompt is built on your computer and only copied.",
                 "kind": "blocked"
               }
@@ -196,7 +196,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **Open in VS Code** (allow Chrome to open VS Code if it asks).",
+                "action": "Click [Open in VS Code] (allow Chrome to open VS Code if it asks).",
                 "expected": "VS Code comes to the front and the ServiceDesk4u extension receives the prompt for its chat. It's also on the clipboard.",
                 "kind": "pass"
               }
@@ -213,7 +213,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "In the inspector's **Console**, click **🤖 Agent prompt** (or **🤖 Copy agent prompt**) on the Load profile error, and paste.",
+                "action": "In the inspector's [Console], click [🤖 Agent prompt] (or [🤖 Copy agent prompt]) on the Load profile error, and paste.",
                 "expected": "A Fix this console error prompt with the message and the original frames (src/practice.ts:23).",
                 "kind": "pass"
               }
@@ -224,7 +224,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click **✨ Explain** on the error, then copy the agent prompt again and paste it.",
+                "action": "Click [✨ Explain] on the error, then copy the agent prompt again and paste it.",
                 "kind": "info"
               },
               {
@@ -245,7 +245,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "On the report page, start the title with [TEST] and click **Create bug**. Open it in the web app.",
+                "action": "On the report page, start the title with [TEST] and click [Create bug]. Open it in the web app.",
                 "kind": "info"
               }
             ]
@@ -261,13 +261,13 @@
             "persona": "developer",
             "items": [
               {
-                "action": "On the bug click **Inspect requests**, open the failed request and click **Copy agent prompt**.",
+                "action": "On the bug click [Inspect requests], open the failed request and click [Copy agent prompt].",
                 "expected": "A message says the prompt was copied.",
                 "kind": "pass"
               },
               {
                 "action": "Open the arrow next to it.",
-                "expected": "The other kinds that fit, and **Open in VS Code**.",
+                "expected": "The other kinds that fit, and [Open in VS Code].",
                 "kind": "pass"
               }
             ]
@@ -277,7 +277,7 @@
             "persona": "developer",
             "items": [
               {
-                "action": "On the bug's own page find **Agent prompt** and copy **Write a regression test for this bug**.",
+                "action": "On the bug's own page find [Agent prompt] and copy [Write a regression test for this bug].",
                 "expected": "A prompt asking for a test that fails with the bug and passes once it is fixed.",
                 "kind": "pass"
               }
@@ -299,7 +299,7 @@
               },
               {
                 "action": "Look at the same button on the bug's page.",
-                "expected": "It's now **Review the fix**: a prompt asking the agent to check the change and what's around it for regressions.",
+                "expected": "It's now [Review the fix]: a prompt asking the agent to check the change and what's around it for regressions.",
                 "kind": "pass"
               },
               {

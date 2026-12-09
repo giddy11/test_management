@@ -14,7 +14,7 @@
     ]
   },
   "content": {
-    "intro": "Do this once, before any other guide in this set. You'll check that you can sign in, that the extension is up to date and signed in, and that the practice page and VS Code are ready. The practice page is the star of the other guides: every button on it does one known thing (throws an error, gets a 500 from the server, does nothing at all, breaks the layout on a phone), so you always know what the right answer is. It runs live, so you need no installs beyond the extensions. ✅ means it should work, 🚫 means the app should stop you or leave something out, and words in **bold** are exact button names.",
+    "intro": "Do this once, before any other guide in this set. You'll check that you can sign in, that the extension is up to date and signed in, and that the practice page and VS Code are ready. The practice page is the star of the other guides: every button on it does one known thing (throws an error, gets a 500 from the server, does nothing at all, breaks the layout on a phone), so you always know what the right answer is. It runs live, so you need no installs beyond the extensions. ✅ means it should work, 🚫 means the app should stop you or leave something out, and words in [square brackets] are the exact name of a button, tab or setting on screen.",
     "personas": [
       {
         "key": "tester",
@@ -86,7 +86,7 @@
                 "kind": "pass"
               },
               {
-                "action": "Look at the project's **Websites** list.",
+                "action": "Look at the project's [Websites] list.",
                 "expected": "It includes servicedesk4u-practice.onrender.com. If it doesn't and you are a team lead, add it; otherwise ask a team lead. That's how the extension picks this project on the practice page.",
                 "kind": "pass"
               }
@@ -103,7 +103,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Open chrome://extensions. If ServiceDesk4u isn't there, install it from the Chrome Web Store, or from the team's build: turn on **Developer mode**, click **Load unpacked** and choose the chrome-extension/dist folder of this repository.",
+                "action": "Open chrome://extensions. If ServiceDesk4u isn't there, install it from the Chrome Web Store, or from the team's build: turn on [Developer mode], click [Load unpacked] and choose the chrome-extension/dist folder of this repository.",
                 "kind": "info"
               }
             ]
@@ -114,7 +114,7 @@
             "items": [
               {
                 "action": "Look at the ServiceDesk4u card.",
-                "expected": "Version 0.3.5 or newer. If it's older, update it (Web Store: **Update**; team build: click the reload arrow on its card).",
+                "expected": "Version 0.3.5 or newer. If it's older, update it (Web Store: [Update]; team build: click the reload arrow on its card).",
                 "kind": "pass"
               },
               {
@@ -149,8 +149,8 @@
                 "kind": "info"
               },
               {
-                "action": "Sign in with your email and password, or click **Sign in with the ServiceDesk4u website** (use that for Google sign-in).",
-                "expected": "The popup shows your email with **Sign out**, and **🐞 Report a bug on this page**.",
+                "action": "Sign in with your email and password, or click [Sign in with the ServiceDesk4u website] (use that for Google sign-in).",
+                "expected": "The popup shows your email with [Sign out], and [🐞 Report a bug on this page].",
                 "kind": "pass"
               },
               {
@@ -197,8 +197,8 @@
                 "kind": "info"
               },
               {
-                "action": "In the card, click **Turn on** next to \"Record on this site?\" and allow access when Chrome asks.",
-                "expected": "The card shows **● Recording + replay** and servicedesk4u-practice.onrender.com, with \"0 errors · 0 failed requests\".",
+                "action": "In the card, click [Turn on] next to \"Record on this site?\" and allow access when Chrome asks.",
+                "expected": "The card shows [● Recording + replay] and servicedesk4u-practice.onrender.com, with \"0 errors · 0 failed requests\".",
                 "kind": "pass"
               },
               {
@@ -206,9 +206,18 @@
                 "kind": "info"
               },
               {
-                "action": "Click **Load profile (throws once)** in card A, then the icon again.",
-                "expected": "The card now says \"1 error\" (a counter; it changes as you use the page).",
+                "action": "Click [Load profile (throws once)] in card A. Wait two seconds, then click the icon again.",
+                "expected": "The card now says \"1 error\", and under it a red box \"Latest error\" with the message: TypeError: Cannot read properties of null (reading 'email'). The numbers and the message update each time you open the popup.",
                 "kind": "pass"
+              },
+              {
+                "action": "Click \"See it with its stack in the inspector →\" in that red box.",
+                "expected": "The inspector opens (the next step looks at it) with the same error and its stack frames.",
+                "kind": "pass"
+              },
+              {
+                "action": "If it still says 0 errors, reload the practice page (F5), click [Load profile (throws once)] once more and open the icon again. Recording only sees pages loaded after you turned it on.",
+                "kind": "info"
               }
             ]
           }
@@ -223,12 +232,12 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the icon → **🔍 Inspect requests (developers)**.",
-                "expected": "A window opens with **Network**, **Console** and **Timeline**. Network lists the page's files and the /api/ping polls.",
+                "action": "Click the icon → [🔍 Inspect requests (developers)].",
+                "expected": "A window opens with [Network], [Console] and [Timeline]. Network lists the page's files and the /api/ping polls.",
                 "kind": "pass"
               },
               {
-                "action": "Open **Console**.",
+                "action": "Open [Console].",
                 "expected": "The error you just caused: Cannot read properties of null (reading 'email').",
                 "kind": "pass"
               }
@@ -246,7 +255,7 @@
             "persona": "tester",
             "items": [
               {
-                "action": "Click the icon → **Sign out**.",
+                "action": "Click the icon → [Sign out].",
                 "kind": "info"
               },
               {
@@ -255,12 +264,12 @@
                 "kind": "pass"
               },
               {
-                "action": "Click **Report without an account**.",
+                "action": "Click [Report without an account].",
                 "kind": "info"
               },
               {
                 "action": "Look at the popup again.",
-                "expected": "\"Tell the app's team\" with **🐞 Something's broken on this page**, **💡 An idea**, **😟 A complaint**, **🎫 My tickets** and **🔍 Inspect requests (developers)**.",
+                "expected": "\"Tell the app's team\" with [🐞 Something's broken on this page], [💡 An idea], [😟 A complaint], [🎫 My tickets] and [🔍 Inspect requests (developers)].",
                 "kind": "pass"
               }
             ]
@@ -270,22 +279,22 @@
             "persona": "tester",
             "items": [
               {
-                "action": "On the practice page click **🔍 Inspect requests (developers)**.",
+                "action": "On the practice page click [🔍 Inspect requests (developers)].",
                 "expected": "The inspector opens: Network and Console work like before.",
                 "kind": "pass"
               },
               {
-                "action": "Open **Console** and look under the error.",
-                "expected": "\"Sign in from the extension's icon to have AI explain this error.\" instead of **✨ Explain**.",
+                "action": "Open [Console] and look under the error.",
+                "expected": "\"Sign in from the extension's icon to have AI explain this error.\" instead of [✨ Explain].",
                 "kind": "pass"
               },
               {
-                "action": "Open **Network**, then a request.",
+                "action": "Open [Network], then a request.",
                 "expected": "\"Sign in from the extension's icon to have AI explain failures.\"",
                 "kind": "pass"
               },
               {
-                "action": "Click the icon → **On the team? Sign in** and sign in again before the next step.",
+                "action": "Click the icon → [On the team? Sign in] and sign in again before the next step.",
                 "kind": "info"
               }
             ]
@@ -301,7 +310,7 @@
             "persona": "developer",
             "items": [
               {
-                "action": "In VS Code install or update the ServiceDesk4u extension (Extensions view, or **Install from VSIX** from the team's file), and sign in.",
+                "action": "In VS Code install or update the ServiceDesk4u extension (Extensions view, or [Install from VSIX] from the team's file), and sign in.",
                 "kind": "info"
               },
               {
@@ -310,7 +319,7 @@
                 "kind": "pass"
               },
               {
-                "action": "On the project's page in the web app, look at **Repositories**.",
+                "action": "On the project's page in the web app, look at [Repositories].",
                 "expected": "This repository's git remote is listed. If it isn't and you are a team lead, add it; it's how stack frames open the right folder.",
                 "kind": "pass"
               }
@@ -326,7 +335,7 @@
             "title": "9.1 Know where problems go",
             "items": [
               {
-                "action": "When a line in any guide doesn't match, tick **Issue** on it in the guide and write what happened, with the details listed under \"How to report an issue\" at the end of the guide.",
+                "action": "When a line in any guide doesn't match, tick [Issue] on it in the guide and write what happened, with the details listed under \"How to report an issue\" at the end of the guide.",
                 "kind": "info"
               }
             ]

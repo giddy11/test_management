@@ -12,6 +12,7 @@ export interface SiteStatus {
   enabled: boolean; // recording is on for this site
   everywhere: boolean; // ...because it's on for every site
   counts: { errors: number; failedRequests: number; steps: number };
+  lastError?: string; // the latest console error's message (first line), so the popup says what it was and not only how many
   replay: boolean; // a session replay is being kept on this tab
   replaySeconds: number; // how much of it, from the first moment kept to the last (0: none yet)
 }
