@@ -19,6 +19,20 @@ export function useWhatsAppMessages(type: DraftItemType, id: string) {
   })
 }
 
+// Who an admin or lead can message about this item. Fetched when the picker opens
+// (`enabled`), so nobody's number is loaded until it's actually wanted.
+export function useWhatsAppRecipients(type: DraftItemType, id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...WHATSAPP_MESSAGES_KEY, "recipients", type, id],
+    queryFn: async () => {
+      const res = await WhatsAppMessageEndpoints.recipients(type, id)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
+      return res.data
+    },
+    enabled: enabled && Boolean(id),
+  })
+}
+
 // Called as WhatsApp opens, so it must never get in the way: the caller fires it
 // and moves on, and a failure just means that one message isn't counted.
 export function useRecordWhatsAppMessage() {

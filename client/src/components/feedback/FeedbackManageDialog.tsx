@@ -430,7 +430,7 @@ export function FeedbackManageDialog({
           {(canMove || (canReassign && draftItem)) && (
             <div className="flex flex-wrap gap-2 sm:mr-auto">
               {/* Admins and leads can message anyone on the project, e.g. before it's assigned. */}
-              {canReassign && draftItem && <WhatsAppTeammate members={projectMembers} item={draftItem} />}
+              {canReassign && draftItem && <WhatsAppTeammate item={draftItem} />}
               {canMove && (
                 <Button variant="outline" onClick={() => setMoveOpen(true)} data-cy="feedback-move">
                   <ArrowRightLeft className="mr-1 size-4" /> Move to another project

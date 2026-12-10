@@ -11,6 +11,7 @@ const { WhatsappMessageController } = require("../controllers/whatsappMessage.co
 const REASON = "WhatsApp messages about an item — decided by role in the project";
 
 router.get("/", authMiddleware, requireProjectAccess(REASON), validate(fetchHistorySchema), WhatsappMessageController.history);
+router.get("/recipients", authMiddleware, requireProjectAccess(REASON), validate(fetchHistorySchema), WhatsappMessageController.recipients);
 router.post("/", authMiddleware, requireProjectAccess(REASON), validate(recordMessageSchema), WhatsappMessageController.record);
 
 module.exports = router;

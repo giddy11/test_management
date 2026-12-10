@@ -18,7 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useAuth } from "@/contexts/AuthContext"
-import { useRecordWhatsAppMessage } from "@/hooks/useWhatsAppMessages"
+import { useRecordWhatsAppMessage, useWhatsAppRecipients } from "@/hooks/useWhatsAppMessages"
 import {
   DRAFT_PURPOSES,
   buildWhatsAppDraft,
@@ -27,7 +27,7 @@ import {
   type DraftItem,
   type DraftPurpose,
 } from "@/lib/whatsappDraft"
-import type { ProjectMember } from "@/types/project.types"
+import type { WhatsAppRecipient } from "@/types/whatsappMessage.types"
 
 interface PanelProps {
   name: string
@@ -204,22 +204,26 @@ export function WhatsAppContact({ name, phone, role, item, userId, deactivated, 
 }
 
 interface TeammateProps {
-  /** The project's members — anyone on it can be picked. */
-  members: ProjectMember[]
   item: DraftItem
+}
+
+const ROLE_SUFFIX: Record<WhatsAppRecipient["role"], string> = {
+  admin: " · admin",
+  team_lead: " · team lead",
+  member: "",
+  viewer: "",
 }
 
 /**
  * A button for admins and team leads: message anyone on the project about this
  * item, including before it is assigned to anyone. Not shown to other members.
+ * The list comes from the server because it must include administrators, who can
+ * open every project without being one of its members.
  */
-export function WhatsAppTeammate({ members, item }: TeammateProps) {
-  const { user } = useAuth()
+export function WhatsAppTeammate({ item }: TeammateProps) {
   const [open, setOpen] = useState(false)
   const [memberId, setMemberId] = useState("")
-
-  // You don't message yourself.
-  const others = members.filter((m) => m.id !== user?.id)
+  const { data: others = [], isLoading, isError, refetch } = useWhatsAppRecipients(item.ref.type, item.ref.id, open)
   const member = others.find((m) => m.id === memberId)
 
   return (
@@ -236,7 +240,16 @@ export function WhatsAppTeammate({ members, item }: TeammateProps) {
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(26rem,calc(100vw-2rem))] space-y-3" data-cy="whatsapp-teammate-popover">
-        {others.length === 0 ? (
+        {isLoading ? (
+          <p className="text-sm text-muted-foreground" data-cy="whatsapp-teammate-loading">Loading the team…</p>
+        ) : isError ? (
+          <div className="space-y-2" data-cy="whatsapp-teammate-error">
+            <p className="text-sm text-destructive">Couldn't load who is on this project.</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : others.length === 0 ? (
           <p className="text-sm text-muted-foreground">There is nobody else on this project to message yet.</p>
         ) : (
           <>
@@ -250,7 +263,7 @@ export function WhatsAppTeammate({ members, item }: TeammateProps) {
                   {others.map((m) => (
                     <SelectItem key={m.id} value={m.id}>
                       {m.name}
-                      {m.role === "team_lead" ? " · team lead" : ""}
+                      {ROLE_SUFFIX[m.role]}
                       {m.phoneNumber ? "" : " · no number"}
                     </SelectItem>
                   ))}

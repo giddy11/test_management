@@ -19,6 +19,15 @@ export interface WhatsAppHistory {
   recent: WhatsAppMessageEntry[]
 }
 
+// Someone an admin or lead can message about an item: the project's members plus
+// administrators, who reach every project without being listed as members.
+export interface WhatsAppRecipient {
+  id: string
+  name: string
+  phoneNumber: string | null
+  role: "admin" | "team_lead" | "member" | "viewer"
+}
+
 // POST /whatsapp-messages — the recipient is a teammate (recipientUserId) or, on a
 // ticket, the customer (recipientName).
 export interface RecordWhatsAppMessagePayload {

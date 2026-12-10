@@ -14,7 +14,9 @@ import { ProjectService } from "../../project/services/project.service";
 import type { Actor } from "../../../shared/types/actor";
 
 const { AppError } = require("../../../shared/errors/AppError");
+const { UserRole } = require("../../../config/constants");
 const { AuthRepository } = require("../../auth/repositories/auth.repository");
+const { AccessRepository } = require("../../access/repositories/access.repository");
 
 const RECENT_LIMIT = 10;
 const MAX_NAME_LENGTH = 120;
@@ -44,6 +46,17 @@ export interface WhatsappHistoryResponse {
   }[];
 }
 
+// Who is on the project, in the order the picker shows them.
+export type RecipientRole = "admin" | "team_lead" | "member" | "viewer";
+const ROLE_RANK: Record<RecipientRole, number> = { admin: 0, team_lead: 1, member: 2, viewer: 3 };
+
+export interface WhatsappRecipient {
+  id: string;
+  name: string;
+  phoneNumber: string | null;
+  role: RecipientRole;
+}
+
 const fullName = (u: { firstName?: string | null; lastName?: string | null }) =>
   [u.firstName, u.lastName].filter(Boolean).join(" ");
 
@@ -54,7 +67,8 @@ export class WhatsappMessageService {
     private repo: WhatsappMessageRepository = WhatsappMessageRepository.Instance,
     private linkRepo: TicketLinkRepository = TicketLinkRepository.Instance,
     private projectService: ProjectService = ProjectService.Instance,
-    private authRepo: any = AuthRepository.Instance
+    private authRepo: any = AuthRepository.Instance,
+    private accessRepo: any = AccessRepository.Instance
   ) {}
 
   // The item, 404 if it is gone or not visible (a ticket still in a client
@@ -83,6 +97,51 @@ export class WhatsappMessageService {
         createdAt: r.createdAt,
       })),
     };
+  }
+
+  // Everyone an admin or team lead can message about this item: the project's
+  // members PLUS whoever sees every project in the organisation (administrators
+  // aren't listed as members — they simply have access to all of them).
+  // Limited to people who manage the project, since it hands out phone numbers.
+  async getRecipients(actor: Actor, key: WhatsappItemKey): Promise<WhatsappRecipient[]> {
+    const { ref, project } = await this.getAccessibleItem(actor, key);
+    await this.projectService.assertCanManageProject(actor, ref.projectId);
+
+    const memberRole = new Map<string, string>();
+    for (const m of project.memberships ?? []) memberRole.set(m.userId, m.role);
+    const orgWide: string[] = project.organizationId
+      ? await this.accessRepo.userIdsWithPermission(project.organizationId, "project.readall")
+      : [];
+
+    const ids = [...new Set([...memberRole.keys(), ...orgWide])].filter((id) => id !== actor.id);
+    if (ids.length === 0) return [];
+    const orgWideSet = new Set(orgWide);
+
+    const users: any[] = await this.authRepo.findUsersByIds(ids);
+    return users
+      // Accounts that are gone, belong to another organisation, or are a customer's
+      // IT supporter are never offered.
+      .filter(
+        (u) =>
+          !u.deletedAt &&
+          u.organizationId === project.organizationId &&
+          u.role !== UserRole.IT_SUPPORT &&
+          !u.clientCompanyId
+      )
+      .map((u): WhatsappRecipient => {
+        const role: RecipientRole =
+          u.role === UserRole.ADMIN || u.role === UserRole.SUPERADMIN
+            ? "admin"
+            : memberRole.get(u.id) === "team_lead"
+              ? "team_lead"
+              : memberRole.has(u.id)
+                ? "member"
+                : orgWideSet.has(u.id)
+                  ? "viewer"
+                  : "member";
+        return { id: u.id, name: fullName(u) || u.email, phoneNumber: u.phoneNumber ?? null, role };
+      })
+      .sort((a, b) => ROLE_RANK[a.role] - ROLE_RANK[b.role] || a.name.localeCompare(b.name));
   }
 
   async record(actor: Actor, input: RecordMessageInput): Promise<void> {

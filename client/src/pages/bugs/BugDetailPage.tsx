@@ -165,7 +165,7 @@ export default function BugDetailPage() {
 
         <div className="flex flex-wrap gap-2">
           {/* Admins and leads can message anyone on the project, e.g. before it's assigned. */}
-          {canManage && <WhatsAppTeammate members={project?.members ?? []} item={draftItem} />}
+          {canManage && <WhatsAppTeammate item={draftItem} />}
           <Button variant="outline" onClick={handleShare} data-cy="bug-share">
             <Share2 className="mr-1 size-4" /> Share
           </Button>

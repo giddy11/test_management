@@ -14,6 +14,17 @@ class WhatsappMessageController {
     }
   }
 
+  // GET /whatsapp-messages/recipients?type=&id= — who can be messaged about this item.
+  static async recipients(req, res, next) {
+    try {
+      const { type, id } = req.validated.query;
+      const data = await WhatsappMessageService.Instance.getRecipients(req.user, { type, id });
+      res.status(200).json(ApiResponse.ok("Recipients fetched", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   // POST /whatsapp-messages
   static async record(req, res, next) {
     try {
