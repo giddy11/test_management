@@ -27,11 +27,12 @@ import { AssignDialog } from "@/components/testmgmt/AssignDialog"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { InlineLoader } from "@/components/shared/PageLoader"
 import { PriorityBadge, CaseStatusBadge, ResultBadge } from "@/components/shared/StatusBadge"
+import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { PresenceDot } from "@/components/shared/PresenceDot"
 import { useSuite } from "@/hooks/useSuites"
 import { useCases, useDeleteCase, useBulkDeleteCases } from "@/hooks/useCases"
 import { useExportSuite } from "@/hooks/useExport"
-import { useCanManageProject } from "@/hooks/useProjects"
+import { useCanManageProject, useProject } from "@/hooks/useProjects"
 import { useDebounce } from "@/hooks/useDebounce"
 import { TC_PRIORITIES, TC_STATUSES, RESULT_STATUSES, RESULT_META, type TcPriority, type TcStatus, type ResultStatus } from "@/lib/enums"
 import type { TestCase } from "@/types/testMgmt.types"
@@ -41,6 +42,7 @@ export default function SuiteDetailPage() {
   const navigate = useNavigate()
   const canManage = useCanManageProject(projectId)
 
+  const { data: project } = useProject(projectId)
   const { data: suite } = useSuite(suiteId)
 
   // filters + pagination
@@ -108,9 +110,12 @@ export default function SuiteDetailPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link to={`/projects/${projectId}?tab=suites`} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-            <ChevronLeft className="size-4" /> Back to project
+            <ChevronLeft className="size-4" /> {project?.name ? `Back to ${project.name}` : "Back to project"}
           </Link>
-          <h1 className="text-2xl font-semibold tracking-tight">{suite?.name ?? "Suite"}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <ProjectBadge name={project?.name} to={`/projects/${projectId}?tab=suites`} />
+            <h1 className="text-2xl font-semibold tracking-tight">{suite?.name ?? "Suite"}</h1>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {cases.length > 0 && (

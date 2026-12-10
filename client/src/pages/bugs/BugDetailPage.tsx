@@ -8,6 +8,7 @@ import { Separator } from "@/components/ui/separator"
 import { PageLoader } from "@/components/shared/PageLoader"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { BugSeverityBadge, BugPriorityBadge, BugStatusBadge } from "@/components/shared/StatusBadge"
+import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { BugManageDialog } from "@/components/bugs/BugManageDialog"
 import { BugFormDialog } from "@/components/bugs/BugFormDialog"
 import { BugAttachmentsSection } from "@/components/bugs/BugAttachmentsSection"
@@ -86,12 +87,13 @@ export default function BugDetailPage() {
   return (
     <div className="space-y-6">
       <Link to={`/projects/${projectId}?tab=bugs`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ChevronLeft className="size-4" /> Back to project
+        <ChevronLeft className="size-4" /> {project?.name ? `Back to ${project.name}` : "Back to project"}
       </Link>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
+            <ProjectBadge name={project?.name} to={`/projects/${projectId}?tab=bugs`} />
             <span className="font-mono text-xs text-muted-foreground">{bug.referenceCode}</span>
             <h1 className="text-2xl font-semibold tracking-tight">{bug.title}</h1>
             <BugStatusBadge value={bug.status} />

@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { PageLoader } from "@/components/shared/PageLoader"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
+import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { GuideStatusBadge } from "@/components/testGuides/GuidesTab"
 import { GuideCheckCard, RETEST_STATUSES } from "@/components/testGuides/GuideCheckCard"
 import { GuideEditor } from "@/components/testGuides/GuideEditor"
@@ -14,6 +15,7 @@ import { GuideTestersPanel } from "@/components/testGuides/GuideTestersPanel"
 import { DueBadge, scopeText } from "@/components/testGuides/assignment"
 import { useAuth } from "@/contexts/AuthContext"
 import { useBugsByIds } from "@/hooks/useBugs"
+import { useProject } from "@/hooks/useProjects"
 import {
   useDeleteTestGuide,
   useGuideProgress,
@@ -35,6 +37,7 @@ function Heading({ children }: { children: React.ReactNode }) {
 export default function TestGuidePage() {
   const { projectId = "", guideId = "" } = useParams()
   const navigate = useNavigate()
+  const { data: project } = useProject(projectId)
   const { data: guide, isLoading, error } = useTestGuide(guideId)
   const setStatus = useSetGuideStatus(guideId)
   const update = useUpdateTestGuide(guideId)
@@ -110,11 +113,12 @@ export default function TestGuidePage() {
           to={`/projects/${projectId}?tab=guides`}
           className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
-          <ChevronLeft className="size-4" /> Back to project
+          <ChevronLeft className="size-4" /> {project?.name ? `Back to ${project.name}` : "Back to project"}
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
+              <ProjectBadge name={project?.name} to={`/projects/${projectId}?tab=guides`} />
               <h1 className="text-2xl font-bold" data-cy="guide-title-heading">{guide.title}</h1>
               <GuideStatusBadge status={guide.status} />
             </div>

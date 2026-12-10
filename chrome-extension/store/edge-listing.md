@@ -5,7 +5,7 @@ page by page. The images are in `store/out/edge/` (`node store/render.mjs edge` 
 
 ## Packages
 
-Upload `servicedesk4u-chrome-0.3.5.zip` (from `npm run package`). It's the same zip the Chrome Web Store takes:
+Upload `servicedesk4u-chrome-0.3.6.zip` (from `npm run package`). It's the same zip the Chrome Web Store takes:
 Edge runs Chrome extensions as they are.
 
 ## Availability
@@ -136,7 +136,7 @@ How to try it:
 4. Open the side panel (icon > "Side panel"). The Explore tab starts an exploratory testing session or records a flow as a test case.
 5. Recording (steps, console errors and the replay) is optional and per site: in the popup, click "Record on <site>". Edge asks for access to that one site only.
 
-Permissions: activeTab takes the screenshot when you click. Site access is optional and requested only when you turn recording on or run a test case with AI: for one site at a time, or for all sites if you choose "Every site" to record everywhere. "All sites" is also requested if you turn on "Screenshots on any site" in Settings, or let the AI see screenshots when you run a test case with AI. All code, including axe-core, is in the package; the API returns data only. "Run with AI" (side panel > Runs > a test case) gets each next action from the API as data, such as "click element 4" or "type this text into element 2", and carries it out with the extension's own packaged code, on the one tab and site the tester started it on.
+Permissions: activeTab takes the screenshot when you click. Site access is optional and requested only when you turn recording on or run a test case with AI: for one site at a time, or for all sites if you choose "Every site" to record everywhere. "All sites" is also requested if you turn on "Screenshots on any site" in Settings, or let the AI see screenshots when you run a test case with AI. All code, including axe-core, is in the package; the API returns data only. "Run with AI" (side panel > Runs > a test case) gets each next action from the API as data, such as "click element 4" or "type this text into element 2", and carries it out with the extension's own packaged code, on the one tab and site the tester started it on. The debugger permission is used only by the responsive layout check (right-click or popup), to show the page at other widths and screenshot it: it is attached only to the tab the check was started on, and only while the check runs or the tester is viewing the page at one of those widths.
 ```
 
 Change "Demo" in step 2 to the name of the project you give the account.

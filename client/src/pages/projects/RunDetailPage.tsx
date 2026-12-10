@@ -15,18 +15,20 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { SummaryBar } from "@/components/shared/SummaryBar"
+import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { ResultRow } from "@/components/testmgmt/ResultRow"
 import { PageLoader } from "@/components/shared/PageLoader"
 import { useRun, useResults, useUpdateRun, useBulkRecordResults } from "@/hooks/useRuns"
 import { RESULT_STATUSES, RESULT_META, type ResultStatus } from "@/lib/enums"
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
-import { useCanManageProject } from "@/hooks/useProjects"
+import { useCanManageProject, useProject } from "@/hooks/useProjects"
 import { useDebounce } from "@/hooks/useDebounce"
 
 export default function RunDetailPage() {
   const { projectId = "", runId = "" } = useParams()
   const canManage = useCanManageProject(projectId)
+  const { data: project } = useProject(projectId)
   const { data: run, isLoading } = useRun(runId)
   const [page, setPage] = useState(1)
   const [searchInput, setSearchInput] = useState("")
@@ -116,9 +118,10 @@ export default function RunDetailPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link to={`/projects/${projectId}?tab=runs`} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-            <ChevronLeft className="size-4" /> Back to project
+            <ChevronLeft className="size-4" /> {project?.name ? `Back to ${project.name}` : "Back to project"}
           </Link>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <ProjectBadge name={project?.name} to={`/projects/${projectId}?tab=runs`} />
             {editingName ? (
               <form
                 className="flex flex-wrap items-center gap-2"

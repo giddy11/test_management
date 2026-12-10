@@ -103,12 +103,8 @@ export class FeedbackRepository {
     if (projectId) {
       qb.andWhere("fb.project_id = :projectId", { projectId }); // indexed
     } else if (!clientCompanyId) {
-      // Global (cross-project) mode — join the project for name + org scoping.
-      // The join condition is what withPeople()'s withDeleted() would otherwise
-      // drop; without it this filter would also change which tickets are listed.
-      qb.leftJoinAndSelect("fb.project", "project", "project.deletedAt IS NULL").andWhere(
-        "project.deleted_at IS NULL"
-      );
+      // Global (cross-project) mode — hide tickets from deleted projects and scope by org/membership.
+      qb.andWhere("project.id IS NOT NULL").andWhere("project.deleted_at IS NULL");
       if (organizationId) {
         qb.andWhere("project.organization_id = :organizationId", { organizationId }); // indexed
       }
@@ -190,6 +186,8 @@ export class FeedbackRepository {
   private withPeople() {
     return this.repo
       .createQueryBuilder("fb")
+      // Explicit deletedAt check because withDeleted() below disables TypeORM's automatic filter.
+      .leftJoinAndSelect("fb.project", "project", "project.deletedAt IS NULL")
       .leftJoinAndSelect("fb.attachments", "attachment")
       .leftJoinAndSelect("fb.clientCompany", "clientCompany")
       .withDeleted()

@@ -25,8 +25,10 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useFeedbackHistory, useManageFeedback } from "@/hooks/useFeedback"
+import { useProject } from "@/hooks/useProjects"
 import { useAuth } from "@/contexts/AuthContext"
 import { withSelfAssignable } from "@/lib/projectAssignees"
+import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline"
 import { TicketCommentThread } from "@/components/feedback/TicketCommentThread"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
@@ -44,11 +46,13 @@ import { LinkedText } from "@/components/shared/LinkedText"
 
 export function FeedbackManageDialog({
   feedback,
+  projectName,
   members: projectMembers,
   canReassign,
   onOpenChange,
 }: {
   feedback: Feedback | null
+  projectName?: string | null
   members: ProjectMember[]
   canReassign: boolean
   onOpenChange: (open: boolean) => void
@@ -56,6 +60,10 @@ export function FeedbackManageDialog({
   const manage = useManageFeedback()
   const { user, can } = useAuth()
   const members = withSelfAssignable(projectMembers, user, can("project.manageall"))
+  const { data: fallbackProject } = useProject(
+    feedback && !projectName && !feedback.projectName ? feedback.projectId : ""
+  )
+  const resolvedProjectName = projectName ?? feedback?.projectName ?? fallbackProject?.name ?? null
   const { data: history = [] } = useFeedbackHistory(feedback?.id ?? "", Boolean(feedback))
   const [status, setStatus] = useState<FeedbackStatus | "">("")
   const [assigneeIds, setAssigneeIds] = useState<Set<string>>(new Set())
@@ -138,7 +146,14 @@ export function FeedbackManageDialog({
     <Dialog open={Boolean(feedback)} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>Manage ticket{feedback && ` ${feedback.ticketCode}`}</DialogTitle>
+          <DialogTitle className="flex flex-wrap items-center gap-2">
+            <span>Manage ticket{feedback && ` ${feedback.ticketCode}`}</span>
+            <ProjectBadge
+              name={resolvedProjectName}
+              to={feedback ? `/projects/${feedback.projectId}?tab=feedback` : undefined}
+              onClick={() => onOpenChange(false)}
+            />
+          </DialogTitle>
           <DialogDescription>
             {feedback?.title} — from {feedback?.submitterName}
             {feedback?.submitterPhone && <> · {feedback.submitterPhone}</>}

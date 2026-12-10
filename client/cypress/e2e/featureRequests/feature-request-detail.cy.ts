@@ -85,6 +85,8 @@ describe("Feature request detail (admin)", () => {
   })
 
   it("renders the request with status and submitter", () => {
+    cy.contains("Back to Apollo").should("be.visible")
+    cy.dataCy("project-badge").should("contain", "Apollo")
     cy.contains("h1", "Dark mode for reports").should("be.visible")
     cy.contains("Under Review").should("be.visible")
     cy.contains("Submitted by Uche Tester").should("be.visible")

@@ -25,7 +25,7 @@ New in v4:
 - **Run a test case with AI.** In the Runs tab, **🤖 Run with AI** has an AI agent carry out the case on the page in front of you, clicking, typing and choosing like a tester, and say whether it passed. You watch it work, it asks before anything that can't be undone, and you decide whether to save its verdict. See [Running a case with AI](#running-a-case-with-ai).
 - **Responsive layout check.** One click shows the page at 375, 768, 1024 and 1366 px wide, without you resizing the window, and reports which widths have problems: sideways scrolling, elements spilling out of their containers, text cut off or wrapping, buttons that are off-screen, cut off or covered, controls overlapping each other, menus that break and parts of the page that disappear. Each problem is outlined on that width's screenshot and can be filed as a bug like an accessibility rule. See [Responsive layout check](#responsive-layout-check). **It adds the `debugger` permission**, so after updating, Chrome asks people to accept it before it turns the extension back on.
 
-**Status:** v0.3.5. 0.3.4 is published in the Chrome Web Store. 0.3.5 is the next upload, to both stores, and has everything since 0.3.0:
+**Status:** v0.3.6, the next upload to both stores. 0.3.4 was published in the Chrome Web Store. It has everything since 0.3.0:
 - Microsoft Edge (see [Microsoft Edge](#microsoft-edge)).
 - **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first. It waits up to 3 minutes for each action and shows the wait.
 - The session replay from the moment recording was turned on (surviving page loads, reset when the site is turned off), and response bodies in the browser log.
@@ -36,6 +36,7 @@ New in v4:
 - **New in 0.3.3:** a session's video no longer stays pinned over the page (a time clicked further down the timeline plays it small in the corner), and long text stays inside the ticket, run and guide cards.
 - **New in 0.3.4:** the browser log also keeps what each request sent, with sensitive fields hidden.
 - **0.3.5:** the same code as 0.3.4 under a new version number.
+- **New in 0.3.6:** the developer inspector (each request's sent and returned bodies, live, with **Explain this failure**), interaction tracing, and the responsive layout check, which **adds the `debugger` permission**.
 
 (Versions 0.4.0–0.4.2 were built while this was in progress but never uploaded; the numbering went back to 0.3.1 so the stores get the next number after 0.3.0.)
 

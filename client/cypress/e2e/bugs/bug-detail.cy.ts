@@ -64,6 +64,8 @@ describe("Bug detail (admin)", () => {
   beforeEach(() => openBug("admin"))
 
   it("renders the bug report in full", () => {
+    cy.contains("Back to Apollo").should("be.visible")
+    cy.dataCy("project-badge").should("contain", "Apollo")
     cy.contains("h1", "Login button unresponsive on Safari").should("be.visible")
     cy.contains("Open").should("be.visible")
     cy.contains("Major").should("be.visible")

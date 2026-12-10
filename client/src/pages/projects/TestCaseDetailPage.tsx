@@ -1,18 +1,22 @@
 import { Link, useParams } from "react-router-dom"
-import { ChevronLeft } from "lucide-react"
+import { ChevronLeft, Layers } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { PriorityBadge, CaseStatusBadge } from "@/components/shared/StatusBadge"
+import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { AttachmentsSection } from "@/components/testmgmt/AttachmentsSection"
 import { CaseNotesSection, RunNotesSection } from "@/components/testmgmt/CaseNotesSection"
 import { PageLoader } from "@/components/shared/PageLoader"
 import { useCase } from "@/hooks/useCases"
-import { useCanManageProject } from "@/hooks/useProjects"
+import { useSuite } from "@/hooks/useSuites"
+import { useCanManageProject, useProject } from "@/hooks/useProjects"
 import { LinkedText } from "@/components/shared/LinkedText"
 export default function TestCaseDetailPage() {
   const { projectId = "", suiteId = "", caseId = "" } = useParams()
   const canManageProject = useCanManageProject(projectId)
+  const { data: project } = useProject(projectId)
+  const { data: suite } = useSuite(suiteId)
   const { data: tc, isLoading } = useCase(caseId)
 
   if (isLoading) return <PageLoader />
@@ -24,7 +28,16 @@ export default function TestCaseDetailPage() {
         <Link to={`/projects/${projectId}/suites/${suiteId}`} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ChevronLeft className="size-4" /> Back to suite
         </Link>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <ProjectBadge name={project?.name} to={`/projects/${projectId}?tab=suites`} />
+          {suite?.name && (
+            <Link to={`/projects/${projectId}/suites/${suiteId}`} className="inline-flex max-w-full">
+              <Badge variant="outline" className="gap-1 text-muted-foreground hover:bg-accent" data-cy="suite-badge">
+                <Layers className="size-3 shrink-0" />
+                <span className="truncate">{suite.name}</span>
+              </Badge>
+            </Link>
+          )}
           <h1 className="text-2xl font-semibold tracking-tight">{tc.title}</h1>
           <PriorityBadge value={tc.priority} />
           <CaseStatusBadge value={tc.status} />

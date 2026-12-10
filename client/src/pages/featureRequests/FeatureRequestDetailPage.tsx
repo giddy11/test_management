@@ -8,6 +8,7 @@ import { Separator } from "@/components/ui/separator"
 import { PageLoader } from "@/components/shared/PageLoader"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { FeatureRequestStatusBadge } from "@/components/shared/StatusBadge"
+import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { VoteButton } from "@/components/featureRequests/VoteButton"
 import { StatusUpdateDialog } from "@/components/featureRequests/StatusUpdateDialog"
 import { FeatureRequestFormDialog } from "@/components/featureRequests/FeatureRequestFormDialog"
@@ -75,7 +76,7 @@ export default function FeatureRequestDetailPage() {
   return (
     <div className="space-y-6">
       <Link to={`/projects/${projectId}?tab=feature-requests`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ChevronLeft className="size-4" /> Back to project
+        <ChevronLeft className="size-4" /> {project?.name ? `Back to ${project.name}` : "Back to project"}
       </Link>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -83,6 +84,7 @@ export default function FeatureRequestDetailPage() {
           <VoteButton requestId={request.id} upvoteCount={request.upvoteCount} hasVoted={request.hasVoted} />
           <div>
             <div className="flex flex-wrap items-center gap-2">
+              <ProjectBadge name={project?.name} to={`/projects/${projectId}?tab=feature-requests`} />
               <span className="font-mono text-xs text-muted-foreground">{request.referenceCode}</span>
               <h1 className="text-2xl font-semibold tracking-tight">{request.title}</h1>
               <FeatureRequestStatusBadge value={request.status} />

@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { PublicCommentThread } from "@/components/feedback/PublicCommentThread"
+import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { FeedbackEndpoints } from "@/endpoints/feedback.endpoints"
 import type { MyTicket } from "@/types/feedback.types"
 
@@ -25,9 +26,12 @@ export function TicketThreadDialog({ ticket, email, code, onOpenChange }: Props)
     <Dialog open={Boolean(ticket)} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>
-            {ticket && `${ticket.ticketCode} — `}
-            {ticket?.title}
+          <DialogTitle className="flex flex-wrap items-center gap-2">
+            <ProjectBadge name={ticket?.projectName} />
+            <span>
+              {ticket && `${ticket.ticketCode} — `}
+              {ticket?.title}
+            </span>
           </DialogTitle>
           <DialogDescription>Your conversation with the support team.</DialogDescription>
         </DialogHeader>

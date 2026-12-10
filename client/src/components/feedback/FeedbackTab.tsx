@@ -494,6 +494,7 @@ export function FeedbackTab({ projectId, canManage }: Props) {
 
       <FeedbackManageDialog
         feedback={managing}
+        projectName={project?.name ?? managing?.projectName}
         members={project?.members ?? []}
         canReassign={canManage}
         onOpenChange={(o) => !o && setManaging(null)}

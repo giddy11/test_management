@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { SupportItemDialog } from "@/components/support/SupportItemDialog"
+import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { SupportersDialog } from "@/components/feedback/SupportersDialog"
 import { RatingStars } from "@/components/feedback/RatingStars"
 import { useSupportQueue, useSupportTeammates } from "@/hooks/useFeedback"
@@ -132,6 +133,7 @@ export default function SupportQueuePage() {
           <Card key={fb.id}>
             <CardHeader className="pb-2">
               <div className="flex flex-wrap items-center gap-2">
+                <ProjectBadge name={fb.projectName} />
                 <span className="font-mono text-xs text-muted-foreground">{fb.ticketCode}</span>
                 <CardTitle className="text-base">{fb.title}</CardTitle>
                 <Badge variant="outline">{FEEDBACK_TYPE_LABELS[fb.type]}</Badge>

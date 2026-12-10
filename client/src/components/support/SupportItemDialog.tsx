@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
+import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline"
 import { TicketCommentThread } from "@/components/feedback/TicketCommentThread"
 import { RatingStars } from "@/components/feedback/RatingStars"
@@ -197,6 +198,7 @@ export function SupportItemDialog({ feedback, onOpenChange }: Props) {
       <DialogContent className="max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2">
+            <ProjectBadge name={feedback?.projectName} />
             {feedback && (
               <span className="font-mono text-sm text-muted-foreground">{feedback.ticketCode}</span>
             )}

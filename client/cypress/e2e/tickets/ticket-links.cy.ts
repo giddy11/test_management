@@ -473,6 +473,7 @@ describe("Ticket links — feature requests and tickets", () => {
       cy.visit(`/projects/${PROJECT_ID}?tab=feedback&ticket=TKT-20260920-009`)
 
       cy.contains("Manage ticket TKT-20260920-009").should("be.visible")
+      cy.get('[role="dialog"]').find('[data-cy="project-badge"]').should("contain", "Apollo")
       cy.dataCy("related-tickets").should("be.visible")
       cy.location("search").should("not.include", "ticket=")
     })

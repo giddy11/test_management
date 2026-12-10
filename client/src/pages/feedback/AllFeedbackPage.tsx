@@ -444,6 +444,7 @@ export default function AllFeedbackPage() {
 
       <FeedbackManageDialog
         feedback={managing}
+        projectName={managing ? projectName(managing) ?? managingProject?.name : null}
         members={managingProject?.members ?? []}
         canReassign={Boolean(managing?.canManage)}
         onOpenChange={(o) => !o && setManaging(null)}
