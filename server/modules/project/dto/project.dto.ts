@@ -5,6 +5,9 @@ interface MemberResponse {
   id: string;
   name: string;
   email: string;
+  // WhatsApp number (E.164), so a teammate can be messaged from a bug, feature
+  // request or ticket. Same audience as the team list, which already returns it.
+  phoneNumber: string | null;
   role: string;
 }
 
@@ -18,13 +21,14 @@ export function toProjectResponse(project: Project | null) {
     members: Array.isArray(project.memberships)
       ? project.memberships.reduce<MemberResponse[]>((acc, m) => {
           const u = m.user as
-            | { id: string; firstName: string; lastName: string | null; email: string }
+            | { id: string; firstName: string; lastName: string | null; email: string; phoneNumber?: string | null }
             | undefined;
           if (u) {
             acc.push({
               id: u.id,
               name: [u.firstName, u.lastName].filter(Boolean).join(" "),
               email: u.email,
+              phoneNumber: u.phoneNumber ?? null,
               role: m.role,
             });
           }

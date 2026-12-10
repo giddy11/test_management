@@ -28,14 +28,16 @@ class NotificationRepository {
     return new Map(rows.map((r) => [r.id, r.prefs]));
   }
 
-  async fetchPaginated({ userId, page = 1, limit = 20 }) {
+  async fetchPaginated({ userId, page = 1, limit = 20, filter = "all" }) {
     const offset = getOffset(page, limit);
     const qb = this.repo
       .createQueryBuilder("n")
-      .where("n.user_id = :userId", { userId }) // indexed
+      .where("n.user_id = :userId", { userId }) // indexed (user_id, read_at)
       .orderBy("n.createdAt", "DESC")
       .skip(offset)
       .take(limit);
+    if (filter === "unread") qb.andWhere("n.read_at IS NULL");
+    else if (filter === "read") qb.andWhere("n.read_at IS NOT NULL");
 
     const total = page === 1 ? await qb.getCount() : 0;
     const data = await qb.getMany();

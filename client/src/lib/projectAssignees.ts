@@ -14,3 +14,10 @@ export function withSelfAssignable(
   if (!self || !canManageAll || members.some((m) => m.id === self.id)) return members
   return [...members, { id: self.id, name: self.name, email: self.email, role: "team_lead" }]
 }
+
+// A project member's WhatsApp number, for messaging them from a bug, feature
+// request or ticket. Null when they haven't added one or aren't a member (any more).
+export function memberPhone(members: ProjectMember[] | undefined, userId: string | null | undefined): string | null {
+  if (!userId) return null
+  return members?.find((m) => m.id === userId)?.phoneNumber ?? null
+}

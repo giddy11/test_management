@@ -26,7 +26,9 @@ import { useCase } from "@/hooks/useCases"
 import { useCanManageProject, useProject } from "@/hooks/useProjects"
 import { useAccessSettings } from "@/hooks/useAccess"
 import { useAuth } from "@/contexts/AuthContext"
-import { withSelfAssignable } from "@/lib/projectAssignees"
+import { memberPhone, withSelfAssignable } from "@/lib/projectAssignees"
+import { bugDraftItem } from "@/lib/whatsappDraft"
+import { WhatsAppContact } from "@/components/shared/WhatsAppContact"
 import { BUG_STATUS_META, isBugReportEditable, type BugStatus } from "@/lib/enums"
 import { ApiError } from "@/transport/http"
 import { LinkedText } from "@/components/shared/LinkedText"
@@ -87,6 +89,8 @@ export default function BugDetailPage() {
   if (bug.projectId !== projectId) return <Navigate to={`/projects/${bug.projectId}/bugs/${bug.id}`} replace />
 
   const assignable = withSelfAssignable(project?.members ?? [], user, can("project.manageall"))
+  // What a WhatsApp message to the reporter or assignee is drafted from.
+  const draftItem = bugDraftItem(bug, project?.name)
 
   // Reporters can fix mistakes in their own report and, unless the organisation
   // has turned it off, move its status; the rest of triage and Delete stay with
@@ -126,8 +130,33 @@ export default function BugDetailPage() {
             <OccurrenceBadge type="bug" id={bug.id} />
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            {bug.reportedBy ? `Reported by ${bug.reportedBy.name}` : "Reported"}
-            {bug.assignedTo && ` · Assigned to ${bug.assignedTo.name}`}
+            {bug.reportedBy ? (
+              <>
+                Reported by{" "}
+                <WhatsAppContact
+                  name={bug.reportedBy.name}
+                  userId={bug.reportedBy.id}
+                  phone={memberPhone(project?.members, bug.reportedBy.id)}
+                  role="reporter"
+                  item={draftItem}
+                />
+              </>
+            ) : (
+              "Reported"
+            )}
+            {bug.assignedTo && (
+              <>
+                {" · Assigned to "}
+                <WhatsAppContact
+                  name={bug.assignedTo.name}
+                  userId={bug.assignedTo.id}
+                  phone={memberPhone(project?.members, bug.assignedTo.id)}
+                  deactivated={bug.assignedTo.deactivated}
+                  role="assignee"
+                  item={draftItem}
+                />
+              </>
+            )}
             {` · ${new Date(bug.createdAt).toLocaleDateString()}`}
           </p>
         </div>

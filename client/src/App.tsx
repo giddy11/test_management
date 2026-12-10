@@ -5,6 +5,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute"
 import { ExtensionAutoConnect } from "@/components/ExtensionAutoConnect"
 import { ScrollToTop } from "@/components/ScrollToTop"
 import { RequireVerified } from "@/components/RequireVerified"
+import { RequirePhone } from "@/components/RequirePhone"
 import { DashboardLayout } from "@/components/layout/DashboardLayout"
 import { PageLoader } from "@/components/shared/PageLoader"
 import { PwaAutoUpdate } from "@/components/pwa/PwaAutoUpdate"
@@ -19,6 +20,7 @@ const IS_EMBEDDED_WIDGET = window.location.pathname.startsWith("/widget/")
 const LoginPage = lazy(() => import("@/pages/auth/LoginPage"))
 const RegisterPage = lazy(() => import("@/pages/auth/RegisterPage"))
 const VerifyEmailPage = lazy(() => import("@/pages/auth/VerifyEmailPage"))
+const AddPhonePage = lazy(() => import("@/pages/auth/AddPhonePage"))
 const ForgotPasswordPage = lazy(() => import("@/pages/auth/ForgotPasswordPage"))
 const ResetPasswordPage = lazy(() => import("@/pages/auth/ResetPasswordPage"))
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"))
@@ -107,105 +109,111 @@ export default function App() {
 
               {/* Everything below requires a verified email */}
               <Route element={<RequireVerified />}>
-                {/* Hands the ServiceDesk4u Chrome extension a session of its own,
-                    so people who sign in with Google can use it too */}
-                <Route path="/connect-extension" element={<ConnectExtensionPage />} />
+                {/* The stop for anyone without a WhatsApp number — outside the gate it sets */}
+                <Route path="/add-phone" element={<AddPhonePage />} />
 
-                {/* Reachable by every authenticated role, including IT supporters */}
-                <Route element={<DashboardLayout />}>
-                  <Route path="/settings" element={<SettingsPage />} />
-                  {/* Your own assigned and reported items; the API only counts
-                      the kinds your permissions let you open. */}
-                  <Route path="/my-work" element={<MyWorkPage />} />
-                </Route>
+                {/* Everyone needs a WhatsApp number on their profile (teammates message each other from bugs, feature requests and tickets) */}
+                <Route element={<RequirePhone />}>
+                  {/* Hands the ServiceDesk4u Chrome extension a session of its own,
+                      so people who sign in with Google can use it too */}
+                  <Route path="/connect-extension" element={<ConnectExtensionPage />} />
 
-                {/* Internal (product-org) roles only */}
-                <Route element={<ProtectedRoute anyOf={INTERNAL_APP} />}>
+                  {/* Reachable by every authenticated role, including IT supporters */}
                   <Route element={<DashboardLayout />}>
-                    <Route path="/dashboard" element={<DashboardPage />} />
-                    <Route path="/projects" element={<ProjectsPage />} />
-                    <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
-                    <Route path="/projects/:projectId/suites/:suiteId" element={<SuiteDetailPage />} />
-                    <Route path="/projects/:projectId/suites/:suiteId/cases/:caseId" element={<TestCaseDetailPage />} />
-                    <Route path="/projects/:projectId/runs/:runId" element={<RunDetailPage />} />
-                    <Route path="/projects/:projectId/guides/:guideId" element={<TestGuidePage />} />
-                    <Route path="/projects/:projectId/feature-requests/:id" element={<FeatureRequestDetailPage />} />
-                    {/* Shareable permalink by reference code (e.g. "FR-014") instead of the uuid */}
-                    <Route path="/projects/:projectId/feature-requests/ref/:code" element={<FeatureRequestDetailPage />} />
-                    <Route path="/projects/:projectId/bugs/:id" element={<BugDetailPage />} />
-                    <Route path="/projects/:projectId/bugs/ref/:code" element={<BugDetailPage />} />
-                    <Route path="/all-feedback" element={<AllFeedbackPage />} />
+                    <Route path="/settings" element={<SettingsPage />} />
+                    {/* Your own assigned and reported items; the API only counts
+                        the kinds your permissions let you open. */}
+                    <Route path="/my-work" element={<MyWorkPage />} />
                   </Route>
-                </Route>
 
-                {/* IT support portal — external client-company supporters */}
-                <Route element={<ProtectedRoute anyOf={["supportqueue.read"]} />}>
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/support" element={<SupportQueuePage />} />
-                    <Route path="/support/activity" element={<SupportActivityPage />} />
+                  {/* Internal (product-org) roles only */}
+                  <Route element={<ProtectedRoute anyOf={INTERNAL_APP} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/dashboard" element={<DashboardPage />} />
+                      <Route path="/projects" element={<ProjectsPage />} />
+                      <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+                      <Route path="/projects/:projectId/suites/:suiteId" element={<SuiteDetailPage />} />
+                      <Route path="/projects/:projectId/suites/:suiteId/cases/:caseId" element={<TestCaseDetailPage />} />
+                      <Route path="/projects/:projectId/runs/:runId" element={<RunDetailPage />} />
+                      <Route path="/projects/:projectId/guides/:guideId" element={<TestGuidePage />} />
+                      <Route path="/projects/:projectId/feature-requests/:id" element={<FeatureRequestDetailPage />} />
+                      {/* Shareable permalink by reference code (e.g. "FR-014") instead of the uuid */}
+                      <Route path="/projects/:projectId/feature-requests/ref/:code" element={<FeatureRequestDetailPage />} />
+                      <Route path="/projects/:projectId/bugs/:id" element={<BugDetailPage />} />
+                      <Route path="/projects/:projectId/bugs/ref/:code" element={<BugDetailPage />} />
+                      <Route path="/all-feedback" element={<AllFeedbackPage />} />
+                    </Route>
                   </Route>
-                </Route>
 
-                {/* IT requests — a module of its own, separate from testing. Each
-                    page also shows a notice while the organisation has it off. */}
-                <Route element={<ProtectedRoute anyOf={["servicerequest.create"]} />}>
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/requests" element={<RequestPortalPage />} />
-                    <Route path="/requests/mine" element={<MyRequestsPage />} />
-                    <Route path="/requests/new/:itemId" element={<RequestFormPage />} />
-                    <Route path="/requests/:id/edit" element={<RequestFormPage />} />
+                  {/* IT support portal — external client-company supporters */}
+                  <Route element={<ProtectedRoute anyOf={["supportqueue.read"]} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/support" element={<SupportQueuePage />} />
+                      <Route path="/support/activity" element={<SupportActivityPage />} />
+                    </Route>
                   </Route>
-                </Route>
-                <Route element={<ProtectedRoute anyOf={["servicerequest.create", "servicedesk.manage"]} />}>
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/requests/approvals" element={<ApprovalsPage />} />
-                  </Route>
-                </Route>
-                <Route element={<ProtectedRoute anyOf={["servicedesk.work"]} />}>
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/requests/queue" element={<ServiceQueuePage />} />
-                  </Route>
-                </Route>
-                <Route element={<ProtectedRoute anyOf={["servicedesk.manage"]} />}>
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/requests/catalog" element={<CatalogSetupPage />} />
-                  </Route>
-                </Route>
-                <Route element={<ProtectedRoute anyOf={["servicedesk.report"]} />}>
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/requests/reports" element={<ServiceReportsPage />} />
-                  </Route>
-                </Route>
-                <Route element={<ProtectedRoute anyOf={["servicerequest.create", "servicedesk.work", "servicedesk.manage"]} />}>
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/requests/:id" element={<RequestDetailPage />} />
-                  </Route>
-                </Route>
 
-                <Route element={<ProtectedRoute anyOf={["user.create", "audit.read"]} />}>
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/team" element={<TeamPage />} />
-                    <Route path="/activity" element={<ActivityPage />} />
+                  {/* IT requests — a module of its own, separate from testing. Each
+                      page also shows a notice while the organisation has it off. */}
+                  <Route element={<ProtectedRoute anyOf={["servicerequest.create"]} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/requests" element={<RequestPortalPage />} />
+                      <Route path="/requests/mine" element={<MyRequestsPage />} />
+                      <Route path="/requests/new/:itemId" element={<RequestFormPage />} />
+                      <Route path="/requests/:id/edit" element={<RequestFormPage />} />
+                    </Route>
                   </Route>
-                </Route>
-
-                <Route element={<ProtectedRoute anyOf={["pricing.manage"]} />}>
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/pricing-settings" element={<PricingSettingsPage />} />
+                  <Route element={<ProtectedRoute anyOf={["servicerequest.create", "servicedesk.manage"]} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/requests/approvals" element={<ApprovalsPage />} />
+                    </Route>
                   </Route>
-                </Route>
-
-                <Route element={<ProtectedRoute anyOf={["emaillog.read"]} />}>
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/email-log" element={<EmailLogPage />} />
+                  <Route element={<ProtectedRoute anyOf={["servicedesk.work"]} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/requests/queue" element={<ServiceQueuePage />} />
+                    </Route>
                   </Route>
-                </Route>
+                  <Route element={<ProtectedRoute anyOf={["servicedesk.manage"]} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/requests/catalog" element={<CatalogSetupPage />} />
+                    </Route>
+                  </Route>
+                  <Route element={<ProtectedRoute anyOf={["servicedesk.report"]} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/requests/reports" element={<ServiceReportsPage />} />
+                    </Route>
+                  </Route>
+                  <Route element={<ProtectedRoute anyOf={["servicerequest.create", "servicedesk.work", "servicedesk.manage"]} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/requests/:id" element={<RequestDetailPage />} />
+                    </Route>
+                  </Route>
 
-                <Route element={<ProtectedRoute anyOf={["platform.read", "announcement.manage", "supportchat.read"]} />}>
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/platform" element={<OrganizationsPage />} />
-                  <Route path="/announcements" element={<AnnouncementsPage />} />
-                  <Route path="/support-inbox" element={<SupportInboxPage />} />
+                  <Route element={<ProtectedRoute anyOf={["user.create", "audit.read"]} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/team" element={<TeamPage />} />
+                      <Route path="/activity" element={<ActivityPage />} />
+                    </Route>
+                  </Route>
+
+                  <Route element={<ProtectedRoute anyOf={["pricing.manage"]} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/pricing-settings" element={<PricingSettingsPage />} />
+                    </Route>
+                  </Route>
+
+                  <Route element={<ProtectedRoute anyOf={["emaillog.read"]} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/email-log" element={<EmailLogPage />} />
+                    </Route>
+                  </Route>
+
+                  <Route element={<ProtectedRoute anyOf={["platform.read", "announcement.manage", "supportchat.read"]} />}>
+                    <Route element={<DashboardLayout />}>
+                      <Route path="/platform" element={<OrganizationsPage />} />
+                    <Route path="/announcements" element={<AnnouncementsPage />} />
+                    <Route path="/support-inbox" element={<SupportInboxPage />} />
+                    </Route>
                   </Route>
                 </Route>
               </Route>

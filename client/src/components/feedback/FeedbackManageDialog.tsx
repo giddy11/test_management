@@ -28,7 +28,9 @@ import {
 import { useFeedbackHistory, useManageFeedback } from "@/hooks/useFeedback"
 import { useProject } from "@/hooks/useProjects"
 import { useAuth } from "@/contexts/AuthContext"
-import { withSelfAssignable } from "@/lib/projectAssignees"
+import { memberPhone, withSelfAssignable } from "@/lib/projectAssignees"
+import { ticketDraftItem } from "@/lib/whatsappDraft"
+import { WhatsAppContact } from "@/components/shared/WhatsAppContact"
 import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { FeedbackMoveDialog } from "@/components/feedback/FeedbackMoveDialog"
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline"
@@ -66,6 +68,14 @@ export function FeedbackManageDialog({
     feedback && !projectName && !feedback.projectName ? feedback.projectId : ""
   )
   const resolvedProjectName = projectName ?? feedback?.projectName ?? fallbackProject?.name ?? null
+  // What a WhatsApp message to the submitter or an assignee is drafted from.
+  const draftItem = feedback ? ticketDraftItem(feedback, resolvedProjectName) : null
+  const assigneeContact = (a: { id: string; name: string }) =>
+    draftItem ? (
+      <WhatsAppContact name={a.name} userId={a.id} phone={memberPhone(projectMembers, a.id)} role="assignee" item={draftItem} />
+    ) : (
+      a.name
+    )
   const { data: history = [] } = useFeedbackHistory(feedback?.id ?? "", Boolean(feedback))
   const [status, setStatus] = useState<FeedbackStatus | "">("")
   const [assigneeIds, setAssigneeIds] = useState<Set<string>>(new Set())
@@ -163,7 +173,17 @@ export function FeedbackManageDialog({
             />
           </DialogTitle>
           <DialogDescription>
-            {feedback?.title} — from {feedback?.submitterName}
+            {feedback?.title} — from{" "}
+            {feedback && draftItem ? (
+              <WhatsAppContact
+                name={feedback.submitterName}
+                phone={feedback.submitterPhone}
+                role="reporter"
+                item={draftItem}
+              />
+            ) : (
+              feedback?.submitterName
+            )}
             {feedback?.submitterPhone && <> · {feedback.submitterPhone}</>}
             {feedback?.channel === "whatsapp" && <> · via WhatsApp</>}
             {feedback?.channel === "extension" && <> · from the browser extension</>}
@@ -277,7 +297,7 @@ export function FeedbackManageDialog({
                   <div className="flex flex-wrap gap-1">
                     {feedback.assignees.map((a) => (
                       <Badge key={a.id} variant="secondary" className="text-xs">
-                        {a.name}
+                        {assigneeContact(a)}
                       </Badge>
                     ))}
                   </div>
@@ -293,7 +313,7 @@ export function FeedbackManageDialog({
                   <div className="flex flex-wrap gap-1">
                     {feedback.assignees.map((a) => (
                       <Badge key={a.id} variant="secondary" className="text-xs">
-                        {a.name}
+                        {assigneeContact(a)}
                       </Badge>
                     ))}
                   </div>

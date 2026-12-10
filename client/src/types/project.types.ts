@@ -4,6 +4,8 @@ export interface ProjectMember {
   id: string
   name: string
   email: string
+  /** WhatsApp number in international format; null when they haven't added one. */
+  phoneNumber?: string | null
   role: ProjectMemberRole
 }
 

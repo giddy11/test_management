@@ -5,6 +5,13 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Password is required"),
 })
 
+// International format (E.164) — what the API stores, and what a WhatsApp
+// click-to-chat link needs. The phone field emits "" until digits are typed.
+export const whatsappNumberSchema = z
+  .string()
+  .min(1, "WhatsApp number is required")
+  .regex(/^\+[1-9]\d{6,14}$/, "Enter a valid WhatsApp number")
+
 export const registerSchema = z.object({
   firstName: z.string().min(1, "First name is required").max(100),
   lastName: z.string().min(1, "Last name is required").max(100),
@@ -15,6 +22,7 @@ export const registerSchema = z.object({
     .min(8, "At least 8 characters")
     .regex(/[A-Z]/, "Must contain an uppercase letter")
     .regex(/[0-9]/, "Must contain a number"),
+  phoneNumber: whatsappNumberSchema,
   address: z.string().max(500).optional().or(z.literal("")),
   city: z.string().max(120).optional().or(z.literal("")),
   state: z.string().max(120).optional().or(z.literal("")),

@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/select"
 import { FormField } from "@/components/shared/FormField"
 import { PasswordField } from "@/components/shared/PasswordField"
+import { PhoneNumberInput } from "@/components/shared/PhoneNumberInput"
 import { ThemeToggle } from "@/components/shared/ThemeToggle"
 import { Logo } from "@/components/shared/Logo"
 import { useRegister } from "@/hooks/useAuth"
@@ -41,8 +42,12 @@ export default function RegisterPage() {
     handleSubmit,
     watch,
     setValue,
-    formState: { errors },
-  } = useForm<RegisterForm>({ resolver: zodResolver(registerSchema) })
+    formState: { errors, isSubmitted },
+  } = useForm<RegisterForm>({
+    resolver: zodResolver(registerSchema),
+    // "" (not undefined) so an untouched field reads "required", not a type error.
+    defaultValues: { phoneNumber: "" },
+  })
 
   const countryName = watch("country")
   const stateName = watch("state")
@@ -91,6 +96,7 @@ export default function RegisterPage() {
       companyName: values.companyName,
       email: values.email,
       password: values.password,
+      phoneNumber: values.phoneNumber,
       address: values.address || undefined,
       city: values.city || undefined,
       state: values.state || undefined,
@@ -154,6 +160,21 @@ export default function RegisterPage() {
               error={errors.password?.message}
               {...register("password")}
             />
+            <div className="space-y-1.5">
+              <Label htmlFor="phoneNumber">WhatsApp number</Label>
+              <PhoneNumberInput
+                id="phoneNumber"
+                value={watch("phoneNumber") ?? ""}
+                onChange={(v) => setValue("phoneNumber", v, { shouldDirty: true, shouldValidate: isSubmitted })}
+              />
+              {errors.phoneNumber ? (
+                <p className="text-xs text-destructive" data-cy="register-phone-error">{errors.phoneNumber.message}</p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Your team uses it to reach you about bugs, feature requests and tickets.
+                </p>
+              )}
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="country">Country (optional)</Label>
               <Select value={countryName || undefined} onValueChange={handleCountryChange}>

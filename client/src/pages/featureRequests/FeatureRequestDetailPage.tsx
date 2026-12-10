@@ -29,7 +29,9 @@ import {
 import { useCanManageProject, useProject } from "@/hooks/useProjects"
 import { useAccessSettings } from "@/hooks/useAccess"
 import { useAuth } from "@/contexts/AuthContext"
-import { withSelfAssignable } from "@/lib/projectAssignees"
+import { memberPhone, withSelfAssignable } from "@/lib/projectAssignees"
+import { featureRequestDraftItem } from "@/lib/whatsappDraft"
+import { WhatsAppContact } from "@/components/shared/WhatsAppContact"
 import { FEATURE_REQUEST_STATUS_META, isFeatureRequestEditable, type FeatureRequestStatus } from "@/lib/enums"
 import { ApiError } from "@/transport/http"
 import { LinkedText } from "@/components/shared/LinkedText"
@@ -84,6 +86,8 @@ export default function FeatureRequestDetailPage() {
   // organisation has turned it off, move its status; the response, assignee,
   // priority and Delete stay with admins and team leads — mirrors
   // FeatureRequestService.updateStatus.
+  // What a WhatsApp message to the submitter or assignee is drafted from.
+  const draftItem = featureRequestDraftItem(request, project?.name)
   const isSubmitter = Boolean(user) && request.submittedBy?.id === user?.id
   const canEdit = canManage || isSubmitter
   const submitterCanMoveStatus = isSubmitter && accessSettings?.reportersChangeStatus === true
@@ -121,9 +125,34 @@ export default function FeatureRequestDetailPage() {
               <OccurrenceBadge type="feature_request" id={request.id} />
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              {request.submittedBy ? `Submitted by ${request.submittedBy.name}` : "Submitted"}
+              {request.submittedBy ? (
+                <>
+                  Submitted by{" "}
+                  <WhatsAppContact
+                    name={request.submittedBy.name}
+                    userId={request.submittedBy.id}
+                    phone={memberPhone(project?.members, request.submittedBy.id)}
+                    role="reporter"
+                    item={draftItem}
+                  />
+                </>
+              ) : (
+                "Submitted"
+              )}
               {` · ${new Date(request.createdAt).toLocaleDateString()}`}
-              {request.assignedTo && ` · Assigned to ${request.assignedTo.name}`}
+              {request.assignedTo && (
+                <>
+                  {" · Assigned to "}
+                  <WhatsAppContact
+                    name={request.assignedTo.name}
+                    userId={request.assignedTo.id}
+                    phone={memberPhone(project?.members, request.assignedTo.id)}
+                    deactivated={request.assignedTo.deactivated}
+                    role="assignee"
+                    item={draftItem}
+                  />
+                </>
+              )}
             </p>
           </div>
         </div>

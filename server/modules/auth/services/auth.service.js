@@ -128,6 +128,7 @@ class AuthService {
       companyName: data.companyName,
       email: data.email,
       password: await hashPassword(data.password),
+      phoneNumber: data.phoneNumber ?? null,
       address: data.address ?? null,
       city: data.city ?? null,
       state: data.state ?? null,

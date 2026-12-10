@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select"
 import { AuthEndpoints } from "@/endpoints/auth.endpoints"
 import { ApiError } from "@/transport/http"
+import { whatsappNumberSchema } from "@/lib/validation"
 import { useAuth } from "@/contexts/AuthContext"
 import { useGuideTour } from "@/hooks/useGuideTour"
 import { useUpdateOnboardingStatus } from "@/hooks/useOnboarding"
@@ -69,6 +70,8 @@ function ProfileTab() {
       country: user?.country ?? "",
     },
   })
+
+  const [phoneError, setPhoneError] = useState<string | null>(null)
 
   const countryName = watch("country")
   const stateName = watch("state")
@@ -141,7 +144,14 @@ function ProfileTab() {
     if (data.lastName) patch.lastName = data.lastName
     if (data.email) patch.email = data.email
     if (data.companyName) patch.companyName = data.companyName
-    if (data.phoneNumber !== undefined) patch.phoneNumber = data.phoneNumber || null
+    // Compulsory — it can be changed but never cleared.
+    const phoneCheck = whatsappNumberSchema.safeParse(data.phoneNumber ?? "")
+    if (!phoneCheck.success) {
+      setPhoneError(phoneCheck.error.issues[0]?.message ?? "Enter a valid WhatsApp number")
+      return
+    }
+    setPhoneError(null)
+    patch.phoneNumber = phoneCheck.data
     if (data.address !== undefined) patch.address = data.address || null
     if (data.city !== undefined) patch.city = data.city || null
     if (data.state !== undefined) patch.state = data.state || null
@@ -191,12 +201,22 @@ function ProfileTab() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="phoneNumber">Phone number</Label>
+            <Label htmlFor="phoneNumber">WhatsApp number</Label>
             <PhoneNumberInput
               id="phoneNumber"
               value={watch("phoneNumber") ?? ""}
-              onChange={(v) => setValue("phoneNumber", v, { shouldDirty: true })}
+              onChange={(v) => {
+                setValue("phoneNumber", v, { shouldDirty: true })
+                if (phoneError) setPhoneError(null)
+              }}
             />
+            {phoneError ? (
+              <p className="text-xs text-destructive" data-cy="settings-phone-error">{phoneError}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Required. Your team uses it to reach you about bugs, feature requests and tickets.
+              </p>
+            )}
           </div>
 
           <Separator />

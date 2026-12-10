@@ -85,6 +85,8 @@ export interface RegisterPayload {
   companyName: string
   email: string
   password: string
+  /** WhatsApp number in international format (E.164) — compulsory. */
+  phoneNumber: string
   address?: string
   city?: string
   state?: string

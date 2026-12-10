@@ -26,6 +26,21 @@ export function useVerifyEmail() {
   })
 }
 
+// Saves the compulsory WhatsApp number (see RequirePhone). Updating the cached
+// user is what lets the guard through; the page then follows the user on.
+export function useSavePhoneNumber() {
+  const qc = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (phoneNumber: string) => {
+      const res = await AuthEndpoints.updateProfile({ phoneNumber })
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
+      return res.data
+    },
+    onSuccess: (user) => qc.setQueryData(ME_KEY, user),
+  })
+}
+
 export function useResendVerification() {
   return useMutation({
     mutationFn: async (email: string) => {

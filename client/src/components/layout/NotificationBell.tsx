@@ -83,13 +83,13 @@ export function NotificationBell() {
   const [expanded, setExpanded] = useState(loadExpanded)
   const navigate = useNavigate()
   const { data: count = 0 } = useUnreadCount()
-  const { data: items = [], isLoading } = useNotifications(open)
+  // Each tab is its own server-filtered list, paged with "Load more".
+  const { data, isLoading, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
+    useNotifications(open, filter)
   const markRead = useMarkRead()
   const markAll = useMarkAllRead()
 
-  const visible = items.filter((n) =>
-    filter === "unread" ? !n.read : filter === "read" ? n.read : true
-  )
+  const visible = data?.pages.flatMap((p) => p.items) ?? []
 
   const handleOpenChange = (next: boolean) => {
     setOpen(next)
@@ -185,7 +185,15 @@ export function NotificationBell() {
 
         <div className={cn("overflow-y-auto", expanded ? "max-h-[70vh]" : "max-h-96")}>
           {isLoading && <InlineLoader className="py-6" />}
-          {!isLoading && visible.length === 0 && (
+          {isError && !isLoading && visible.length === 0 && (
+            <div className="px-3 py-8 text-center" data-cy="notification-error">
+              <p className="text-sm text-muted-foreground">Couldn't load notifications.</p>
+              <Button variant="ghost" size="sm" className="mt-1 h-7 text-xs" onClick={() => void refetch()}>
+                Try again
+              </Button>
+            </div>
+          )}
+          {!isLoading && !isError && visible.length === 0 && (
             <p className="px-3 py-8 text-center text-sm text-muted-foreground" data-cy="notification-empty">
               {EMPTY_MESSAGE[filter]}
             </p>
@@ -235,6 +243,20 @@ export function NotificationBell() {
               </button>
             )
           })}
+          {hasNextPage && (
+            <div className="p-2 text-center">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => void fetchNextPage()}
+                disabled={isFetchingNextPage}
+                data-cy="notification-load-more"
+              >
+                {isFetchingNextPage ? "Loading…" : "Load more"}
+              </Button>
+            </div>
+          )}
         </div>
       </DropdownMenuContent>
     </DropdownMenu>
