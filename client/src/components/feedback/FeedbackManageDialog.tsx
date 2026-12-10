@@ -2,6 +2,7 @@
 // assignees (managers only), and the note emailed to the external contact.
 // Used by the project Feedback tab and the global All-feedback page.
 import { useState } from "react"
+import { ArrowRightLeft } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -29,6 +30,7 @@ import { useProject } from "@/hooks/useProjects"
 import { useAuth } from "@/contexts/AuthContext"
 import { withSelfAssignable } from "@/lib/projectAssignees"
 import { ProjectBadge } from "@/components/shared/ProjectBadge"
+import { FeedbackMoveDialog } from "@/components/feedback/FeedbackMoveDialog"
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline"
 import { TicketCommentThread } from "@/components/feedback/TicketCommentThread"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
@@ -74,6 +76,11 @@ export function FeedbackManageDialog({
   const [response, setResponse] = useState("")
   // The note is opt-in — it goes in the email, and most updates don't need one.
   const [includeNote, setIncludeNote] = useState(false)
+  const [moveOpen, setMoveOpen] = useState(false)
+  // Moving needs authority over both projects (same bar as reassigning, and the API
+  // checks the second project). A ticket from a client company's form stays with that
+  // company's project, so only direct tickets can move.
+  const canMove = canReassign && Boolean(feedback) && !feedback?.clientCompanyId
 
   // Sync local state when a new item is opened.
   const [lastId, setLastId] = useState<string | null>(null)
@@ -143,6 +150,7 @@ export function FeedbackManageDialog({
   }
 
   return (
+    <>
     <Dialog open={Boolean(feedback)} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
         <DialogHeader>
@@ -397,6 +405,16 @@ export function FeedbackManageDialog({
         )}
 
         <DialogFooter>
+          {canMove && (
+            <Button
+              variant="outline"
+              className="sm:mr-auto"
+              onClick={() => setMoveOpen(true)}
+              data-cy="feedback-move"
+            >
+              <ArrowRightLeft className="mr-1 size-4" /> Move to another project
+            </Button>
+          )}
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={save} disabled={manage.isPending}>
             {manage.isPending ? "Saving…" : "Save"}
@@ -404,5 +422,16 @@ export function FeedbackManageDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    {feedback && canMove && (
+      <FeedbackMoveDialog
+        open={moveOpen}
+        onOpenChange={setMoveOpen}
+        feedback={feedback}
+        currentProjectName={resolvedProjectName}
+        // The ticket has left this project's list, so there is nothing left to manage here.
+        onMoved={() => onOpenChange(false)}
+      />
+    )}
+    </>
   )
 }

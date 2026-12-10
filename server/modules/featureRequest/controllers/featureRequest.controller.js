@@ -95,6 +95,19 @@ class FeatureRequestController {
     }
   }
 
+  static async move(req, res, next) {
+    try {
+      const fr = await FeatureRequestService.Instance.moveFeatureRequest(
+        req.user,
+        req.validated.params.id,
+        req.validated.body
+      );
+      res.status(200).json(ApiResponse.ok("Feature request moved", toFeatureRequestResponse(fr)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async bulkAssign(req, res, next) {
     try {
       const rows = await FeatureRequestService.Instance.bulkAssign(req.user, req.validated.body);

@@ -7,6 +7,7 @@ import type {
   FeatureRequestComment,
   FeatureRequestSearchField,
   FeatureRequestStatusHistoryEntry,
+  MoveFeatureRequestPayload,
   UpdateFeatureRequestStatusPayload,
   VoteResult,
 } from "@/types/featureRequest.types"
@@ -23,6 +24,9 @@ export const FeatureRequestEndpoints = {
     wrapCall<FeatureRequest>("POST", "/api/v1/feature-requests", obj(payload)),
   updateStatus: (id: string, payload: UpdateFeatureRequestStatusPayload) =>
     wrapCall<FeatureRequest>("PATCH", `/api/v1/feature-requests/${id}`, obj(payload)),
+  // Switch a request to the project it should have been submitted to.
+  move: (id: string, payload: MoveFeatureRequestPayload) =>
+    wrapCall<FeatureRequest>("POST", `/api/v1/feature-requests/${id}/move`, obj(payload)),
   bulkAssign: (payload: { ids: string[]; assignedToId: string }) =>
     wrapCall<FeatureRequest[]>("POST", "/api/v1/feature-requests/bulk-assign", obj(payload), {
       timeoutMs: BULK_TIMEOUT_MS,

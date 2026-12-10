@@ -31,4 +31,10 @@ const updateSchema = z.object({
     .refine((b) => b.title !== undefined || b.description !== undefined, "Nothing to change"),
 });
 
-module.exports = { listSchema, idParamSchema, createSchema, updateSchema };
+// Moving a video to the project it should have been shared to.
+const moveSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({ projectId: z.string().uuid() }),
+});
+
+module.exports = { listSchema, idParamSchema, createSchema, updateSchema, moveSchema };

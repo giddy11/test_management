@@ -26,6 +26,10 @@ export interface CreateFlowVideoPayload {
   file: File
 }
 
+export interface MoveFlowVideoPayload {
+  projectId: string
+}
+
 export interface UpdateFlowVideoPayload {
   title?: string
   description?: string | null

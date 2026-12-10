@@ -52,6 +52,17 @@ const bulkDeleteFeatureRequestsSchema = z.object({
   }),
 });
 
+// Moving a request to the project it should have been submitted to. assignedToId
+// is the assignee on the NEW project: left out, the current assignee stays if they
+// are on it and the request is unassigned if not; null unassigns on purpose.
+const moveFeatureRequestSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({
+    projectId: z.string().uuid(),
+    assignedToId: z.string().uuid().nullable().optional(),
+  }),
+});
+
 const idParamSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
 });
@@ -123,6 +134,7 @@ module.exports = {
   updateStatusSchema,
   bulkAssignFeatureRequestsSchema,
   bulkDeleteFeatureRequestsSchema,
+  moveFeatureRequestSchema,
   idParamSchema,
   codeParamSchema,
   fetchFeatureRequestsSchema,

@@ -79,6 +79,14 @@ export interface CreateBugPayload {
   testRunId?: string
 }
 
+// POST /bugs/:id/move — re-files a bug under another project. assignedToId is the
+// assignee on the NEW project: left out, the current one stays when they are on it
+// (otherwise the bug is unassigned); null unassigns on purpose.
+export interface MoveBugPayload {
+  projectId: string
+  assignedToId?: string | null
+}
+
 // PATCH /bugs/:id takes triage fields (managers only) and/or corrections to the
 // report itself (reporter or manager). Optional text is nullable so it can be cleared.
 export interface ManageBugPayload {

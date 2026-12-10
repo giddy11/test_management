@@ -312,6 +312,99 @@ class BugService {
     return this._applyUpdate(actor, bug, data);
   }
 
+  // Fixing a report that landed in the wrong project (typically one filed from the
+  // Chrome extension with the wrong project picked): re-files the bug under
+  // `projectId`. The actor must manage BOTH projects, the one it leaves and the one
+  // it joins, and both must be in their organisation (getProject), so a bug can
+  // never be moved out of the company that owns it.
+  //
+  // Only what depended on the old project changes (BugRepository.moveToProject);
+  // the report, its status and history, comments and attachments go with it. The
+  // assignee has to be on the new project: they stay if they already are, otherwise
+  // `assignedToId` names a replacement, or the bug is left unassigned.
+  async moveBug(actor, id, { projectId, assignedToId }) {
+    const bug = await this.getAccessible(actor, id);
+    if (bug.projectId === projectId) {
+      throw new AppError("This bug is already in that project.", 422);
+    }
+    await this.projectService.assertCanManageProject(actor, bug.projectId);
+    const source = await this.projectService.getProject(actor, bug.projectId);
+
+    const target = await this.projectService.getProject(actor, projectId);
+    if (!(await this.projectService.canManageProject(actor, projectId))) {
+      throw new AppError(
+        `You can only move a bug to a project you manage, and you don't manage "${target.name}".`,
+        403
+      );
+    }
+
+    let nextAssigneeId = null;
+    if (assignedToId !== undefined) {
+      if (assignedToId) await this._assertAssigneeBelongsToProject(projectId, assignedToId, actor);
+      nextAssigneeId = assignedToId;
+    } else if (bug.assignedToId && (await this.memberRepo.getRole(projectId, bug.assignedToId))) {
+      nextAssigneeId = bug.assignedToId;
+    }
+    // Same rule as _applyUpdate: work in progress can't be tracked against nobody.
+    if (bug.status === BugStatus.IN_PROGRESS && !nextAssigneeId) {
+      throw new AppError(
+        `This bug is In Progress and its assignee isn't on "${target.name}". Pick someone from that project to take it over.`,
+        422
+      );
+    }
+
+    const moved = await this.bugRepo.moveToProject(bug.id, { projectId, assignedToId: nextAssigneeId });
+
+    ActivityService.Instance.log(actor, {
+      action: "bug.moved",
+      summary: `Moved bug "${bug.title}" from project "${source.name}" to project "${target.name}"`,
+      entityType: "bug",
+      entityId: bug.id,
+      metadata: { projectId, fromProjectId: bug.projectId },
+    });
+
+    // The new project's team has never heard of this bug, so it arrives like a new
+    // one: org admins and members, minus whoever moved it. Whoever now holds it is
+    // told that instead of this.
+    const newAssigneeId = nextAssigneeId && nextAssigneeId !== bug.assignedToId ? nextAssigneeId : null;
+    Promise.all([
+      target.organizationId
+        ? this.authRepo.findByRoleAndOrg(UserRole.ADMIN, target.organizationId)
+        : Promise.resolve([]),
+      this.memberRepo.findMemberUsers(projectId),
+      newAssigneeId && newAssigneeId !== actor.id
+        ? this.authRepo.findUserById(newAssigneeId)
+        : Promise.resolve(null),
+    ])
+      .then(([orgAdmins, members, assignee]) => {
+        const recipients = [
+          ...new Map(
+            [...orgAdmins, ...members]
+              .filter((u) => u.id !== actor.id && u.id !== assignee?.id)
+              .map((u) => [u.id, u])
+          ).values(),
+        ];
+        if (recipients.length) {
+          const reporter = bug.reportedBy;
+          this.notificationService.notifyNewBug(recipients, {
+            bugId: bug.id,
+            projectId,
+            title: bug.title,
+            reportedByName: reporter
+              ? [reporter.firstName, reporter.lastName].filter(Boolean).join(" ")
+              : "A user",
+            organizationId: target.organizationId,
+          });
+        }
+        if (assignee) {
+          this.notificationService.notifyBugAssigned(assignee, { bugId: bug.id, projectId, title: bug.title });
+        }
+      })
+      .catch((e) => console.error("[bug] move notify failed:", e.message));
+
+    return moved;
+  }
+
   // Assigns several bugs to one member in a single validated batch. Every bug
   // and its project membership are checked up front so the batch never stops
   // halfway through.

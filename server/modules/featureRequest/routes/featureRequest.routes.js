@@ -8,6 +8,7 @@ const {
   updateStatusSchema,
   bulkAssignFeatureRequestsSchema,
   bulkDeleteFeatureRequestsSchema,
+  moveFeatureRequestSchema,
   idParamSchema,
   codeParamSchema,
   fetchFeatureRequestsSchema,
@@ -62,6 +63,15 @@ router.patch(
   requireProjectAccess("Defects and feature requests — decided by role in the project"),
   validate(updateStatusSchema),
   FeatureRequestController.updateStatus
+);
+// Switching a request to another project (it was submitted to the wrong one) —
+// needs to manage both projects; the service decides.
+router.post(
+  "/:id/move",
+  authMiddleware,
+  requireProjectAccess("Defects and feature requests — decided by role in the project"),
+  validate(moveFeatureRequestSchema),
+  FeatureRequestController.move
 );
 // The assignee marking their work done from the reminder — assignee-only, in the service.
 router.post(

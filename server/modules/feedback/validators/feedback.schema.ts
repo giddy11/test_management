@@ -152,6 +152,15 @@ export const manageFeedbackSchema = z.object({
     }),
 });
 
+// Moving a ticket to the project it should have been raised against. The people
+// assigned who are on the new project stay; the rest are unassigned.
+export const moveFeedbackSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({
+    projectId: z.string().uuid(),
+  }),
+});
+
 export const bulkAssignFeedbackSchema = z.object({
   body: z.object({
     ids: z.array(z.string().uuid()).min(1).max(100),

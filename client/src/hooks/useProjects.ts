@@ -11,7 +11,7 @@ import type {
   UpdateProjectPayload,
 } from "@/types/project.types"
 
-const PROJECTS_KEY = "projects"
+export const PROJECTS_KEY = "projects"
 
 export function useProjects(params: FetchProjectsParams, enabled = true) {
   return useQuery({

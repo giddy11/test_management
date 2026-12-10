@@ -138,6 +138,19 @@ export class FeedbackController {
     }
   }
 
+  static async move(req: any, res: any, next: any) {
+    try {
+      const moved = await FeedbackService.Instance.moveFeedback(
+        req.user,
+        req.validated.params.id,
+        req.validated.body
+      );
+      res.status(200).json(ApiResponse.ok("Feedback moved", toFeedbackResponse(moved)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async bulkAssign(req: any, res: any, next: any) {
     try {
       const updated = await FeedbackService.Instance.bulkAssign(req.user, req.validated.body);

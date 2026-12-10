@@ -226,6 +226,33 @@ export class FeedbackRepository {
     return this.repo.save(feedback);
   }
 
+  // Re-files a ticket under another project, in one transaction so it can never end
+  // up half-moved. Only the assignees in `keepAssigneeIds` stay (assignment is
+  // limited to a project's members, and these are the ones on the new project);
+  // links to other tickets are same-project only, so they go. What belongs to the
+  // ticket itself (comments, files, status history) stays with it, and so do the
+  // code diagnoses recorded from the VS Code extension, which carry a copy of the
+  // project id.
+  async moveToProject(
+    id: string,
+    { projectId, keepAssigneeIds }: { projectId: string; keepAssigneeIds: string[] }
+  ): Promise<Feedback | null> {
+    await this.repo.manager.transaction(async (m) => {
+      await m.getRepository(Feedback).update(id, { projectId });
+      await m.query(
+        `DELETE FROM feedback_assignees WHERE feedback_id = $1 AND NOT (user_id = ANY($2::uuid[]))`,
+        [id, keepAssigneeIds]
+      );
+      await m.query(
+        `DELETE FROM ticket_links
+          WHERE (source_type = 'feedback' AND source_id = $1) OR (target_type = 'feedback' AND target_id = $1)`,
+        [id]
+      );
+      await m.query(`UPDATE ticket_diagnoses SET project_id = $2 WHERE feedback_id = $1`, [id, projectId]);
+    });
+    return this.findById(id);
+  }
+
   async softDelete(id: string): Promise<void> {
     await this.repo.softDelete(id);
   }

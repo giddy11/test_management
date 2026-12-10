@@ -32,6 +32,15 @@ class FlowVideoController {
     }
   }
 
+  static async move(req, res, next) {
+    try {
+      const moved = await FlowVideoService.Instance.move(req.user, req.validated.params.id, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Video moved", toFlowVideoResponse(moved)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async remove(req, res, next) {
     try {
       await FlowVideoService.Instance.remove(req.user, req.validated.params.id);

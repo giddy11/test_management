@@ -4,6 +4,7 @@ import { FeedbackCommentController } from "../controllers/feedbackComment.contro
 import {
   fetchFeedbackSchema,
   manageFeedbackSchema,
+  moveFeedbackSchema,
   bulkAssignFeedbackSchema,
   bulkDeleteFeedbackSchema,
   feedbackIdParamSchema,
@@ -52,6 +53,16 @@ router.patch(
   requireProjectAccess("Customer tickets — decided by role in the project"),
   validate(manageFeedbackSchema),
   FeedbackController.manage
+);
+
+// Switching a ticket to another project (it was raised against the wrong one) —
+// admins + team leads of both projects (service-enforced).
+router.post(
+  "/:id/move",
+  authMiddleware,
+  requireProjectAccess("Customer tickets — decided by role in the project"),
+  validate(moveFeedbackSchema),
+  FeedbackController.move
 );
 
 router.get(

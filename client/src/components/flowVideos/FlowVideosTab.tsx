@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import {
   ArrowLeft,
+  ArrowRightLeft,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
@@ -32,6 +33,7 @@ import { timeAgo } from "@/lib/timeAgo"
 import { useDeleteFlowVideo, useFlowVideos, useUpdateFlowVideo } from "@/hooks/useFlowVideos"
 import { ApiError } from "@/transport/http"
 import type { FlowVideo } from "@/types/flowVideo.types"
+import { FlowVideoMoveDialog } from "./FlowVideoMoveDialog"
 import { NewFlowVideoDialog } from "./NewFlowVideoDialog"
 import { clock, initials, isNew, longDuration, megabytes, mp4Url, posterUrl } from "./media"
 
@@ -71,6 +73,7 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<FlowVideo | null>(null)
   const [deleting, setDeleting] = useState<FlowVideo | null>(null)
+  const [moving, setMoving] = useState<FlowVideo | null>(null)
   const remove = useDeleteFlowVideo(projectId)
 
   const shown = useMemo(() => {
@@ -105,6 +108,18 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
     <>
       <NewFlowVideoDialog projectId={projectId} open={creating} onOpenChange={setCreating} onSaved={(v) => watch(v.id)} />
       <EditVideoDialog projectId={projectId} video={editing} onClose={() => setEditing(null)} />
+      {moving && (
+        <FlowVideoMoveDialog
+          open
+          onOpenChange={(open) => !open && setMoving(null)}
+          video={moving}
+          // The video has left this gallery: close its watch page rather than leave a link to nothing.
+          onMoved={() => {
+            if (watchingId === moving.id) watch(null)
+            setMoving(null)
+          }}
+        />
+      )}
       <ConfirmDialog
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(null)}
@@ -147,7 +162,9 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
           onBack={() => watch(null)}
           onWatch={(id) => watch(id)}
           canChange={canChange(watching)}
+          canMove={canManage}
           onEdit={() => setEditing(watching)}
+          onMove={() => setMoving(watching)}
           onDelete={() => setDeleting(watching)}
         />
         {dialogs}
@@ -391,7 +408,9 @@ function WatchView({
   onBack,
   onWatch,
   canChange,
+  canMove,
   onEdit,
+  onMove,
   onDelete,
 }: {
   video: FlowVideo
@@ -399,7 +418,10 @@ function WatchView({
   onBack: () => void
   onWatch: (id: string) => void
   canChange: boolean
+  // Moving needs authority over both projects, so it is the managers', not the sharer's.
+  canMove: boolean
   onEdit: () => void
+  onMove: () => void
   onDelete: () => void
 }) {
   const player = useRef<HTMLVideoElement>(null)
@@ -519,6 +541,11 @@ function WatchView({
                   <Button variant="outline" size="sm" onClick={onEdit}>
                     <Pencil className="size-4" /> Edit
                   </Button>
+                  {canMove && (
+                    <Button variant="outline" size="sm" onClick={onMove} data-cy="video-move">
+                      <ArrowRightLeft className="size-4" /> Move
+                    </Button>
+                  )}
                   <Button variant="outline" size="sm" onClick={onDelete} aria-label="Delete video" className="text-destructive hover:text-destructive">
                     <Trash2 className="size-4" />
                   </Button>

@@ -259,7 +259,7 @@ export class FeedbackService {
   // (product-team-facing) submissions only, never company-routed ones (those
   // notify the company's IT supporters instead, see resolveFormToken callers).
   // This is company-operational data, so superadmins are deliberately excluded.
-  private notifyProjectTeamOfNewFeedback(project: Project, fb: Feedback): void {
+  private notifyProjectTeamOfNewFeedback(project: Project, fb: Feedback, excludeUserId?: string): void {
     Promise.all([
       project.organizationId
         ? this.authRepo.findByRoleAndOrg(UserRole.ADMIN, project.organizationId)
@@ -269,7 +269,9 @@ export class FeedbackService {
       .then(([orgAdmins, members]: any[]) => {
         const recipients = [
           ...new Map(
-            [...orgAdmins, ...members].map((u: any) => [u.id, u])
+            [...orgAdmins, ...members]
+              .filter((u: any) => u.id !== excludeUserId)
+              .map((u: any) => [u.id, u])
           ).values(),
         ];
         if (recipients.length) {
@@ -721,6 +723,62 @@ export class FeedbackService {
     }
 
     return updated;
+  }
+
+  // Fixing a ticket that was raised against the wrong project (a customer picked
+  // the wrong product, or a form link was shared around): re-files it under
+  // `projectId`. Same rules as BugService.moveBug: the actor must manage BOTH
+  // projects, both must be in their organisation, and only what depended on the old
+  // project changes (FeedbackRepository.moveToProject). Assignment is limited to a
+  // project's members, so whoever is assigned and not on the new project is
+  // unassigned.
+  //
+  // A ticket that came in through a client company's form stays out of this: that
+  // company is tied to one project, and the ticket would no longer match it.
+  async moveFeedback(actor: Actor, id: string, data: { projectId: string }) {
+    const fb = await this.feedbackRepo.findById(id);
+    this.assertVisibleToOrg(fb);
+    if (fb.clientCompanyId) {
+      throw new AppError(
+        "This ticket came in through a client company's form, so it stays with that company's project.",
+        422
+      );
+    }
+    if (fb.projectId === data.projectId) {
+      throw new AppError("This ticket is already in that project.", 422);
+    }
+    const source = await this.projectService.getProject(actor, fb.projectId);
+    await this.projectService.assertCanManageProject(actor, fb.projectId);
+
+    const target = await this.projectService.getProject(actor, data.projectId);
+    if (!(await this.projectService.canManageProject(actor, data.projectId))) {
+      throw new AppError(
+        `You can only move a ticket to a project you manage, and you don't manage "${target.name}".`,
+        403
+      );
+    }
+
+    const members = await this.memberRepo.findMemberUsers(data.projectId);
+    const onTarget = new Set(members.map((m) => m.id));
+    const keepAssigneeIds = (fb.assignees ?? []).filter((u) => onTarget.has(u.id)).map((u) => u.id);
+
+    const moved = await this.feedbackRepo.moveToProject(fb.id, {
+      projectId: data.projectId,
+      keepAssigneeIds,
+    });
+
+    ActivityService.Instance.log(actor, {
+      action: "feedback.moved",
+      summary: `Moved feedback "${fb.title}" from project "${source.name}" to project "${target.name}"`,
+      entityType: "feedback",
+      entityId: fb.id,
+      metadata: { projectId: data.projectId, fromProjectId: fb.projectId },
+    });
+
+    // The new project's team has never heard of it, so it arrives like a new ticket.
+    this.notifyProjectTeamOfNewFeedback(target, fb, actor.id);
+
+    return moved;
   }
 
   // Assigns several tickets to one member in a single validated batch. Every

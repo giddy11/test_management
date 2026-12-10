@@ -1,15 +1,17 @@
 import { useState } from "react"
-import { Link, useNavigate, useParams } from "react-router-dom"
-import { ChevronLeft, Pencil, SlidersHorizontal, Trash2, ExternalLink, Share2 } from "lucide-react"
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom"
+import { ArrowRightLeft, ChevronLeft, Pencil, SlidersHorizontal, Trash2, ExternalLink, Share2 } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { PageLoader } from "@/components/shared/PageLoader"
+import { ItemUnavailable } from "@/components/shared/ItemUnavailable"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { BugSeverityBadge, BugPriorityBadge, BugStatusBadge } from "@/components/shared/StatusBadge"
 import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { BugManageDialog } from "@/components/bugs/BugManageDialog"
+import { BugMoveDialog } from "@/components/bugs/BugMoveDialog"
 import { BugFormDialog } from "@/components/bugs/BugFormDialog"
 import { BugAttachmentsSection } from "@/components/bugs/BugAttachmentsSection"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
@@ -57,15 +59,32 @@ export default function BugDetailPage() {
 
   const byId = useBug(id ?? "")
   const byCode = useBugByCode(code ?? "")
-  const { data: bug, isLoading } = code ? byCode : byId
+  const { data: bug, isLoading, error, refetch } = code ? byCode : byId
   const { data: history = [] } = useBugHistory(bug?.id ?? "")
   const del = useDeleteBug()
   const [editOpen, setEditOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
+  const [moveOpen, setMoveOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   if (isLoading) return <PageLoader />
-  if (!bug) return null
+  // Deleted since the notification, email or link to it went out (or not open to
+  // this person): say so, instead of an empty page.
+  if (!bug) {
+    return (
+      <ItemUnavailable
+        what="bug"
+        error={error}
+        backTo={`/projects/${projectId}?tab=bugs`}
+        backLabel={project?.name ? `Back to ${project.name}` : "Back to project"}
+        onRetry={() => void refetch()}
+      />
+    )
+  }
+  // The address names a project the bug is no longer in: a notification, email or
+  // shared link from before it was moved. Follow it, so the page isn't judged
+  // (permissions, members, "back to project") against the wrong project.
+  if (bug.projectId !== projectId) return <Navigate to={`/projects/${bug.projectId}/bugs/${bug.id}`} replace />
 
   const assignable = withSelfAssignable(project?.members ?? [], user, can("project.manageall"))
 
@@ -142,6 +161,11 @@ export default function BugDetailPage() {
           {(canManage || reporterCanMoveStatus) && (
             <Button variant="outline" onClick={() => setManageOpen(true)} data-cy="bug-manage">
               <SlidersHorizontal className="mr-1 size-4" /> Manage
+            </Button>
+          )}
+          {canManage && (
+            <Button variant="outline" onClick={() => setMoveOpen(true)} data-cy="bug-move" title="Reported in the wrong project? Move it to the right one.">
+              <ArrowRightLeft className="mr-1 size-4" /> Move
             </Button>
           )}
           {canManage && (
@@ -235,6 +259,16 @@ export default function BugDetailPage() {
         members={assignable}
         statusOnly={!canManage}
       />
+
+      {canManage && (
+        <BugMoveDialog
+          open={moveOpen}
+          onOpenChange={setMoveOpen}
+          bug={bug}
+          currentProjectName={project?.name}
+          onMoved={(newProjectId) => navigate(`/projects/${newProjectId}/bugs/${bug.id}`, { replace: true })}
+        />
+      )}
 
       <ConfirmDialog
         open={deleteOpen}

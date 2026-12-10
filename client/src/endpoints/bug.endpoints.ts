@@ -8,6 +8,7 @@ import type {
   BugStatusHistoryEntry,
   CreateBugPayload,
   ManageBugPayload,
+  MoveBugPayload,
 } from "@/types/bug.types"
 
 const obj = (p: unknown) => p as Record<string, unknown>
@@ -34,6 +35,9 @@ export const BugEndpoints = {
   create: (payload: CreateBugPayload) => wrapCall<Bug>("POST", "/api/v1/bugs", obj(payload)),
   manage: (id: string, payload: ManageBugPayload) =>
     wrapCall<Bug>("PATCH", `/api/v1/bugs/${id}`, obj(payload)),
+  // Switch a bug to the project it should have been reported in.
+  move: (id: string, payload: MoveBugPayload) =>
+    wrapCall<Bug>("POST", `/api/v1/bugs/${id}/move`, obj(payload)),
   bulkAssign: (payload: { ids: string[]; assignedToId: string }) =>
     wrapCall<Bug[]>("POST", "/api/v1/bugs/bulk-assign", obj(payload), { timeoutMs: BULK_TIMEOUT_MS }),
   bulkDelete: (ids: string[]) =>

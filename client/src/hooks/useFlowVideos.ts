@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { FlowVideoEndpoints } from "@/endpoints/flowVideo.endpoints"
 import { ApiError } from "@/transport/http"
-import type { CreateFlowVideoPayload, UpdateFlowVideoPayload } from "@/types/flowVideo.types"
+import { PROJECTS_KEY } from "@/hooks/useProjects"
+import type { CreateFlowVideoPayload, MoveFlowVideoPayload, UpdateFlowVideoPayload } from "@/types/flowVideo.types"
 
 const KEY = "flowVideos"
 
@@ -38,6 +39,24 @@ export function useUpdateFlowVideo(projectId: string) {
       return res.data
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, projectId] }),
+  })
+}
+
+// Switches a video to another project: it leaves this project's gallery and joins
+// the other's, and the project counts change.
+export function useMoveFlowVideo(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: MoveFlowVideoPayload & { id: string }) => {
+      const res = await FlowVideoEndpoints.move(id, payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: (video) => {
+      void qc.invalidateQueries({ queryKey: [KEY, projectId] })
+      void qc.invalidateQueries({ queryKey: [KEY, video.projectId] })
+      void qc.invalidateQueries({ queryKey: [PROJECTS_KEY] })
+    },
   })
 }
 

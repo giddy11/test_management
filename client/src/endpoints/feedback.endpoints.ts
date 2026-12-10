@@ -7,6 +7,7 @@ import type {
   FeedbackStatusHistoryEntry,
   FetchFeedbackParams,
   ManageFeedbackPayload,
+  MoveFeedbackPayload,
   MyTicket,
   PublicFeedbackForm,
   SubmitPublicFeedbackPayload,
@@ -42,6 +43,10 @@ export const FeedbackEndpoints = {
 
   manage: (id: string, payload: ManageFeedbackPayload) =>
     wrapCall<Feedback>("PATCH", `/api/v1/feedback/${id}`, payload as unknown as Record<string, unknown>),
+
+  // Switch a ticket to the project it should have been raised against.
+  move: (id: string, payload: MoveFeedbackPayload) =>
+    wrapCall<Feedback>("POST", `/api/v1/feedback/${id}/move`, payload as unknown as Record<string, unknown>),
 
   bulkAssign: (payload: { ids: string[]; assignedToId: string; mode?: "set" | "add" }) =>
     wrapCall<Feedback[]>(

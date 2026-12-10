@@ -1,7 +1,9 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { BugEndpoints } from "@/endpoints/bug.endpoints"
 import { ApiError } from "@/transport/http"
-import type { BugSearchField, CreateBugPayload, ManageBugPayload } from "@/types/bug.types"
+import { PROJECTS_KEY } from "@/hooks/useProjects"
+import { TICKET_LINKS_KEY } from "@/hooks/useTicketLinks"
+import type { BugSearchField, CreateBugPayload, ManageBugPayload, MoveBugPayload } from "@/types/bug.types"
 import type { BugStatus, BugSeverity, BugPriority } from "@/lib/enums"
 
 export const BUGS_KEY = "bugs"
@@ -107,6 +109,27 @@ export function useManageBug() {
       return res.data
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: [BUGS_KEY] }),
+  })
+}
+
+// Switches a bug to another project. Beyond the bug lists, the old and new
+// project's counts change, and the bug's links to other tickets are dropped.
+export function useMoveBug() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, payload }: { id: string; payload: MoveBugPayload }) => {
+      const res = await BugEndpoints.move(id, payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: (bug) => {
+      // The detail page follows the bug to its new project; with the old project
+      // still cached it would bounce back there until the refetch lands.
+      qc.setQueryData([BUGS_KEY, "detail", bug.id], bug)
+      void qc.invalidateQueries({ queryKey: [BUGS_KEY] })
+      void qc.invalidateQueries({ queryKey: [PROJECTS_KEY] })
+      void qc.invalidateQueries({ queryKey: [TICKET_LINKS_KEY] })
+    },
   })
 }
 

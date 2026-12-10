@@ -64,6 +64,19 @@ class BugController {
     }
   }
 
+  static async move(req, res, next) {
+    try {
+      const bug = await BugService.Instance.moveBug(
+        req.user,
+        req.validated.params.id,
+        req.validated.body
+      );
+      res.status(200).json(ApiResponse.ok("Bug moved", toBugResponse(bug)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async bulkAssign(req, res, next) {
     try {
       const bugs = await BugService.Instance.bulkAssign(req.user, req.validated.body);

@@ -148,6 +148,36 @@ class BugRepository {
     return this.findById(id);
   }
 
+  // Re-files a bug under another project, in one transaction so it can never end
+  // up half-moved. Everything that only made sense inside the old project goes:
+  //   - the linked test case / test run and the fix order belong to the old project,
+  //   - ticket links are same-project only (TicketLinkService.createLink), so the
+  //     bug's links to its old neighbours are dropped,
+  //   - testing-guide steps remember "the bug filed from this issue"; the guide is
+  //     in the old project, and a readiness panel there would now name a bug from
+  //     another one, so that pointer is cleared too.
+  // What belongs to the bug itself (comments, attachments, status history, the
+  // VS Code agent's checks) stays with it; the checks carry a copy of the project id.
+  async moveToProject(id, { projectId, assignedToId }) {
+    await this.repo.manager.transaction(async (m) => {
+      await m.getRepository(Bug).update(id, {
+        projectId,
+        assignedToId,
+        testCaseId: null,
+        testRunId: null,
+        fixOrder: null,
+      });
+      await m.query(
+        `DELETE FROM ticket_links
+          WHERE (source_type = 'bug' AND source_id = $1) OR (target_type = 'bug' AND target_id = $1)`,
+        [id]
+      );
+      await m.query(`UPDATE test_guide_checks SET bug_id = NULL WHERE bug_id = $1`, [id]);
+      await m.query(`UPDATE bug_checks SET project_id = $2 WHERE bug_id = $1`, [id, projectId]);
+    });
+    return this.findById(id);
+  }
+
   async softDelete(id) {
     await this.repo.softDelete(id);
   }

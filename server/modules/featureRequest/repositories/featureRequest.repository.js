@@ -146,6 +146,28 @@ class FeatureRequestRepository {
     return this.findById(id);
   }
 
+  // Re-files a request under another project, in one transaction so it can never
+  // end up half-moved. What only made sense inside the old project goes: the work
+  // order (priority), links to other tickets (same-project only), and the
+  // testing-guide steps that remember "the feature request filed from this step".
+  // What belongs to the request itself (comments, votes, attachments, status
+  // history) stays with it, and so do the Feature Fit assessments, which carry a
+  // copy of the project id.
+  async moveToProject(id, { projectId, assignedToId }) {
+    await this.repo.manager.transaction(async (m) => {
+      await m.getRepository(FeatureRequest).update(id, { projectId, assignedToId, priority: null });
+      await m.query(
+        `DELETE FROM ticket_links
+          WHERE (source_type = 'feature_request' AND source_id = $1)
+             OR (target_type = 'feature_request' AND target_id = $1)`,
+        [id]
+      );
+      await m.query(`UPDATE test_guide_checks SET feature_request_id = NULL WHERE feature_request_id = $1`, [id]);
+      await m.query(`UPDATE feature_assessments SET project_id = $2 WHERE feature_request_id = $1`, [id, projectId]);
+    });
+    return this.findById(id);
+  }
+
   async softDelete(id) {
     await this.repo.softDelete(id);
   }

@@ -8,6 +8,7 @@ const {
   manageBugSchema,
   bulkAssignBugsSchema,
   bulkDeleteBugsSchema,
+  moveBugSchema,
   idParamSchema,
   codeParamSchema,
   fetchBugsSchema,
@@ -57,6 +58,15 @@ router.patch(
   requireProjectAccess("Defects and feature requests — decided by role in the project"),
   validate(manageBugSchema),
   BugController.manage
+);
+// Switching a bug to another project (it was reported in the wrong one) — needs
+// to manage both projects; the service decides.
+router.post(
+  "/:id/move",
+  authMiddleware,
+  requireProjectAccess("Defects and feature requests — decided by role in the project"),
+  validate(moveBugSchema),
+  BugController.move
 );
 // The assignee marking their work done from the reminder — assignee-only, in the service.
 router.post(

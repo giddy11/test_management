@@ -1,17 +1,19 @@
 import { useState } from "react"
-import { Link, useNavigate, useParams } from "react-router-dom"
-import { ChevronLeft, Pencil, SlidersHorizontal, Trash2, ExternalLink, Share2 } from "lucide-react"
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom"
+import { ArrowRightLeft, ChevronLeft, Pencil, SlidersHorizontal, Trash2, ExternalLink, Share2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { PageLoader } from "@/components/shared/PageLoader"
+import { ItemUnavailable } from "@/components/shared/ItemUnavailable"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { FeatureRequestStatusBadge } from "@/components/shared/StatusBadge"
 import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { VoteButton } from "@/components/featureRequests/VoteButton"
 import { StatusUpdateDialog } from "@/components/featureRequests/StatusUpdateDialog"
 import { FeatureRequestFormDialog } from "@/components/featureRequests/FeatureRequestFormDialog"
+import { FeatureRequestMoveDialog } from "@/components/featureRequests/FeatureRequestMoveDialog"
 import { CommentThread } from "@/components/featureRequests/CommentThread"
 import { FeatureRequestAttachmentsSection } from "@/components/featureRequests/FeatureRequestAttachmentsSection"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
@@ -47,15 +49,36 @@ export default function FeatureRequestDetailPage() {
 
   const byId = useFeatureRequest(id ?? "")
   const byCode = useFeatureRequestByCode(code ?? "")
-  const { data: request, isLoading } = code ? byCode : byId
+  const { data: request, isLoading, error, refetch } = code ? byCode : byId
   const { data: history = [] } = useFeatureRequestHistory(request?.id ?? "")
   const del = useDeleteFeatureRequest()
   const [editOpen, setEditOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [moveOpen, setMoveOpen] = useState(false)
 
   if (isLoading) return <PageLoader />
-  if (!request) return null
+  // Deleted since the notification, email or link to it went out (or not open to
+  // this person): say so, instead of an empty page.
+  if (!request) {
+    return (
+      <ItemUnavailable
+        what="feature request"
+        error={error}
+        backTo={`/projects/${projectId}?tab=feature-requests`}
+        backLabel={project?.name ? `Back to ${project.name}` : "Back to project"}
+        onRetry={() => void refetch()}
+      />
+    )
+  }
+
+  // Moved to another project since this link (or notification) was made: follow it
+  // there, so the project shown, its members and the permissions are the right ones.
+  const projectUrl = (pid: string) =>
+    code
+      ? `/projects/${pid}/feature-requests/ref/${code}`
+      : `/projects/${pid}/feature-requests/${request.id}`
+  if (request.projectId !== projectId) return <Navigate to={projectUrl(request.projectId)} replace />
 
   // Submitters can fix mistakes in their own write-up and, unless the
   // organisation has turned it off, move its status; the response, assignee,
@@ -136,6 +159,11 @@ export default function FeatureRequestDetailPage() {
             </Button>
           )}
           {canManage && (
+            <Button variant="outline" onClick={() => setMoveOpen(true)} data-cy="fr-move">
+              <ArrowRightLeft className="mr-1 size-4" /> Move
+            </Button>
+          )}
+          {canManage && (
             <Button variant="outline" aria-label="Delete feature request" onClick={() => setDeleteOpen(true)} data-cy="fr-delete">
               <Trash2 className="mr-1 size-4 text-destructive" />
             </Button>
@@ -211,6 +239,16 @@ export default function FeatureRequestDetailPage() {
         members={withSelfAssignable(project?.members ?? [], user, can("project.manageall"))}
         statusOnly={!canManage}
       />
+
+      {canManage && (
+        <FeatureRequestMoveDialog
+          open={moveOpen}
+          onOpenChange={setMoveOpen}
+          request={request}
+          currentProjectName={project?.name}
+          onMoved={(newProjectId) => navigate(projectUrl(newProjectId), { replace: true })}
+        />
+      )}
 
       <ConfirmDialog
         open={deleteOpen}

@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { FeatureRequestEndpoints } from "@/endpoints/featureRequest.endpoints"
 import { ApiError } from "@/transport/http"
+import { PROJECTS_KEY } from "@/hooks/useProjects"
+import { TICKET_LINKS_KEY } from "@/hooks/useTicketLinks"
 import type {
   CreateFeatureRequestPayload,
   FeatureRequestSearchField,
+  MoveFeatureRequestPayload,
   UpdateFeatureRequestStatusPayload,
 } from "@/types/featureRequest.types"
 import type { FeatureRequestStatus } from "@/lib/enums"
@@ -95,6 +98,28 @@ export function useUpdateFeatureRequestStatus() {
       return res.data
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: [FEATURE_REQUESTS_KEY] }),
+  })
+}
+
+// Switches a request to another project. Beyond the request lists, the old and new
+// project's counts change, and the request's links to other tickets are dropped.
+export function useMoveFeatureRequest() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, payload }: { id: string; payload: MoveFeatureRequestPayload }) => {
+      const res = await FeatureRequestEndpoints.move(id, payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: (request) => {
+      // The detail page follows the request to its new project; with the old
+      // project still cached it would bounce back there until the refetch lands.
+      qc.setQueryData([FEATURE_REQUESTS_KEY, "detail", request.id], request)
+      qc.setQueryData([FEATURE_REQUESTS_KEY, "detail-by-code", request.referenceCode], request)
+      void qc.invalidateQueries({ queryKey: [FEATURE_REQUESTS_KEY] })
+      void qc.invalidateQueries({ queryKey: [PROJECTS_KEY] })
+      void qc.invalidateQueries({ queryKey: [TICKET_LINKS_KEY] })
+    },
   })
 }
 

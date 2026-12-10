@@ -60,6 +60,18 @@ const bulkDeleteBugsSchema = z.object({
   }),
 });
 
+// Moving a bug to the project it should have been reported in (an admin fixing a
+// report that landed in the wrong one). assignedToId is the assignee on the NEW
+// project: left out, the current assignee stays if they are on it and the bug is
+// unassigned if not; null unassigns on purpose.
+const moveBugSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({
+    projectId: z.string().uuid(),
+    assignedToId: z.string().uuid().nullable().optional(),
+  }),
+});
+
 const idParamSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
 });
@@ -134,6 +146,7 @@ module.exports = {
   manageBugSchema,
   bulkAssignBugsSchema,
   bulkDeleteBugsSchema,
+  moveBugSchema,
   idParamSchema,
   codeParamSchema,
   fetchBugsSchema,

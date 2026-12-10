@@ -83,6 +83,14 @@ export interface UpdateFeatureRequestStatusPayload {
   priority?: number | null
 }
 
+// Re-files a request under the project it should have been submitted to.
+// assignedToId is the assignee on the NEW project: left out, the current assignee
+// stays if they are on it (otherwise it is unassigned); null unassigns on purpose.
+export interface MoveFeatureRequestPayload {
+  projectId: string
+  assignedToId?: string | null
+}
+
 export interface VoteResult {
   voted: boolean
   upvoteCount: number

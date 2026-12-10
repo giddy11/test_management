@@ -8,6 +8,7 @@ const { ProjectService } = require("../../project/services/project.service");
 const { StorageService } = require("../../../shared/services/storage.service");
 const { AppError } = require("../../../shared/errors/AppError");
 const { PlanLimitsService } = require("../../subscription/services/planLimits.service");
+const { ActivityService } = require("../../activity/services/activity.service");
 
 const CLOUDINARY_FOLDER = "testmate/flow-videos";
 // A project keeps this many; the list is for guides worth watching.
@@ -76,6 +77,39 @@ class FlowVideoService {
     if (patch.title !== undefined) changes.title = patch.title;
     if (patch.description !== undefined) changes.description = patch.description || null;
     return this.videoRepo.update(video.id, changes);
+  }
+
+  // A video shared to the wrong project (typically from the Chrome extension with
+  // the wrong project picked) re-filed under `projectId`. As for bugs, the actor must
+  // manage BOTH projects, and both must be in their organisation. Nothing else hangs
+  // off a video, so only the project changes; the target keeps its usual cap.
+  async move(actor, id, { projectId }) {
+    const video = await this.videoRepo.findById(id);
+    if (!video) throw new AppError("Video not found", 404);
+    if (video.projectId === projectId) throw new AppError("This video is already in that project.", 422);
+    const source = await this.projectService.getProject(actor, video.projectId);
+    await this.projectService.assertCanManageProject(actor, video.projectId);
+
+    const target = await this.projectService.getProject(actor, projectId);
+    if (!(await this.projectService.canManageProject(actor, projectId))) {
+      throw new AppError(
+        `You can only move a video to a project you manage, and you don't manage "${target.name}".`,
+        403
+      );
+    }
+    if ((await this.videoRepo.countByProject(projectId)) >= MAX_PER_PROJECT) {
+      throw new AppError(`"${target.name}" already has ${MAX_PER_PROJECT} flow videos, the most a project keeps.`, 422);
+    }
+
+    const moved = await this.videoRepo.update(video.id, { projectId });
+    ActivityService.Instance.log(actor, {
+      action: "flow_video.moved",
+      summary: `Moved flow video "${video.title}" from project "${source.name}" to project "${target.name}"`,
+      entityType: "flow_video",
+      entityId: video.id,
+      metadata: { projectId, fromProjectId: video.projectId },
+    });
+    return moved;
   }
 
   async remove(actor, id) {

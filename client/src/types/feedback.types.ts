@@ -158,6 +158,12 @@ export interface ManageFeedbackPayload {
   adminResponse?: string | null
 }
 
+// Re-files a ticket under another project. Whoever is assigned and isn't on the
+// new project is unassigned by the API.
+export interface MoveFeedbackPayload {
+  projectId: string
+}
+
 export interface SubmitPublicFeedbackPayload {
   type: FeedbackType
   title: string

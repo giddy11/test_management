@@ -2,10 +2,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { FeedbackEndpoints } from "@/endpoints/feedback.endpoints"
 import { ApiError } from "@/transport/http"
+import { TICKET_LINKS_KEY } from "@/hooks/useTicketLinks"
 import type {
   FeedbackSeverity,
   FetchFeedbackParams,
   ManageFeedbackPayload,
+  MoveFeedbackPayload,
   SupportQueueParams,
   WhatsAppTicketPayload,
 } from "@/types/feedback.types"
@@ -36,6 +38,24 @@ export function useManageFeedback() {
       return res.data
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: [FEEDBACK_KEY] }),
+  })
+}
+
+// Switches a ticket to another project. Beyond the ticket lists, the old and new
+// project's counts change, and the ticket's links to other tickets are dropped.
+export function useMoveFeedback() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, payload }: { id: string; payload: MoveFeedbackPayload }) => {
+      const res = await FeedbackEndpoints.move(id, payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [FEEDBACK_KEY] })
+      void qc.invalidateQueries({ queryKey: [PROJECTS_KEY] })
+      void qc.invalidateQueries({ queryKey: [TICKET_LINKS_KEY] })
+    },
   })
 }
 

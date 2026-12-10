@@ -356,6 +356,105 @@ class FeatureRequestService {
     return this._applyUpdate(actor, fr, data);
   }
 
+  // Fixing a request that was submitted to the wrong project (typically from the
+  // Chrome extension with the wrong project picked): re-files it under `projectId`.
+  // Same rules as BugService.moveBug: the actor must manage BOTH projects, both must
+  // be in their organisation, only what depended on the old project changes
+  // (FeatureRequestRepository.moveToProject), and the assignee has to be on the new
+  // project — they stay if they are, otherwise `assignedToId` names a replacement or
+  // the request is left unassigned.
+  async moveFeatureRequest(actor, id, { projectId, assignedToId }) {
+    const fr = await this.getAccessible(actor, id);
+    if (fr.projectId === projectId) {
+      throw new AppError("This feature request is already in that project.", 422);
+    }
+    await this.projectService.assertCanManageProject(actor, fr.projectId);
+    const source = await this.projectService.getProject(actor, fr.projectId);
+
+    const target = await this.projectService.getProject(actor, projectId);
+    if (!(await this.projectService.canManageProject(actor, projectId))) {
+      throw new AppError(
+        `You can only move a feature request to a project you manage, and you don't manage "${target.name}".`,
+        403
+      );
+    }
+
+    let nextAssigneeId = null;
+    if (assignedToId !== undefined) {
+      if (assignedToId) {
+        // Not while New or Rejected: nobody is assigned then (assertCanAssignFeatureRequest).
+        assertCanAssignFeatureRequest(fr.status);
+        await this._assertAssigneeBelongsToProject(projectId, assignedToId, actor);
+      }
+      nextAssigneeId = assignedToId;
+    } else if (fr.assignedToId && (await this.memberRepo.getRole(projectId, fr.assignedToId))) {
+      nextAssigneeId = fr.assignedToId;
+    }
+    // Same rule as _applyUpdate: a request being reviewed or built can't be tracked
+    // against nobody.
+    if (ASSIGNEE_REQUIRED_STATUSES.has(fr.status) && !nextAssigneeId) {
+      throw new AppError(
+        `This request is ${FEATURE_REQUEST_STATUS_LABELS[fr.status]} and its assignee isn't on "${target.name}". Pick someone from that project to take it over.`,
+        422
+      );
+    }
+
+    const moved = await this.frRepo.moveToProject(fr.id, { projectId, assignedToId: nextAssigneeId });
+
+    ActivityService.Instance.log(actor, {
+      action: "feature_request.moved",
+      summary: `Moved feature request "${fr.title}" from project "${source.name}" to project "${target.name}"`,
+      entityType: "feature_request",
+      entityId: fr.id,
+      metadata: { projectId, fromProjectId: fr.projectId },
+    });
+
+    // The new project's team has never heard of it, so it arrives like a new request:
+    // org admins and members, minus whoever moved it. Whoever now holds it is told
+    // that instead of this.
+    const newAssigneeId = nextAssigneeId && nextAssigneeId !== fr.assignedToId ? nextAssigneeId : null;
+    Promise.all([
+      target.organizationId
+        ? this.authRepo.findByRoleAndOrg(UserRole.ADMIN, target.organizationId)
+        : Promise.resolve([]),
+      this.memberRepo.findMemberUsers(projectId),
+      newAssigneeId && newAssigneeId !== actor.id
+        ? this.authRepo.findUserById(newAssigneeId)
+        : Promise.resolve(null),
+    ])
+      .then(([orgAdmins, members, assignee]) => {
+        const recipients = [
+          ...new Map(
+            [...orgAdmins, ...members]
+              .filter((u) => u.id !== actor.id && u.id !== assignee?.id)
+              .map((u) => [u.id, u])
+          ).values(),
+        ];
+        if (recipients.length) {
+          const submitter = fr.submittedBy;
+          this.notificationService.notifyNewFeatureRequest(recipients, {
+            requestId: fr.id,
+            projectId,
+            title: fr.title,
+            submittedByName: submitter
+              ? [submitter.firstName, submitter.lastName].filter(Boolean).join(" ")
+              : "A user",
+            organizationId: target.organizationId,
+          });
+        }
+        if (assignee) {
+          this.notificationService.notifyFeatureRequestAssigned(assignee, {
+            requestId: fr.id,
+            projectId,
+            title: fr.title,
+          });
+        }
+      })
+      .catch((e) => console.error("[featureRequest] move notify failed:", e.message));
+
+    return moved;
+  }
+
   // Assigns several feature requests to one member in a single validated batch.
   // Unreviewed ("new") requests advance automatically to "under_review" so they
   // enter active triage cleanly; rejected requests must be reopened first.

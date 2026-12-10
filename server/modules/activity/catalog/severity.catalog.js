@@ -46,6 +46,11 @@ const WARNING_ACTIONS = new Set([
   "test_case.imported",
   "test_case.assigned",
   "test_case.unassigned",
+  // A record changing projects changes who can see it.
+  "bug.moved",
+  "feature_request.moved",
+  "feedback.moved",
+  "flow_video.moved",
   "feedback.escalated",
   "sla.settings_updated",
   // An AI provider key decides whose account pays for AI requests.

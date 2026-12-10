@@ -7,7 +7,7 @@ const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
 const { requireProjectAccess } = require("../../../shared/access/can");
 const { uploadVideo } = require("../../../shared/middleware/upload.middleware");
-const { listSchema, createSchema, updateSchema, idParamSchema } = require("../validators/flowVideo.schema");
+const { listSchema, createSchema, updateSchema, moveSchema, idParamSchema } = require("../validators/flowVideo.schema");
 const { FlowVideoController } = require("../controllers/flowVideo.controller");
 
 const access = requireProjectAccess("Flow videos — decided by role in the project");
@@ -28,6 +28,9 @@ router.post(
 );
 
 router.patch("/:id", authMiddleware, access, validate(updateSchema), FlowVideoController.update);
+// Switching a video to another project (it was shared to the wrong one) — needs to
+// manage both projects; the service decides.
+router.post("/:id/move", authMiddleware, access, validate(moveSchema), FlowVideoController.move);
 router.delete("/:id", authMiddleware, access, validate(idParamSchema), FlowVideoController.remove);
 
 module.exports = router;
