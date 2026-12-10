@@ -28,7 +28,8 @@ import { useAccessSettings } from "@/hooks/useAccess"
 import { useAuth } from "@/contexts/AuthContext"
 import { memberPhone, withSelfAssignable } from "@/lib/projectAssignees"
 import { bugDraftItem } from "@/lib/whatsappDraft"
-import { WhatsAppContact } from "@/components/shared/WhatsAppContact"
+import { WhatsAppContact, WhatsAppTeammate } from "@/components/shared/WhatsAppContact"
+import { WhatsAppCount } from "@/components/shared/WhatsAppCount"
 import { BUG_STATUS_META, isBugReportEditable, type BugStatus } from "@/lib/enums"
 import { ApiError } from "@/transport/http"
 import { LinkedText } from "@/components/shared/LinkedText"
@@ -128,6 +129,7 @@ export default function BugDetailPage() {
               </Badge>
             )}
             <OccurrenceBadge type="bug" id={bug.id} />
+            <WhatsAppCount type="bug" id={bug.id} />
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {bug.reportedBy ? (
@@ -162,6 +164,8 @@ export default function BugDetailPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {/* Admins and leads can message anyone on the project, e.g. before it's assigned. */}
+          {canManage && <WhatsAppTeammate members={project?.members ?? []} item={draftItem} />}
           <Button variant="outline" onClick={handleShare} data-cy="bug-share">
             <Share2 className="mr-1 size-4" /> Share
           </Button>

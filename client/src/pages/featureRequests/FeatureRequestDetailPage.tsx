@@ -31,7 +31,8 @@ import { useAccessSettings } from "@/hooks/useAccess"
 import { useAuth } from "@/contexts/AuthContext"
 import { memberPhone, withSelfAssignable } from "@/lib/projectAssignees"
 import { featureRequestDraftItem } from "@/lib/whatsappDraft"
-import { WhatsAppContact } from "@/components/shared/WhatsAppContact"
+import { WhatsAppContact, WhatsAppTeammate } from "@/components/shared/WhatsAppContact"
+import { WhatsAppCount } from "@/components/shared/WhatsAppCount"
 import { FEATURE_REQUEST_STATUS_META, isFeatureRequestEditable, type FeatureRequestStatus } from "@/lib/enums"
 import { ApiError } from "@/transport/http"
 import { LinkedText } from "@/components/shared/LinkedText"
@@ -123,6 +124,7 @@ export default function FeatureRequestDetailPage() {
               {request.category && <Badge variant="outline">{request.category}</Badge>}
               {request.module && <Badge variant="outline" className="text-muted-foreground">{request.module}</Badge>}
               <OccurrenceBadge type="feature_request" id={request.id} />
+              <WhatsAppCount type="feature_request" id={request.id} />
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
               {request.submittedBy ? (
@@ -158,6 +160,8 @@ export default function FeatureRequestDetailPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {/* Admins and leads can message anyone on the project, e.g. before it's assigned. */}
+          {canManage && <WhatsAppTeammate members={project?.members ?? []} item={draftItem} />}
           <Button variant="outline" onClick={handleShare} data-cy="fr-share">
             <Share2 className="mr-1 size-4" /> Share
           </Button>

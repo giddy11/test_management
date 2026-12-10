@@ -104,6 +104,7 @@ const {
 const { AccessSettings } = require("../../modules/access/entities/accessSettings.entity");
 
 const { TicketLink } = require("../../modules/ticketLink/entities/ticketLink.entity");
+const { WhatsappMessage } = require("../../modules/whatsappMessage/entities/whatsappMessage.entity");
 const { AiCredential } = require("../../modules/ai/entities/aiCredential.entity");
 const { AiUsageLog } = require("../../modules/ai/entities/aiUsageLog.entity");
 const { AiCreditAccount } = require("../../modules/ai/entities/aiCreditAccount.entity");
@@ -200,6 +201,7 @@ const AppDataSource = new DataSource({
     UserRoleAssignment,
     AccessSettings,
     TicketLink,
+    WhatsappMessage,
     AiCredential,
     AiUsageLog,
     AiCreditAccount,

@@ -1,0 +1,28 @@
+// modules/whatsappMessage/controllers/whatsappMessage.controller.js
+const { WhatsappMessageService } = require("../services/whatsappMessage.service");
+const { ApiResponse } = require("../../../shared/response/apiResponse");
+
+class WhatsappMessageController {
+  // GET /whatsapp-messages?type=&id= — how many times, and the latest few.
+  static async history(req, res, next) {
+    try {
+      const { type, id } = req.validated.query;
+      const data = await WhatsappMessageService.Instance.getHistory(req.user, { type, id });
+      res.status(200).json(ApiResponse.ok("WhatsApp messages fetched", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // POST /whatsapp-messages
+  static async record(req, res, next) {
+    try {
+      await WhatsappMessageService.Instance.record(req.user, req.validated.body);
+      res.status(201).json(ApiResponse.created("WhatsApp message recorded", null));
+    } catch (err) {
+      next(err);
+    }
+  }
+}
+
+module.exports = { WhatsappMessageController };

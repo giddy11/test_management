@@ -30,7 +30,8 @@ import { useProject } from "@/hooks/useProjects"
 import { useAuth } from "@/contexts/AuthContext"
 import { memberPhone, withSelfAssignable } from "@/lib/projectAssignees"
 import { ticketDraftItem } from "@/lib/whatsappDraft"
-import { WhatsAppContact } from "@/components/shared/WhatsAppContact"
+import { WhatsAppContact, WhatsAppTeammate } from "@/components/shared/WhatsAppContact"
+import { WhatsAppCount } from "@/components/shared/WhatsAppCount"
 import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { FeedbackMoveDialog } from "@/components/feedback/FeedbackMoveDialog"
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline"
@@ -171,6 +172,7 @@ export function FeedbackManageDialog({
               to={feedback ? `/projects/${feedback.projectId}?tab=feedback` : undefined}
               onClick={() => onOpenChange(false)}
             />
+            {feedback && <WhatsAppCount type="feedback" id={feedback.id} />}
           </DialogTitle>
           <DialogDescription>
             {feedback?.title} — from{" "}
@@ -425,15 +427,16 @@ export function FeedbackManageDialog({
         )}
 
         <DialogFooter>
-          {canMove && (
-            <Button
-              variant="outline"
-              className="sm:mr-auto"
-              onClick={() => setMoveOpen(true)}
-              data-cy="feedback-move"
-            >
-              <ArrowRightLeft className="mr-1 size-4" /> Move to another project
-            </Button>
+          {(canMove || (canReassign && draftItem)) && (
+            <div className="flex flex-wrap gap-2 sm:mr-auto">
+              {/* Admins and leads can message anyone on the project, e.g. before it's assigned. */}
+              {canReassign && draftItem && <WhatsAppTeammate members={projectMembers} item={draftItem} />}
+              {canMove && (
+                <Button variant="outline" onClick={() => setMoveOpen(true)} data-cy="feedback-move">
+                  <ArrowRightLeft className="mr-1 size-4" /> Move to another project
+                </Button>
+              )}
+            </div>
           )}
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={save} disabled={manage.isPending}>

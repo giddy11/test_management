@@ -55,6 +55,7 @@ const slaRoutes = require("./modules/sla/routes/sla.routes");
 const accessRoutes = require("./modules/access/routes/access.routes");
 const searchRoutes = require("./modules/search/routes/search.routes");
 const ticketLinkRoutes = require("./modules/ticketLink/routes/ticketLink.routes");
+const whatsappMessageRoutes = require("./modules/whatsappMessage/routes/whatsappMessage.routes");
 const aiRoutes = require("./modules/ai/routes/ai.routes");
 const serviceDeskRoutes = require("./modules/serviceDesk/routes/serviceDesk.routes");
 const testGuideRoutes = require("./modules/testGuide/routes/testGuide.routes");
@@ -138,6 +139,7 @@ function createApp() {
   api.use("/bugs", bugAttachmentRoutes); // /:id/attachments — mounted first
   api.use("/bugs", bugRoutes);
   api.use("/ticket-links", ticketLinkRoutes); // relate bugs, feature requests and feedback tickets
+  api.use("/whatsapp-messages", whatsappMessageRoutes); // tally of WhatsApp messages opened from an item
   api.use("/ai", aiRoutes); // AI drafting + provider keys (org and personal)
   api.use("/service-desk", serviceDeskRoutes); // IT requests — a module of its own, not project-level
   api.use("/app-updates", appUpdateRoutes);

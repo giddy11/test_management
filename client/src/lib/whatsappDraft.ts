@@ -14,9 +14,13 @@ import {
 import type { Bug } from "@/types/bug.types"
 import type { FeatureRequest } from "@/types/featureRequest.types"
 
-/** Who the message is for: the person who raised the item, or the one working on it. */
-export type ContactRole = "reporter" | "assignee"
-export type DraftPurpose = "details" | "update" | "assigned" | "progress"
+/**
+ * Who the message is for: the person who raised the item, the one working on it, or
+ * any other teammate on the project (picked by an admin or lead, e.g. before the
+ * item has been assigned to anyone).
+ */
+export type ContactRole = "reporter" | "assignee" | "teammate"
+export type DraftPurpose = "details" | "update" | "assigned" | "progress" | "look" | "input"
 
 /** What the sender can be after, per recipient. The first is the default. */
 export const DRAFT_PURPOSES: Record<ContactRole, { id: DraftPurpose; label: string }[]> = {
@@ -28,12 +32,21 @@ export const DRAFT_PURPOSES: Record<ContactRole, { id: DraftPurpose; label: stri
     { id: "assigned", label: "Ask them to take a look" },
     { id: "progress", label: "Check on progress" },
   ],
+  teammate: [
+    { id: "look", label: "Ask them to take a look" },
+    { id: "input", label: "Ask for their input" },
+  ],
 }
 
 export type DraftKind = "bug" | "feature request" | "ticket"
 
+/** Which table the item lives in — how the server finds it to tally messages. */
+export type DraftItemType = "bug" | "feature_request" | "feedback"
+
 export interface DraftItem {
   kind: DraftKind
+  /** What the tally of WhatsApp messages is kept against. */
+  ref: { type: DraftItemType; id: string }
   /** Reference code, e.g. BF-20260610-001. */
   code: string
   title: string
@@ -70,6 +83,10 @@ function leadIn(kind: DraftKind, purpose: DraftPurpose): string {
       return `This ${kind} is assigned to you. Could you take a look?`
     case "progress":
       return `Checking in on this ${kind}. How is it going?`
+    case "look":
+      return `Could you take a look at this ${kind}?`
+    case "input":
+      return `I'd like your input on this ${kind}:`
   }
 }
 
@@ -140,6 +157,7 @@ const origin = () => window.location.origin
 export function bugDraftItem(bug: Bug, projectName?: string | null): DraftItem {
   return {
     kind: "bug",
+    ref: { type: "bug", id: bug.id },
     code: bug.referenceCode,
     title: bug.title,
     project: projectName,
@@ -164,6 +182,7 @@ export function bugDraftItem(bug: Bug, projectName?: string | null): DraftItem {
 export function featureRequestDraftItem(request: FeatureRequest, projectName?: string | null): DraftItem {
   return {
     kind: "feature request",
+    ref: { type: "feature_request", id: request.id },
     code: request.referenceCode,
     title: request.title,
     project: projectName,
@@ -186,6 +205,7 @@ export function featureRequestDraftItem(request: FeatureRequest, projectName?: s
 export function ticketDraftItem(ticket: Feedback, projectName?: string | null): DraftItem {
   return {
     kind: "ticket",
+    ref: { type: "feedback", id: ticket.id },
     code: ticket.ticketCode,
     title: ticket.title,
     project: projectName ?? ticket.projectName,
