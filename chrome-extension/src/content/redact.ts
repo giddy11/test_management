@@ -4,11 +4,26 @@
 // page before this has run.
 
 export const BODY_TYPES = /json|xml|text\/plain|x-www-form-urlencoded/i;
-export const BODY_LIMIT = { failed: 3000, ok: 1500 };
-export const REQUEST_LIMIT = 3000;
+// A response is kept whole up to this many characters (a list of a few hundred
+// records fits), then cut. background/logs.ts shortens the oldest ones again if
+// one tab's log grows past what the extension's storage can hold.
+export const BODY_LIMIT = 200_000;
+export const REQUEST_LIMIT = 200_000; // as much as a response, so a developer sees the whole payload
 const REQUEST_PARSE_LIMIT = 1_000_000; // a bigger body is only described
-const REQUEST_VALUE_LIMIT = 200; // each long value is cut, so every field still shows
-export const BODY_READ_LIMIT = 64 * 1024; // read no more than this to find what to keep
+const REQUEST_VALUE_LIMIT = 20_000; // a value longer than this is cut, so the fields after it still show
+
+// An image or file inside a body as base64 is thousands of characters nobody
+// can read, and would push the fields around it out of the copy. It's named with
+// its size instead: "[image/png data, 340211 characters]".
+const EMBEDDED_DATA = /data:([\w.+-]+\/[\w.+-]+);base64,[A-Za-z0-9+/=]{200,}/g;
+const BARE_BASE64_VALUE = /"[A-Za-z0-9+/]{1000,}={0,2}"/g; // a whole JSON string value, in text not yet parsed
+const BARE_BASE64_STRING = /^[A-Za-z0-9+/]{1000,}={0,2}$/; // the same, once parsed
+export function nameEmbeddedData(text: string): string {
+  return text
+    .replace(EMBEDDED_DATA, (m, type: string) => `[${type} data, ${m.length} characters]`)
+    .replace(BARE_BASE64_VALUE, (m) => `"[base64 data, ${m.length - 2} characters]"`);
+}
+export const BODY_READ_LIMIT = 400_000; // read no more than this to find what to keep (a pretty-printed body shrinks once its whitespace is collapsed)
 // A successful answer from one of these is the secret itself, so only failures are kept.
 export const AUTH_PATH = /\/(auth|login|logout|signin|sign-in|token|oauth|session|password|refresh|2fa|mfa|otp)(\/|$)/i;
 
@@ -58,7 +73,7 @@ function hideCards(text: string): string {
 
 function cleanValue(value: unknown, depth = 0): unknown {
   if (typeof value === "string") {
-    const text = hideCards(hideSecrets(value));
+    const text = BARE_BASE64_STRING.test(value) ? `[base64 data, ${value.length} characters]` : hideCards(hideSecrets(nameEmbeddedData(value)));
     return text.length > REQUEST_VALUE_LIMIT ? `${text.slice(0, REQUEST_VALUE_LIMIT)}… (${value.length} characters)` : text;
   }
   if (typeof value === "number") return hideCards(String(value)) === String(value) ? value : "[hidden card]";
@@ -88,16 +103,16 @@ export function shapeRequest(body: string | Record<string, unknown>): { request:
     } catch {
       if (/^[^=&\s<{[]+=[^\s]*$/.test(body)) parsed = formFields(new URLSearchParams(body));
     }
-    text = parsed !== undefined ? JSON.stringify(cleanValue(parsed)) : hideCards(hideSecrets(body)).replace(/\s+/g, " ").trim();
+    text = parsed !== undefined ? JSON.stringify(cleanValue(parsed)) : hideCards(hideSecrets(nameEmbeddedData(body))).replace(/\s+/g, " ").trim();
   }
   return text.length > REQUEST_LIMIT ? { request: text.slice(0, REQUEST_LIMIT), requestCut: true } : { request: text };
 }
 
 // The copy to keep: secrets hidden first (so a secret split by the cut can't
-// leak), whitespace collapsed, then cut to the limit for this kind of answer.
-export function shapeBody(raw: string, status: number, more: boolean): { response: string; responseCut?: true } | undefined {
-  const text = hideSecrets(raw).replace(/\s+/g, " ").trim();
+// leak), whitespace collapsed, then cut to the limit. `more` says the caller
+// stopped reading before the end of the body.
+export function shapeBody(raw: string, more: boolean): { response: string; responseCut?: true } | undefined {
+  const text = hideSecrets(nameEmbeddedData(raw)).replace(/\s+/g, " ").trim();
   if (!text) return undefined;
-  const limit = status >= 400 ? BODY_LIMIT.failed : BODY_LIMIT.ok;
-  return text.length > limit ? { response: text.slice(0, limit), responseCut: true } : { response: text, ...(more ? { responseCut: true as const } : {}) };
+  return text.length > BODY_LIMIT ? { response: text.slice(0, BODY_LIMIT), responseCut: true } : { response: text, ...(more ? { responseCut: true as const } : {}) };
 }

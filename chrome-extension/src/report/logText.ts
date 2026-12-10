@@ -54,7 +54,7 @@ export function logText(c: Capture): string {
     "",
     "Times are UTC. Addresses have their query strings removed. Headers and cookies are never recorded.",
     ...(c.log.network.some((n) => n.request || n.response)
-      ? ["Under a request, → is what the page sent and ↳ what the server answered: short copies, with passwords, tokens, card numbers and the like hidden."]
+      ? ["Under a request, → is what the page sent and ↳ what the server answered: copies, with passwords, tokens, card numbers and the like hidden."]
       : []),
     "",
     `== Console errors and warnings (${c.log.console.length}) ==`,

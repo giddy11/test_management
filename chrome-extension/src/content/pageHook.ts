@@ -210,7 +210,7 @@ declare global {
   }
 
   // ── Response bodies ────────────────────────────────────────────────────────
-  // A short copy of what the server answered, like the Response tab in the
+  // A copy of what the server answered, like the Response tab in the
   // browser's own inspector, for the requests the setting asks for. Only text
   // types; values of fields named like a password or token are hidden before
   // anything leaves this page; and the tester sees the whole log before it's
@@ -224,7 +224,8 @@ declare global {
 
   async function readFetchBody(res: Response): Promise<{ response: string; responseCut?: true } | undefined> {
     const type = res.headers.get("content-type") ?? "";
-    if (!BODY_TYPES.test(type) || Number(res.headers.get("content-length") ?? 0) > 5_000_000) return undefined;
+    if (!BODY_TYPES.test(type)) return undefined;
+    // A huge body isn't skipped: its start is read and it's marked cut (below).
     const reader = res.clone().body?.getReader();
     if (!reader) return undefined;
     const decoder = new TextDecoder();
@@ -249,14 +250,14 @@ declare global {
       clearTimeout(timer);
       void reader.cancel().catch(() => undefined); // only our copy of the stream: the page's is untouched
     }
-    return shapeBody(text, res.status, more);
+    return shapeBody(text, more);
   }
 
   function readXhrBody(xhr: XMLHttpRequest): { response: string; responseCut?: true } | Record<string, never> {
     try {
       if (!BODY_TYPES.test(xhr.getResponseHeader("content-type") ?? "")) return {};
       const text = xhr.responseType === "" || xhr.responseType === "text" ? xhr.responseText : xhr.responseType === "json" ? JSON.stringify(xhr.response) : "";
-      return text ? (shapeBody(text.slice(0, BODY_READ_LIMIT), xhr.status, text.length > BODY_READ_LIMIT) ?? {}) : {};
+      return text ? (shapeBody(text.slice(0, BODY_READ_LIMIT), text.length > BODY_READ_LIMIT) ?? {}) : {};
     } catch {
       return {};
     }

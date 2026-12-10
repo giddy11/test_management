@@ -31,7 +31,7 @@
       <p class="muted small">On these sites the extension keeps the last 20 minutes of errors, failed requests and your clicks, to attach to what you report. It never records headers or cookies, and your typing only shows up as part of what the page sent (see below). Turn a site on from the extension's icon while you're on it; turning it off clears what was kept. A report only carries what was recorded on the site you're reporting, plus other sites you turned on one by one.</p>
       <div id="sites"></div>
       <div class="stack team-only hidden" style="margin-top:10px">
-        <label class="small" for="responseBodies"><strong>Request and response copies in the browser log</strong><br /><span class="muted">A short copy of what the page sent and what the server answered, like the browser's inspector shows. Passwords, tokens, card numbers and the like are hidden, nothing sent to sign-in pages is kept, and you see the whole log before it's attached to anything.</span></label>
+        <label class="small" for="responseBodies"><strong>Request and response copies in the browser log</strong><br /><span class="muted">A copy of what the page sent and what the server answered, like the browser's inspector shows. Images and other base64 data inside a body are replaced by their size. Bodies over 200,000 characters, and the oldest ones when a tab's log gets large, are kept from the start only. Passwords, tokens, card numbers and the like are hidden, nothing sent to sign-in pages is kept, and you see the whole log before it's attached to anything.</span></label>
         <select id="responseBodies">
           <option value="failed">Failed requests only (errors like 400, 404, 500)</option>
           <option value="all">Every request</option>

@@ -7,7 +7,13 @@ import type { PageLog, RecorderEvent } from "../shared/types";
 
 const LIMITS = { console: 60, network: 120, steps: 40 } as const;
 const MAX_AGE_MS = 20 * 60_000;
-const key = (tabId: number) => `log:${tabId}`;
+// Response copies are kept whole (redact.ts), but chrome.storage.session holds
+// 10 MB for every tab together and the log is attached to reports. Past this
+// much body text in one tab, the oldest copies are cut down to SHORT_BODY and
+// marked cut, so the newest requests stay complete.
+const BODY_BUDGET = 1_000_000;
+const SHORT_BODY = 3000;
+const key =(tabId: number) => `log:${tabId}`;
 
 const memory = new Map<number, PageLog>();
 const loading = new Map<number, Promise<PageLog>>();
@@ -74,6 +80,25 @@ function prune(log: PageLog): void {
   log.console = log.console.filter((e) => e.t >= oldest).slice(-LIMITS.console);
   log.network = log.network.filter((e) => e.t >= oldest).slice(-LIMITS.network);
   log.steps = log.steps.filter((e) => e.t >= oldest).slice(-LIMITS.steps);
+  shortenOldBodies(log);
+}
+
+function shortenOldBodies(log: PageLog): void {
+  let total = log.network.reduce((sum, e) => sum + (e.request?.length ?? 0) + (e.response?.length ?? 0), 0);
+  for (const e of log.network) {
+    if (total <= BODY_BUDGET) return;
+    // Secrets were hidden before the copies were made (redact.ts), so cutting them is safe.
+    if (e.response && e.response.length > SHORT_BODY) {
+      total -= e.response.length - SHORT_BODY;
+      e.response = e.response.slice(0, SHORT_BODY);
+      e.responseCut = true;
+    }
+    if (e.request && e.request.length > SHORT_BODY) {
+      total -= e.request.length - SHORT_BODY;
+      e.request = e.request.slice(0, SHORT_BODY);
+      e.requestCut = true;
+    }
+  }
 }
 
 async function flush(): Promise<void> {

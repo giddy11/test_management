@@ -544,7 +544,7 @@ function bodyView(body: string | undefined, cut: boolean | undefined, typeName: 
     h(
       "div",
       { class: "row wrap" },
-      cut ? h("span", { class: "badge warn", title: "The extension keeps the start of each body. It's closed off at the last whole value so it parses." }, "cut short") : null,
+      cut ? h("span", { class: "badge warn", title: "This body was longer than the extension keeps (or it's one of the oldest in a busy log), so only its start was kept. It's closed off at the last whole value so it parses." }, "cut short") : null,
       h("span", { class: "grow" }),
       json !== undefined
         ? [
