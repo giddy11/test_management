@@ -49,6 +49,8 @@ export interface AppNotification {
     /** An in-app path to open, for notifications that aren't about a record (plan reminders). */
     link?: string
   } | null
+  /** The project the notification is about; null when it isn't about one. */
+  projectName?: string | null
   read: boolean
   createdAt: string
 }

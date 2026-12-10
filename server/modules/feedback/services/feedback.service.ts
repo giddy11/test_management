@@ -767,6 +767,11 @@ export class FeedbackService {
       keepAssigneeIds,
     });
 
+    // Notifications already sent about this ticket still point at the project it left.
+    this.notificationService
+      .repointItem("feedback", fb.id, fb.projectId, data.projectId)
+      .catch((e: Error) => console.error("[feedback] move: repointing notifications failed:", e.message));
+
     ActivityService.Instance.log(actor, {
       action: "feedback.moved",
       summary: `Moved feedback "${fb.title}" from project "${source.name}" to project "${target.name}"`,

@@ -355,6 +355,11 @@ class BugService {
 
     const moved = await this.bugRepo.moveToProject(bug.id, { projectId, assignedToId: nextAssigneeId });
 
+    // Notifications already sent about this bug still point at the project it left.
+    this.notificationService
+      .repointItem("bug", bug.id, bug.projectId, projectId)
+      .catch((e) => console.error("[bug] move: repointing notifications failed:", e.message));
+
     ActivityService.Instance.log(actor, {
       action: "bug.moved",
       summary: `Moved bug "${bug.title}" from project "${source.name}" to project "${target.name}"`,

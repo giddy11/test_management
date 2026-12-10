@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { Bell, Bug, CheckCheck, ClipboardCheck, FlaskConical, Headset, Lightbulb, Maximize2, Minimize2, Store, UserPlus } from "lucide-react"
+import { Bell, Bug, CheckCheck, ClipboardCheck, FlaskConical, FolderKanban, Headset, Lightbulb, Maximize2, Minimize2, Store, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -226,6 +226,16 @@ export function NotificationBell() {
                   <Icon className="size-3.5" />
                 </div>
                 <div className="min-w-0 flex-1">
+                  {n.projectName && (
+                    <p
+                      className="mb-0.5 flex items-center gap-1 text-[11px] font-medium text-primary"
+                      title={`Project: ${n.projectName}`}
+                      data-cy="notification-project"
+                    >
+                      <FolderKanban className="size-3 shrink-0" aria-hidden />
+                      <span className={expanded ? "break-words" : "truncate"}>{n.projectName}</span>
+                    </p>
+                  )}
                   <p className={cn("text-sm font-medium", expanded ? "break-words" : "truncate")}>{n.title}</p>
                   {n.body && (
                     <p

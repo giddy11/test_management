@@ -51,11 +51,23 @@ class NotificationService {
   }
 
   // ── Reads ──────────────────────────────────────────────────────────────────
-  fetch(userId, params) {
-    return this.repo.fetchPaginated({ ...params, userId });
+  // Each notification also carries the name of the project it is about (null when
+  // it isn't about one), so the list can say where it belongs.
+  async fetch(userId, params) {
+    const result = await this.repo.fetchPaginated({ ...params, userId });
+    const names = await this.repo.projectNames(result.data.map((n) => n.data?.projectId));
+    result.data.forEach((n) => {
+      n.projectName = names.get(n.data?.projectId) ?? null;
+    });
+    return result;
   }
   unreadCount(userId) {
     return this.repo.unreadCount(userId);
+  }
+  // An item (bug | feature_request | feedback) moved projects: its existing
+  // notifications follow it.
+  repointItem(type, itemId, fromProjectId, toProjectId) {
+    return this.repo.repointItem(type, itemId, fromProjectId, toProjectId);
   }
   markRead(id, userId) {
     return this.repo.markRead(id, userId);

@@ -401,6 +401,11 @@ class FeatureRequestService {
 
     const moved = await this.frRepo.moveToProject(fr.id, { projectId, assignedToId: nextAssigneeId });
 
+    // Notifications already sent about this request still point at the project it left.
+    this.notificationService
+      .repointItem("feature_request", fr.id, fr.projectId, projectId)
+      .catch((e) => console.error("[featureRequest] move: repointing notifications failed:", e.message));
+
     ActivityService.Instance.log(actor, {
       action: "feature_request.moved",
       summary: `Moved feature request "${fr.title}" from project "${source.name}" to project "${target.name}"`,
