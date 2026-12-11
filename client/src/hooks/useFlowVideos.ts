@@ -92,6 +92,20 @@ export function useDeleteFlowVideo(projectId: string) {
   })
 }
 
+// Deletes several videos at once. Resolves with how many went and how many were
+// skipped (not the caller's to delete, already gone, or the stored file wouldn't go).
+export function useDeleteFlowVideos(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      const res = await FlowVideoEndpoints.removeMany(projectId, ids)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => refresh(qc, projectId),
+  })
+}
+
 // Says a video shows a bug, feature request or ticket of its project.
 export function useAddFlowVideoLink(projectId: string) {
   const qc = useQueryClient()

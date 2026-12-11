@@ -281,7 +281,7 @@ export default function BugDetailPage() {
 
       <RelatedTickets type="bug" ticketId={bug.id} projectId={bug.projectId} title={bug.title} />
 
-      <LinkedFlowVideos type="bug" itemId={bug.id} />
+      <LinkedFlowVideos type="bug" itemId={bug.id} projectId={bug.projectId} referenceCode={bug.referenceCode} title={bug.title} />
 
       <Separator />
 

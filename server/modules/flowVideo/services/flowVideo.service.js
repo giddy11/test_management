@@ -22,6 +22,8 @@ const { ActivityService } = require("../../activity/services/activity.service");
 const CLOUDINARY_FOLDER = "testmate/flow-videos";
 // A project keeps this many; the list is for guides worth watching.
 const MAX_PER_PROJECT = 100;
+// How many stored files a bulk delete removes at the same time.
+const STORAGE_BATCH = 5;
 
 const itemKey = (type, id) => `${type}:${id}`;
 // What the activity log calls an item.
@@ -229,6 +231,41 @@ class FlowVideoService {
     // Storage first, then the row: a failed delete leaves the video listed to try again.
     await this.storage.deleteVideo(video.filePublicId);
     await this.videoRepo.delete(video.id);
+  }
+
+  // Deletes several of one project's videos at once. Each goes by the rule for one:
+  // its sharer, or whoever manages the project, may. The rest are skipped, and so are
+  // ids that are gone or belong to another project, and a video whose stored file
+  // can't be removed (it stays listed, to try again). { deleted, skipped }.
+  async removeMany(actor, projectId, ids) {
+    await this.projectService.getProject(actor, projectId); // access check
+    const wanted = [...new Set(ids)];
+    const canManage = await this.projectService.canManageProject(actor, projectId);
+    const allowed = (await this.videoRepo.findInProject(projectId, wanted)).filter((v) => canManage || v.createdById === actor.id);
+
+    // Storage first, then the rows, as for one video. A few files at a time, so a
+    // hundred of them don't open a hundred requests.
+    const gone = [];
+    for (let i = 0; i < allowed.length; i += STORAGE_BATCH) {
+      const batch = allowed.slice(i, i + STORAGE_BATCH);
+      const results = await Promise.allSettled(batch.map((v) => this.storage.deleteVideo(v.filePublicId)));
+      results.forEach((r, n) => r.status === "fulfilled" && gone.push(batch[n]));
+    }
+    await this.videoRepo.deleteMany(gone.map((v) => v.id));
+
+    if (gone.length) {
+      ActivityService.Instance.log(actor, {
+        action: "flow_video.deleted",
+        summary:
+          gone.length === 1
+            ? `Deleted flow video "${gone[0].title}"`
+            : `Deleted ${gone.length} flow videos: ${gone.map((v) => `"${v.title}"`).join(", ").slice(0, 300)}`,
+        entityType: "flow_video",
+        entityId: gone[0].id,
+        metadata: { projectId, videoIds: gone.map((v) => v.id) },
+      });
+    }
+    return { deleted: gone.length, skipped: wanted.length - gone.length };
   }
 
   // The video, if the caller may change it: the one who shared it, or whoever

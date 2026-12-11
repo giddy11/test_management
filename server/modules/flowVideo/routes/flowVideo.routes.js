@@ -12,6 +12,7 @@ const {
   createSchema,
   updateSchema,
   moveSchema,
+  bulkDeleteSchema,
   idParamSchema,
   addLinkSchema,
   removeLinkSchema,
@@ -37,6 +38,9 @@ router.post(
   validate(createSchema), // ② validate the fields next to it
   FlowVideoController.create
 );
+
+// Several videos of one project at once (ticked in the gallery). Before the "/:id" routes.
+router.post("/bulk-delete", authMiddleware, access, validate(bulkDeleteSchema), FlowVideoController.removeMany);
 
 router.patch("/:id", authMiddleware, access, validate(updateSchema), FlowVideoController.update);
 // Switching a video to another project (it was shared to the wrong one) — needs to

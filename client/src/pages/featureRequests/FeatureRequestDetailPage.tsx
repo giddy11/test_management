@@ -256,7 +256,13 @@ export default function FeatureRequestDetailPage() {
         title={request.title}
       />
 
-      <LinkedFlowVideos type="feature_request" itemId={request.id} />
+      <LinkedFlowVideos
+        type="feature_request"
+        itemId={request.id}
+        projectId={request.projectId}
+        referenceCode={request.referenceCode}
+        title={request.title}
+      />
 
       <Separator />
 

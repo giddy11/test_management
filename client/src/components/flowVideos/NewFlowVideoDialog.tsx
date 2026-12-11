@@ -7,11 +7,12 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { useCreateFlowVideo } from "@/hooks/useFlowVideos"
+import { useAddFlowVideoLink, useCreateFlowVideo } from "@/hooks/useFlowVideos"
 import { addSound, type Sound } from "@/lib/recordingSound"
 import { withDuration } from "@/lib/webm"
 import { ApiError } from "@/transport/http"
 import type { FlowVideo } from "@/types/flowVideo.types"
+import type { TicketType } from "@/types/ticketLink.types"
 
 // The server takes up to 100 MB (Cloudinary's limit for one video on the free plan).
 const MAX_MB = 100
@@ -37,22 +38,32 @@ const canRecord = () => typeof navigator !== "undefined" && Boolean(navigator.me
 // The recording runs in this tab, so the tester can do the steps in another
 // tab or window and come back to press Stop (or use the browser's own
 // "Stop sharing" bar).
+//
+// From a bug, feature request or ticket: pass `link` (that item) and the video is
+// linked to it as it is saved, and `defaultTitle` (usually the item's title) to
+// start the title from. `label` is how the item is named to the person ("BF-…").
 export function NewFlowVideoDialog({
   projectId,
   open,
   onOpenChange,
   onSaved,
+  link,
+  defaultTitle,
 }: {
   projectId: string
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSaved: (video: FlowVideo) => void
+  onSaved?: (video: FlowVideo) => void
+  link?: { type: TicketType; itemId: string; label: string }
+  defaultTitle?: string
 }) {
   const [phase, setPhase] = useState<Phase>("choose")
   const [file, setFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [duration, setDuration] = useState<number | null>(null)
-  const [title, setTitle] = useState("")
+  const [title, setTitle] = useState(defaultTitle?.slice(0, 200) ?? "")
+  // Saving is two requests with a link: the upload, then the link (a small one).
+  const [linking, setLinking] = useState(false)
   const [description, setDescription] = useState("")
   const [notice, setNotice] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
@@ -69,6 +80,8 @@ export function NewFlowVideoDialog({
   const discardRef = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const create = useCreateFlowVideo(projectId)
+  const addLink = useAddFlowVideoLink(projectId)
+  const working = create.isPending || linking
 
   const stopTracks = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
@@ -100,13 +113,16 @@ export function NewFlowVideoDialog({
     return () => URL.revokeObjectURL(url)
   }, [file])
 
-  // Closing the dialog throws away what isn't saved.
+  // Closing the dialog throws away what isn't saved. Opening it starts the title
+  // from the item's own (read now, so a rename since the last time counts).
   useEffect(() => {
-    if (!open) {
-      reset()
-      setTitle("")
-      setDescription("")
+    if (open) {
+      setTitle(defaultTitle?.slice(0, 200) ?? "")
+      return
     }
+    reset()
+    setTitle("")
+    setDescription("")
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
   useEffect(() => () => stopTracks(), [])
@@ -232,9 +248,24 @@ export function NewFlowVideoDialog({
         onProgress: setProgress,
       },
       {
-        onSuccess: (video) => {
-          toast.success("Flow video saved. Everyone on the project can watch it now.")
-          onSaved(video)
+        onSuccess: async (video) => {
+          if (link) {
+            setLinking(true)
+            try {
+              await addLink.mutateAsync({ videoId: video.id, itemType: link.type, itemId: link.itemId })
+              toast.success(`Flow video saved and linked to ${link.label}.`)
+            } catch (e) {
+              // The video is safe in the project; only the link is missing.
+              toast.warning(
+                `The video was saved, but it couldn't be linked to ${link.label}${e instanceof ApiError ? ` (${e.message})` : ""}. You can link it from the project's Flow Videos tab.`
+              )
+            } finally {
+              setLinking(false)
+            }
+          } else {
+            toast.success("Flow video saved. Everyone on the project can watch it now.")
+          }
+          onSaved?.(video)
           onOpenChange(false)
         },
         onError: (e) => {
@@ -245,11 +276,11 @@ export function NewFlowVideoDialog({
     )
   }
 
-  const busy = phase !== "choose" || create.isPending
+  const busy = phase !== "choose" || working
   const tooBig = Boolean(file && file.size > MAX_BYTES)
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !create.isPending && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => !working && onOpenChange(next)}>
       <DialogContent
         // A column with only the middle scrolling, so Cancel and Save to project
         // stay on screen however short the window is.
@@ -260,11 +291,14 @@ export function NewFlowVideoDialog({
         data-cy="new-flow-video-dialog"
       >
         <DialogHeader>
-          <DialogTitle>New flow video</DialogTitle>
+          <DialogTitle>{link ? `Flow video for ${link.label}` : "New flow video"}</DialogTitle>
           <DialogDescription>
-            {phase === "choose" && "Show your team how something is done. Record your screen while you do it, or upload a video you already have."}
+            {phase === "choose" &&
+              (link
+                ? `Show how it happens. Record your screen while you do it, or upload a video you already have. It is linked to ${link.label} when you save.`
+                : "Show your team how something is done. Record your screen while you do it, or upload a video you already have.")}
             {phase === "recording" && "Recording your screen."}
-            {phase === "review" && "Watch it back, give it a title, and save it to the project."}
+            {phase === "review" && (link ? `Watch it back and give it a title. Saving it adds it to the project and links it to ${link.label}.` : "Watch it back, give it a title, and save it to the project.")}
           </DialogDescription>
         </DialogHeader>
 
@@ -405,16 +439,24 @@ export function NewFlowVideoDialog({
         </div>
 
         <DialogFooter className="gap-2 sm:justify-between">
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={create.isPending}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={working}>
             Cancel
           </Button>
           {phase === "review" && (
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="outline" onClick={reset} disabled={create.isPending}>
+              <Button variant="outline" onClick={reset} disabled={working}>
                 Start over
               </Button>
-              <Button onClick={save} disabled={!title.trim() || tooBig || create.isPending} data-cy="flow-video-save">
-                {create.isPending ? (progress !== null && progress < 1 ? `Uploading ${Math.round(progress * 100)}%…` : "Saving…") : "Save to project"}
+              <Button onClick={save} disabled={!title.trim() || tooBig || working} data-cy="flow-video-save">
+                {create.isPending
+                  ? progress !== null && progress < 1
+                    ? `Uploading ${Math.round(progress * 100)}%…`
+                    : "Saving…"
+                  : linking
+                    ? "Linking…"
+                    : link
+                      ? "Save and link"
+                      : "Save to project"}
               </Button>
             </div>
           )}

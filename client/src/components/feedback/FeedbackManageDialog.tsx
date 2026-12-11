@@ -252,7 +252,14 @@ export function FeedbackManageDialog({
               onNavigate={() => onOpenChange(false)}
             />
 
-            <LinkedFlowVideos type="feedback" itemId={feedback.id} onNavigate={() => onOpenChange(false)} />
+            <LinkedFlowVideos
+              type="feedback"
+              itemId={feedback.id}
+              projectId={feedback.projectId}
+              referenceCode={feedback.ticketCode}
+              title={feedback.title}
+              onNavigate={() => onOpenChange(false)}
+            />
 
             <TicketDiagnosisPanel
               projectId={feedback.projectId}

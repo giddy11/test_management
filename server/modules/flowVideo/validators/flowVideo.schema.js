@@ -38,6 +38,15 @@ const moveSchema = z.object({
   body: z.object({ projectId: z.string().uuid() }),
 });
 
+// POST /flow-videos/bulk-delete — several of one project's videos at once. A
+// project keeps at most 100, so that is the most it can hold to delete.
+const bulkDeleteSchema = z.object({
+  body: z.object({
+    projectId: z.string().uuid(),
+    ids: z.array(z.string().uuid()).min(1).max(100),
+  }),
+});
+
 // What a video can be linked to: a bug, a feature request or a ticket.
 const itemType = z.enum(enums.ticketType);
 
@@ -56,4 +65,14 @@ const linkedSchema = z.object({
   query: z.object({ type: itemType, id: z.string().uuid() }),
 });
 
-module.exports = { listSchema, idParamSchema, createSchema, updateSchema, moveSchema, addLinkSchema, removeLinkSchema, linkedSchema };
+module.exports = {
+  listSchema,
+  idParamSchema,
+  createSchema,
+  updateSchema,
+  moveSchema,
+  bulkDeleteSchema,
+  addLinkSchema,
+  removeLinkSchema,
+  linkedSchema,
+};

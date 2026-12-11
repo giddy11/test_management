@@ -70,6 +70,17 @@ class FlowVideoController {
     }
   }
 
+  // Several of a project's videos at once: { deleted, skipped }.
+  static async removeMany(req, res, next) {
+    try {
+      const { projectId, ids } = req.validated.body;
+      const result = await FlowVideoService.Instance.removeMany(req.user, projectId, ids);
+      res.status(200).json(ApiResponse.ok("Videos deleted", result));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async remove(req, res, next) {
     try {
       await FlowVideoService.Instance.remove(req.user, req.validated.params.id);

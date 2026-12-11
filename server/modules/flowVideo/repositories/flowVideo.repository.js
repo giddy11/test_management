@@ -1,4 +1,5 @@
 // modules/flowVideo/repositories/flowVideo.repository.js
+const { In } = require("typeorm");
 const { AppDataSource } = require("../../../infrastructure/database/dataSource");
 const { FlowVideo } = require("../entities/flowVideo.entity");
 
@@ -47,6 +48,11 @@ class FlowVideoRepository {
     return this.repo.findOne({ where: { id } });
   }
 
+  // The ones of `ids` that are in this project (a video of another project is left out).
+  async findInProject(projectId, ids) {
+    return this.repo.find({ where: { projectId, id: In(ids) } });
+  }
+
   async create(row) {
     return this.repo.save(this.repo.create(row));
   }
@@ -58,6 +64,11 @@ class FlowVideoRepository {
 
   async delete(id) {
     await this.repo.delete(id);
+  }
+
+  // Their links go with them (the foreign key cascades).
+  async deleteMany(ids) {
+    if (ids.length) await this.repo.delete(ids);
   }
 }
 

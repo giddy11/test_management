@@ -22,17 +22,19 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { BulkDeleteDialog, type PendingDelete } from "@/components/shared/BulkDeleteDialog"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { cn } from "@/lib/utils"
 import { timeAgo } from "@/lib/timeAgo"
 import { TicketLinkItem } from "@/components/tickets/TicketLinkItem"
-import { useDeleteFlowVideo, useFlowVideos, useRemoveFlowVideoLink, useUpdateFlowVideo } from "@/hooks/useFlowVideos"
+import { useDeleteFlowVideo, useDeleteFlowVideos, useFlowVideos, useRemoveFlowVideoLink, useUpdateFlowVideo } from "@/hooks/useFlowVideos"
 import { ApiError } from "@/transport/http"
 import type { FlowVideo, FlowVideoLink } from "@/types/flowVideo.types"
 import type { TicketType } from "@/types/ticketLink.types"
@@ -54,6 +56,9 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: "longest", label: "Longest first" },
 ]
 
+// Who may rename, move or delete a video: the project's team lead, or whoever shared it (the server decides).
+const mayChange = (v: FlowVideo, canManage: boolean, userId?: string) => canManage || (Boolean(userId) && v.createdById === userId)
+
 function sortVideos(videos: FlowVideo[], sort: Sort): FlowVideo[] {
   const list = [...videos]
   if (sort === "oldest") return list.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -69,7 +74,8 @@ function sortVideos(videos: FlowVideo[], sort: Sort): FlowVideo[] {
 //   - The watch view (?video=<id>, so a link to a video can be shared): a big
 //     player with speeds, what's next, and the actions.
 // The person who shared a video, or the project's team lead, can rename or
-// delete it (the server decides). Anyone who takes part in the project can link
+// delete it (the server decides); the videos they can delete have a checkbox, to
+// delete several at once. Anyone who takes part in the project can link
 // it to the bugs, feature requests and tickets it shows, and the person who made
 // a link, or the team lead, can take it off.
 // `isNew` says which videos to mark "New" (shared by someone else since this
@@ -98,7 +104,20 @@ export function FlowVideosTab({
   const [linkingId, setLinkingId] = useState<string | null>(null)
   const [unlinking, setUnlinking] = useState<{ video: FlowVideo; link: FlowVideoLink } | null>(null)
   const remove = useDeleteFlowVideo(projectId)
+  const removeMany = useDeleteFlowVideos(projectId)
   const removeLink = useRemoveFlowVideoLink(projectId)
+  // Ticked videos (by id), and what the delete confirmation is about to remove.
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete>({ ids: [], hidden: 0 })
+
+  // Forget ticks on videos that are gone (deleted, moved away) or no longer the user's to delete.
+  useEffect(() => {
+    setSelected((prev) => {
+      const keep = new Set(videos.filter((v) => prev.has(v.id) && mayChange(v, canManage, userId)).map((v) => v.id))
+      return keep.size === prev.size ? prev : keep
+    })
+  }, [videos, canManage, userId])
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -130,7 +149,34 @@ export function FlowVideosTab({
       { replace: false }
     )
 
-  const canChange = (v: FlowVideo) => canManage || (Boolean(userId) && v.createdById === userId)
+  const canChange = (v: FlowVideo) => mayChange(v, canManage, userId)
+  // The shown videos that can be ticked (all pages of the search, not just this one).
+  const deletable = shown.filter(canChange)
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const askToDelete = () => {
+    const ids = [...selected]
+    setPendingDelete({ ids, hidden: ids.filter((id) => !onPage.some((v) => v.id === id)).length })
+    setBulkOpen(true)
+  }
+  const deleteSelected = () =>
+    removeMany.mutate(pendingDelete.ids, {
+      onSuccess: ({ deleted, skipped }) => {
+        if (deleted > 0) toast.success(`Deleted ${deleted} video${deleted === 1 ? "" : "s"}`)
+        if (skipped > 0) toast.info(`${skipped} couldn't be deleted (not yours to delete, already gone, or the file couldn't be removed)`)
+        setSelected(new Set())
+        setBulkOpen(false)
+      },
+      onError: (e) => {
+        toast.error(e instanceof ApiError ? e.message : "Couldn't delete the videos")
+        setBulkOpen(false)
+      },
+    })
   // Whoever made a link, or the team lead, can take it off (the server decides).
   const canUnlink = (l: FlowVideoLink) => canManage || (Boolean(userId) && l.linkedById === userId)
   const totalSeconds = videos.reduce((n, v) => n + (v.durationSeconds ?? 0), 0)
@@ -193,6 +239,15 @@ export function FlowVideosTab({
             onError: (e) => toast.error(e instanceof ApiError ? e.message : "Couldn't delete the video"),
           })
         }
+      />
+      <BulkDeleteDialog
+        open={bulkOpen}
+        onOpenChange={setBulkOpen}
+        pending={pendingDelete}
+        noun={{ singular: "video", plural: "videos" }}
+        permanent
+        loading={removeMany.isPending}
+        onConfirm={deleteSelected}
       />
     </>
   )
@@ -265,10 +320,36 @@ export function FlowVideosTab({
         </div>
       </div>
 
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/50 px-3 py-2 text-sm" data-cy="flow-videos-bulk-bar">
+          <span className="font-medium">{selected.size} selected</span>
+          {deletable.some((v) => !selected.has(v.id)) && (
+            <Button size="sm" variant="outline" onClick={() => setSelected(new Set(deletable.map((v) => v.id)))} data-cy="flow-videos-select-all">
+              Select all {deletable.length}
+              {query.trim() ? " matching" : ""}
+            </Button>
+          )}
+          <Button size="sm" variant="destructive" onClick={askToDelete} data-cy="flow-videos-bulk-delete">
+            <Trash2 className="size-4" /> Delete
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+            Clear
+          </Button>
+        </div>
+      )}
+
       {shown.length ? (
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" data-cy="flow-video-list">
           {onPage.map((v) => (
-            <VideoCard key={v.id} video={v} isNew={isNew(v)} onOpen={() => watch(v.id)} />
+            <VideoCard
+              key={v.id}
+              video={v}
+              isNew={isNew(v)}
+              onOpen={() => watch(v.id)}
+              selectable={canChange(v)}
+              selected={selected.has(v.id)}
+              onToggle={() => toggle(v.id)}
+            />
           ))}
         </div>
       ) : (
@@ -288,11 +369,45 @@ export function FlowVideosTab({
 
 // ── Gallery ───────────────────────────────────────────────────────────────────
 
-function VideoCard({ video, isNew, onOpen }: { video: FlowVideo; isNew: boolean; onOpen: () => void }) {
+// A card in the gallery. `selectable`: the user may delete this video, so it has a
+// checkbox. The checkbox sits beside the card's button, not inside it.
+function VideoCard({
+  video,
+  isNew,
+  onOpen,
+  selectable,
+  selected,
+  onToggle,
+}: {
+  video: FlowVideo
+  isNew: boolean
+  onOpen: () => void
+  selectable: boolean
+  selected: boolean
+  onToggle: () => void
+}) {
   const linkCount = video.links?.length ?? 0
   return (
-    <button type="button" onClick={onOpen} className="group flex flex-col gap-2.5 text-left focus-visible:outline-none" data-cy="flow-video-card">
-      <div className="relative w-full overflow-hidden rounded-xl ring-1 ring-border transition-shadow group-hover:shadow-lg group-hover:ring-primary/50 group-focus-visible:ring-2 group-focus-visible:ring-primary">
+    <div className="relative" data-cy="flow-video-item">
+      {selectable && (
+        <span className="absolute right-2 top-2 z-10 rounded-md bg-background/90 p-1 shadow-sm ring-1 ring-border">
+          <Checkbox checked={selected} onCheckedChange={onToggle} aria-label={`Select ${video.title}`} data-cy="flow-video-select" />
+        </span>
+      )}
+      <CardButton video={video} isNew={isNew} onOpen={onOpen} linkCount={linkCount} selected={selected} />
+    </div>
+  )
+}
+
+function CardButton({ video, isNew, onOpen, linkCount, selected }: { video: FlowVideo; isNew: boolean; onOpen: () => void; linkCount: number; selected: boolean }) {
+  return (
+    <button type="button" onClick={onOpen} className="group flex w-full flex-col gap-2.5 text-left focus-visible:outline-none" data-cy="flow-video-card">
+      <div
+        className={cn(
+          "relative w-full overflow-hidden rounded-xl transition-shadow group-hover:shadow-lg group-focus-visible:ring-2 group-focus-visible:ring-primary",
+          selected ? "ring-2 ring-primary" : "ring-1 ring-border group-hover:ring-primary/50"
+        )}
+      >
         <Poster video={video} className="aspect-video w-full transition-transform duration-300 group-hover:scale-[1.03]" />
         <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/30">
           <span className="flex size-12 scale-90 items-center justify-center rounded-full bg-white/95 text-slate-900 opacity-0 shadow-lg transition-all group-hover:scale-100 group-hover:opacity-100">

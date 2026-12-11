@@ -1,7 +1,7 @@
 // endpoints/flowVideo.endpoints.ts — flow videos (/api/v1/flow-videos).
 // They're recorded in the web app (or the browser extension) or uploaded as a
 // file; the web app lists, plays, renames and deletes them.
-import { uploadWithFields, wrapCall } from "@/transport/http"
+import { BULK_TIMEOUT_MS, uploadWithFields, wrapCall } from "@/transport/http"
 import type {
   AddFlowVideoLinkPayload,
   CreateFlowVideoPayload,
@@ -39,4 +39,7 @@ export const FlowVideoEndpoints = {
   move: (id: string, payload: MoveFlowVideoPayload) =>
     wrapCall<FlowVideo>("POST", `/api/v1/flow-videos/${id}/move`, payload as unknown as Record<string, unknown>),
   remove: (id: string) => wrapCall<null>("DELETE", `/api/v1/flow-videos/${id}`),
+  // Several of a project's videos at once; the ones the caller may not delete are skipped.
+  removeMany: (projectId: string, ids: string[]) =>
+    wrapCall<{ deleted: number; skipped: number }>("POST", "/api/v1/flow-videos/bulk-delete", { projectId, ids }, { timeoutMs: BULK_TIMEOUT_MS }),
 }
