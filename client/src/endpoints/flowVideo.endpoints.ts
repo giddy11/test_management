@@ -2,10 +2,24 @@
 // They're recorded in the web app (or the browser extension) or uploaded as a
 // file; the web app lists, plays, renames and deletes them.
 import { uploadWithFields, wrapCall } from "@/transport/http"
-import type { CreateFlowVideoPayload, FlowVideo, MoveFlowVideoPayload, UpdateFlowVideoPayload } from "@/types/flowVideo.types"
+import type {
+  AddFlowVideoLinkPayload,
+  CreateFlowVideoPayload,
+  FlowVideo,
+  FlowVideoLink,
+  MoveFlowVideoPayload,
+  UpdateFlowVideoPayload,
+} from "@/types/flowVideo.types"
+import type { TicketType } from "@/types/ticketLink.types"
 
 export const FlowVideoEndpoints = {
   fetchAll: (projectId: string) => wrapCall<FlowVideo[]>("GET", "/api/v1/flow-videos", { projectId }),
+  // The videos linked to one bug, feature request or ticket.
+  fetchLinkedTo: (type: TicketType, id: string) => wrapCall<FlowVideo[]>("GET", "/api/v1/flow-videos/linked", { type, id }),
+  // Say a video shows a bug, feature request or ticket of its project, and take that back.
+  addLink: (id: string, payload: AddFlowVideoLinkPayload) =>
+    wrapCall<FlowVideoLink>("POST", `/api/v1/flow-videos/${id}/links`, payload as unknown as Record<string, unknown>),
+  removeLink: (id: string, linkId: string) => wrapCall<null>("DELETE", `/api/v1/flow-videos/${id}/links/${linkId}`),
   create: ({ file, durationSeconds, description, ...fields }: CreateFlowVideoPayload, onProgress?: (fraction: number) => void) =>
     uploadWithFields<FlowVideo>(
       "/api/v1/flow-videos",

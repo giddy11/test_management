@@ -21,6 +21,8 @@ import { useDashboard } from "@/hooks/useDashboard"
 import { useFeatureRequests } from "@/hooks/useFeatureRequests"
 import { useBugs } from "@/hooks/useBugs"
 import { useFeedback } from "@/hooks/useFeedback"
+import { useFlowVideos } from "@/hooks/useFlowVideos"
+import { useFlowVideoNews } from "@/hooks/useFlowVideoNews"
 import { useRunTotal } from "@/hooks/useRuns"
 import { useSuiteTotal } from "@/hooks/useSuites"
 import { useAuth } from "@/contexts/AuthContext"
@@ -92,6 +94,11 @@ export default function ProjectDetailPage() {
   const bugPending = bugsPending?.meta?.total
   const ticketTotal = tickets?.meta?.total
   const ticketPending = ticketsPending?.meta?.total
+  // Flow videos: the whole list is read here (it is the Flow Videos tab's own
+  // query, so opening the tab costs nothing more) for the count on the label and
+  // for how many the person hasn't seen yet.
+  const { data: flowVideos = [] } = useFlowVideos(projectId)
+  const flowNews = useFlowVideoNews(projectId, user?.id, flowVideos, activeTab === "flow-videos")
 
   const breakdownMap = useMemo<Map<string, SuiteBreakdown>>(() => {
     if (!stats?.suitesBreakdown) return new Map()
@@ -175,7 +182,18 @@ export default function ProjectDetailPage() {
             Test Runs <TabCount pending={runPending} total={runTotal} data-cy="runs-tab-count" />
           </TabsTrigger>
           <TabsTrigger value="guides" data-cy="project-tab-guides">Testing Guides</TabsTrigger>
-          <TabsTrigger value="flow-videos" data-cy="project-tab-flow-videos">Flow Videos</TabsTrigger>
+          <TabsTrigger value="flow-videos" data-cy="project-tab-flow-videos">
+            Flow Videos <TabCount total={flowVideos.length} data-cy="flow-videos-tab-count" />
+            {flowNews.newCount > 0 && (
+              <span
+                className="rounded-full bg-primary px-1.5 text-xs font-medium tabular-nums text-primary-foreground"
+                title={`${flowNews.newCount} new since you last opened this tab`}
+                data-cy="flow-videos-tab-new"
+              >
+                {flowNews.newCount} new
+              </span>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="feature-requests">
             Feature Requests{" "}
             <TabCount pending={featureRequestPending} total={featureRequestTotal} data-cy="feature-requests-tab-count" />
@@ -208,7 +226,7 @@ export default function ProjectDetailPage() {
           {activeTab === "guides" && <GuidesTab projectId={projectId} />}
         </TabsContent>
         <TabsContent value="flow-videos" className="mt-4">
-          {activeTab === "flow-videos" && <FlowVideosTab projectId={projectId} canManage={canManage} userId={user?.id} />}
+          {activeTab === "flow-videos" && <FlowVideosTab projectId={projectId} canManage={canManage} userId={user?.id} isNew={flowNews.isNew} />}
         </TabsContent>
         <TabsContent value="feature-requests" className="mt-4">
           <FeatureRequestsTab projectId={projectId} canManage={canManage} />

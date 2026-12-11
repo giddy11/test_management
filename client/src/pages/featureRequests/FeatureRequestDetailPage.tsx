@@ -17,6 +17,7 @@ import { FeatureRequestMoveDialog } from "@/components/featureRequests/FeatureRe
 import { CommentThread } from "@/components/featureRequests/CommentThread"
 import { FeatureRequestAttachmentsSection } from "@/components/featureRequests/FeatureRequestAttachmentsSection"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
+import { LinkedFlowVideos } from "@/components/flowVideos/LinkedFlowVideos"
 import { FeatureFitPanel } from "@/components/featureRequests/FeatureFit"
 import { OccurrenceBadge } from "@/components/tickets/RepeatBadges"
 import { StatusTimeline } from "@/components/shared/StatusTimeline"
@@ -254,6 +255,8 @@ export default function FeatureRequestDetailPage() {
         projectId={request.projectId}
         title={request.title}
       />
+
+      <LinkedFlowVideos type="feature_request" itemId={request.id} />
 
       <Separator />
 

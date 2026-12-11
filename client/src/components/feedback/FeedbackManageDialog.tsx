@@ -37,6 +37,7 @@ import { FeedbackMoveDialog } from "@/components/feedback/FeedbackMoveDialog"
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline"
 import { TicketCommentThread } from "@/components/feedback/TicketCommentThread"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
+import { LinkedFlowVideos } from "@/components/flowVideos/LinkedFlowVideos"
 import { TicketDiagnosisPanel } from "@/components/feedback/TicketDiagnosis"
 import { ApiError } from "@/transport/http"
 import type { ProjectMember } from "@/types/project.types"
@@ -250,6 +251,8 @@ export function FeedbackManageDialog({
               title={feedback.title}
               onNavigate={() => onOpenChange(false)}
             />
+
+            <LinkedFlowVideos type="feedback" itemId={feedback.id} onNavigate={() => onOpenChange(false)} />
 
             <TicketDiagnosisPanel
               projectId={feedback.projectId}

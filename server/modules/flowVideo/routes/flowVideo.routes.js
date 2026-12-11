@@ -7,7 +7,16 @@ const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
 const { requireProjectAccess } = require("../../../shared/access/can");
 const { uploadVideo } = require("../../../shared/middleware/upload.middleware");
-const { listSchema, createSchema, updateSchema, moveSchema, idParamSchema } = require("../validators/flowVideo.schema");
+const {
+  listSchema,
+  createSchema,
+  updateSchema,
+  moveSchema,
+  idParamSchema,
+  addLinkSchema,
+  removeLinkSchema,
+  linkedSchema,
+} = require("../validators/flowVideo.schema");
 const { FlowVideoController } = require("../controllers/flowVideo.controller");
 
 const access = requireProjectAccess("Flow videos — decided by role in the project");
@@ -16,6 +25,8 @@ const access = requireProjectAccess("Flow videos — decided by role in the proj
 const MAX_VIDEO_MB = 100;
 
 router.get("/", authMiddleware, access, validate(listSchema), FlowVideoController.list);
+// The videos linked to one bug, feature request or ticket (shown on its page).
+router.get("/linked", authMiddleware, access, validate(linkedSchema), FlowVideoController.linked);
 
 // multipart/form-data: field "video" plus projectId, title, description, pageUrl, durationSeconds
 router.post(
@@ -31,6 +42,10 @@ router.patch("/:id", authMiddleware, access, validate(updateSchema), FlowVideoCo
 // Switching a video to another project (it was shared to the wrong one) — needs to
 // manage both projects; the service decides.
 router.post("/:id/move", authMiddleware, access, validate(moveSchema), FlowVideoController.move);
+// Linking a video to a bug, feature request or ticket of its project, and taking
+// the link off again; the service decides who may.
+router.post("/:id/links", authMiddleware, access, validate(addLinkSchema), FlowVideoController.addLink);
+router.delete("/:id/links/:linkId", authMiddleware, access, validate(removeLinkSchema), FlowVideoController.removeLink);
 router.delete("/:id", authMiddleware, access, validate(idParamSchema), FlowVideoController.remove);
 
 module.exports = router;

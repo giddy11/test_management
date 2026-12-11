@@ -1,5 +1,6 @@
 // modules/flowVideo/validators/flowVideo.schema.js
 const { z } = require("zod");
+const { enums } = require("../../../config/constants");
 
 const listSchema = z.object({
   query: z.object({ projectId: z.string().uuid() }),
@@ -37,4 +38,22 @@ const moveSchema = z.object({
   body: z.object({ projectId: z.string().uuid() }),
 });
 
-module.exports = { listSchema, idParamSchema, createSchema, updateSchema, moveSchema };
+// What a video can be linked to: a bug, a feature request or a ticket.
+const itemType = z.enum(enums.ticketType);
+
+// POST /flow-videos/:id/links — this video shows that item.
+const addLinkSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({ itemType, itemId: z.string().uuid() }),
+});
+
+const removeLinkSchema = z.object({
+  params: z.object({ id: z.string().uuid(), linkId: z.string().uuid() }),
+});
+
+// GET /flow-videos/linked?type=&id= — the videos on one bug, feature request or ticket.
+const linkedSchema = z.object({
+  query: z.object({ type: itemType, id: z.string().uuid() }),
+});
+
+module.exports = { listSchema, idParamSchema, createSchema, updateSchema, moveSchema, addLinkSchema, removeLinkSchema, linkedSchema };

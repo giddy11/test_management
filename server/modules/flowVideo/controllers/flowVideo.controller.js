@@ -1,7 +1,7 @@
 // modules/flowVideo/controllers/flowVideo.controller.js
 const { FlowVideoService } = require("../services/flowVideo.service");
 const { ApiResponse } = require("../../../shared/response/apiResponse");
-const { toFlowVideoResponse } = require("../dto/flowVideo.dto");
+const { toFlowVideoResponse, toFlowVideoLinkResponse } = require("../dto/flowVideo.dto");
 
 class FlowVideoController {
   static async list(req, res, next) {
@@ -36,6 +36,35 @@ class FlowVideoController {
     try {
       const moved = await FlowVideoService.Instance.move(req.user, req.validated.params.id, req.validated.body);
       res.status(200).json(ApiResponse.ok("Video moved", toFlowVideoResponse(moved)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // The videos on one bug, feature request or ticket.
+  static async linked(req, res, next) {
+    try {
+      const items = await FlowVideoService.Instance.listForItem(req.user, req.validated.query);
+      res.status(200).json(ApiResponse.ok("Flow videos fetched", items.map(toFlowVideoResponse)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async addLink(req, res, next) {
+    try {
+      const link = await FlowVideoService.Instance.addLink(req.user, req.validated.params.id, req.validated.body);
+      res.status(201).json(ApiResponse.created("Video linked", toFlowVideoLinkResponse(link)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async removeLink(req, res, next) {
+    try {
+      const { id, linkId } = req.validated.params;
+      await FlowVideoService.Instance.removeLink(req.user, id, linkId);
+      res.status(200).json(ApiResponse.ok("Link removed", null));
     } catch (err) {
       next(err);
     }

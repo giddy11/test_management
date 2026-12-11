@@ -15,6 +15,7 @@ import { BugMoveDialog } from "@/components/bugs/BugMoveDialog"
 import { BugFormDialog } from "@/components/bugs/BugFormDialog"
 import { BugAttachmentsSection } from "@/components/bugs/BugAttachmentsSection"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
+import { LinkedFlowVideos } from "@/components/flowVideos/LinkedFlowVideos"
 import { BugGuidesPanel } from "@/components/testGuides/BugGuidesPanel"
 import { BugCodeChecksPanel } from "@/components/bugs/BugCodeChecks"
 import { BugAgentPrompts } from "@/components/bugs/BugAgentPrompts"
@@ -279,6 +280,8 @@ export default function BugDetailPage() {
       <BugCodeChecksPanel bugId={bug.id} projectId={projectId} testCaseId={bug.testCaseId} canManage={canManage} />
 
       <RelatedTickets type="bug" ticketId={bug.id} projectId={bug.projectId} title={bug.title} />
+
+      <LinkedFlowVideos type="bug" itemId={bug.id} />
 
       <Separator />
 

@@ -1,10 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { FlowVideoEndpoints } from "@/endpoints/flowVideo.endpoints"
 import { ApiError } from "@/transport/http"
 import { PROJECTS_KEY } from "@/hooks/useProjects"
-import type { CreateFlowVideoPayload, MoveFlowVideoPayload, UpdateFlowVideoPayload } from "@/types/flowVideo.types"
+import type { AddFlowVideoLinkPayload, CreateFlowVideoPayload, MoveFlowVideoPayload, UpdateFlowVideoPayload } from "@/types/flowVideo.types"
+import type { TicketType } from "@/types/ticketLink.types"
 
 const KEY = "flowVideos"
+
+// A change to a video shows in its project's list and on the pages of the bugs,
+// feature requests and tickets it is linked to.
+const refresh = (qc: QueryClient, projectId: string) =>
+  Promise.all([qc.invalidateQueries({ queryKey: [KEY, projectId] }), qc.invalidateQueries({ queryKey: [KEY, "item"] })])
 
 export function useFlowVideos(projectId: string) {
   return useQuery({
@@ -15,6 +21,19 @@ export function useFlowVideos(projectId: string) {
       return res.data ?? []
     },
     enabled: Boolean(projectId),
+  })
+}
+
+// The project's videos linked to one bug, feature request or ticket.
+export function useFlowVideosLinkedTo(type: TicketType, id: string) {
+  return useQuery({
+    queryKey: [KEY, "item", type, id],
+    queryFn: async () => {
+      const res = await FlowVideoEndpoints.fetchLinkedTo(type, id)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      return res.data ?? []
+    },
+    enabled: Boolean(id),
   })
 }
 
@@ -38,12 +57,13 @@ export function useUpdateFlowVideo(projectId: string) {
       if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
       return res.data
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, projectId] }),
+    onSuccess: () => refresh(qc, projectId),
   })
 }
 
 // Switches a video to another project: it leaves this project's gallery and joins
-// the other's, and the project counts change.
+// the other's, and the project counts change. Its links are dropped (they point
+// at the old project's bugs, feature requests and tickets).
 export function useMoveFlowVideo(projectId: string) {
   const qc = useQueryClient()
   return useMutation({
@@ -53,7 +73,7 @@ export function useMoveFlowVideo(projectId: string) {
       return res.data
     },
     onSuccess: (video) => {
-      void qc.invalidateQueries({ queryKey: [KEY, projectId] })
+      void refresh(qc, projectId)
       void qc.invalidateQueries({ queryKey: [KEY, video.projectId] })
       void qc.invalidateQueries({ queryKey: [PROJECTS_KEY] })
     },
@@ -68,6 +88,30 @@ export function useDeleteFlowVideo(projectId: string) {
       if (!res.success) throw new ApiError(res.message, res.statusCode)
       return res
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, projectId] }),
+    onSuccess: () => refresh(qc, projectId),
+  })
+}
+
+// Says a video shows a bug, feature request or ticket of its project.
+export function useAddFlowVideoLink(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ videoId, ...payload }: AddFlowVideoLinkPayload & { videoId: string }) => {
+      const res = await FlowVideoEndpoints.addLink(videoId, payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => refresh(qc, projectId),
+  })
+}
+
+export function useRemoveFlowVideoLink(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ videoId, linkId }: { videoId: string; linkId: string }) => {
+      const res = await FlowVideoEndpoints.removeLink(videoId, linkId)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+    },
+    onSuccess: () => refresh(qc, projectId),
   })
 }

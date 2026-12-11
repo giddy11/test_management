@@ -28,14 +28,17 @@ function setup({ existing = row, count = 0, lead = false } = {}) {
     deleteVideo: jest.fn().mockResolvedValue(undefined),
   };
   const planLimits = { assertCanAdd: jest.fn().mockResolvedValue(undefined) };
-  const service = new FlowVideoService(videoRepo, projectService, storage, planLimits);
-  return { service, videoRepo, projectService, storage, planLimits };
+  // Nothing is linked to anything here: the links have their own rules.
+  const linkRepo = { findByVideoIds: jest.fn().mockResolvedValue([]) };
+  const items = { resolveTickets: jest.fn().mockResolvedValue([]) };
+  const service = new FlowVideoService(videoRepo, projectService, storage, planLimits, linkRepo, items);
+  return { service, videoRepo, projectService, storage, planLimits, linkRepo, items };
 }
 
 describe("FlowVideoService.list", () => {
   it("lists a project's videos after the access check", async () => {
     const { service, projectService, videoRepo } = setup();
-    expect(await service.list(ada, "p-1")).toEqual([row]);
+    expect(await service.list(ada, "p-1")).toEqual([{ ...row, links: [] }]);
     expect(projectService.getProject).toHaveBeenCalledWith(ada, "p-1");
     expect(videoRepo.findByProject).toHaveBeenCalledWith("p-1");
   });

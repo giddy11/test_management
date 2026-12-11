@@ -3,7 +3,16 @@
 // browser extension to a project. Anyone with access to the project can watch
 // them; those who take part in it can share one; the sharer or the project's
 // team lead (or an administrator) can edit or delete it.
+//
+// A video can be linked to the bugs, feature requests and tickets it shows. The
+// access rules are the ones for links between tickets: anyone who can open the
+// project sees the links, anyone who can contribute adds one, and whoever added
+// it (or the team lead) takes it off. A link only counts while the video and the
+// item are in the same project.
 const { FlowVideoRepository } = require("../repositories/flowVideo.repository");
+const { FlowVideoLinkRepository } = require("../repositories/flowVideoLink.repository");
+const { TicketLinkRepository } = require("../../ticketLink/repositories/ticketLink.repository");
+const { referenceCodeFor } = require("../../ticketLink/dto/ticketLink.dto");
 const { ProjectService } = require("../../project/services/project.service");
 const { StorageService } = require("../../../shared/services/storage.service");
 const { AppError } = require("../../../shared/errors/AppError");
@@ -14,6 +23,12 @@ const CLOUDINARY_FOLDER = "testmate/flow-videos";
 // A project keeps this many; the list is for guides worth watching.
 const MAX_PER_PROJECT = 100;
 
+const itemKey = (type, id) => `${type}:${id}`;
+// What the activity log calls an item.
+const labelOf = (ref) => `${referenceCodeFor(ref)} "${ref.title}"`;
+const alreadyLinked = () => new AppError("This video is already linked to that item", 409);
+const isUniqueViolation = (err) => (err?.code ?? err?.driverError?.code) === "23505";
+
 class FlowVideoService {
   static Instance = new FlowVideoService();
 
@@ -21,17 +36,110 @@ class FlowVideoService {
     videoRepo = FlowVideoRepository.Instance,
     projectService = ProjectService.Instance,
     storage = StorageService.Instance,
-    planLimits = PlanLimitsService.Instance
+    planLimits = PlanLimitsService.Instance,
+    linkRepo = FlowVideoLinkRepository.Instance,
+    items = TicketLinkRepository.Instance
   ) {
     this.videoRepo = videoRepo;
     this.projectService = projectService;
     this.storage = storage;
     this.planLimits = planLimits;
+    this.linkRepo = linkRepo;
+    // Finds the bug, feature request or ticket a link points at (and hides the
+    // ones the organisation can't see: deleted, or still in a client's own queue).
+    this.items = items;
   }
 
   async list(actor, projectId) {
     await this.projectService.getProject(actor, projectId); // access check
-    return this.videoRepo.findByProject(projectId);
+    return this.withLinks(await this.videoRepo.findByProject(projectId));
+  }
+
+  // The videos, each with `links`: what it is linked to that still exists, is
+  // visible, and is in the video's own project.
+  async withLinks(videos) {
+    if (videos.length === 0) return videos;
+    const rows = await this.linkRepo.findByVideoIds(videos.map((v) => v.id));
+    const refs = new Map(
+      (await this.items.resolveTickets(rows.map((r) => ({ type: r.itemType, id: r.itemId })))).map((r) => [itemKey(r.type, r.id), r])
+    );
+    const projectOf = new Map(videos.map((v) => [v.id, v.projectId]));
+    const byVideo = new Map();
+    for (const row of rows) {
+      const ref = refs.get(itemKey(row.itemType, row.itemId));
+      if (!ref || ref.projectId !== projectOf.get(row.flowVideoId)) continue;
+      byVideo.set(row.flowVideoId, [...(byVideo.get(row.flowVideoId) ?? []), { ...row, ref }]);
+    }
+    return videos.map((v) => ({ ...v, links: byVideo.get(v.id) ?? [] }));
+  }
+
+  // ── Links ───────────────────────────────────────────────────────────────────
+
+  // The project's videos linked to one bug, feature request or ticket, newest
+  // first — what its page shows. Access is the item's project.
+  async listForItem(actor, { type, id }) {
+    const [ref] = await this.items.resolveTickets([{ type, id }]);
+    if (!ref) throw new AppError("Item not found", 404);
+    await this.projectService.getProject(actor, ref.projectId); // access check
+    return this.videoRepo.findLinkedTo(type, id, ref.projectId);
+  }
+
+  // Says this video shows that bug, feature request or ticket. Returns the link.
+  async addLink(actor, id, { itemType, itemId }) {
+    const video = await this.videoRepo.findById(id);
+    if (!video) throw new AppError("Video not found", 404);
+    await this.projectService.getProject(actor, video.projectId); // access check
+    // Linking is taking part in the project, like sharing a video: a read-only viewer sees links but can't add one.
+    await this.projectService.assertCanContribute(actor, video.projectId);
+
+    const [ref] = await this.items.resolveTickets([{ type: itemType, id: itemId }]);
+    if (!ref) throw new AppError("That item wasn't found", 404);
+    if (ref.projectId !== video.projectId) {
+      throw new AppError("A video can only be linked to a bug, feature request or ticket of its own project", 422);
+    }
+    if (await this.linkRepo.findBetween(video.id, itemType, itemId)) throw alreadyLinked();
+
+    let link;
+    try {
+      link = await this.linkRepo.create({ flowVideoId: video.id, itemType, itemId, createdById: actor.id });
+    } catch (err) {
+      // Two clicks at once: the unique index let only one through.
+      throw isUniqueViolation(err) ? alreadyLinked() : err;
+    }
+
+    ActivityService.Instance.log(actor, {
+      action: "flow_video.linked",
+      summary: `Linked flow video "${video.title}" to ${labelOf(ref)}`,
+      entityType: "flow_video",
+      entityId: video.id,
+      metadata: { projectId: video.projectId, item: { type: itemType, id: itemId } },
+    });
+    return { ...link, ref };
+  }
+
+  async removeLink(actor, id, linkId) {
+    const video = await this.videoRepo.findById(id);
+    if (!video) throw new AppError("Video not found", 404);
+    await this.projectService.getProject(actor, video.projectId); // access check
+    const link = await this.linkRepo.findById(linkId);
+    if (!link || link.flowVideoId !== video.id) throw new AppError("Link not found", 404);
+    await this.projectService.assertCanContribute(actor, video.projectId);
+    if (link.createdById !== actor.id && !(await this.projectService.canManageProject(actor, video.projectId))) {
+      throw new AppError("Only whoever linked this, or the project's team lead, can remove the link", 403);
+    }
+
+    await this.linkRepo.delete(link.id);
+
+    const [ref] = await this.items.resolveTickets([{ type: link.itemType, id: link.itemId }]);
+    ActivityService.Instance.log(actor, {
+      action: "flow_video.unlinked",
+      summary: ref
+        ? `Removed the link between flow video "${video.title}" and ${labelOf(ref)}`
+        : `Removed a link from flow video "${video.title}"`,
+      entityType: "flow_video",
+      entityId: video.id,
+      metadata: { projectId: video.projectId, item: { type: link.itemType, id: link.itemId } },
+    });
   }
 
   // file: a multer memory file { buffer, originalname, mimetype, size }
@@ -81,8 +189,9 @@ class FlowVideoService {
 
   // A video shared to the wrong project (typically from the Chrome extension with
   // the wrong project picked) re-filed under `projectId`. As for bugs, the actor must
-  // manage BOTH projects, and both must be in their organisation. Nothing else hangs
-  // off a video, so only the project changes; the target keeps its usual cap.
+  // manage BOTH projects, and both must be in their organisation. The project changes,
+  // and the video's links go: they point at the old project's bugs, feature requests
+  // and tickets, which the new project doesn't have. The target keeps its usual cap.
   async move(actor, id, { projectId }) {
     const video = await this.videoRepo.findById(id);
     if (!video) throw new AppError("Video not found", 404);
@@ -102,12 +211,15 @@ class FlowVideoService {
     }
 
     const moved = await this.videoRepo.update(video.id, { projectId });
+    const unlinked = await this.linkRepo.deleteByVideo(video.id);
     ActivityService.Instance.log(actor, {
       action: "flow_video.moved",
-      summary: `Moved flow video "${video.title}" from project "${source.name}" to project "${target.name}"`,
+      summary: `Moved flow video "${video.title}" from project "${source.name}" to project "${target.name}"${
+        unlinked ? `, removing its ${unlinked} link${unlinked === 1 ? "" : "s"}` : ""
+      }`,
       entityType: "flow_video",
       entityId: video.id,
-      metadata: { projectId, fromProjectId: video.projectId },
+      metadata: { projectId, fromProjectId: video.projectId, unlinked },
     });
     return moved;
   }

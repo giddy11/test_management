@@ -43,6 +43,3 @@ export const initials = (name: string | null) =>
     .slice(0, 2)
     .map((w) => w[0]!.toUpperCase())
     .join("") || "?"
-
-// Shared in the last three days.
-export const isNew = (iso: string) => Date.now() - new Date(iso).getTime() < 3 * 24 * 3600 * 1000

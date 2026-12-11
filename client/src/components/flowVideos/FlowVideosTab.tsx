@@ -18,6 +18,7 @@ import {
   Search,
   SkipForward,
   Trash2,
+  X,
 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -30,15 +31,21 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { cn } from "@/lib/utils"
 import { timeAgo } from "@/lib/timeAgo"
-import { useDeleteFlowVideo, useFlowVideos, useUpdateFlowVideo } from "@/hooks/useFlowVideos"
+import { TicketLinkItem } from "@/components/tickets/TicketLinkItem"
+import { useDeleteFlowVideo, useFlowVideos, useRemoveFlowVideoLink, useUpdateFlowVideo } from "@/hooks/useFlowVideos"
 import { ApiError } from "@/transport/http"
-import type { FlowVideo } from "@/types/flowVideo.types"
+import type { FlowVideo, FlowVideoLink } from "@/types/flowVideo.types"
+import type { TicketType } from "@/types/ticketLink.types"
 import { FlowVideoMoveDialog } from "./FlowVideoMoveDialog"
+import { LinkFlowVideoDialog } from "./LinkFlowVideoDialog"
 import { NewFlowVideoDialog } from "./NewFlowVideoDialog"
-import { clock, initials, isNew, longDuration, megabytes, mp4Url, posterUrl } from "./media"
+import { Poster } from "./Poster"
+import { clock, initials, longDuration, megabytes, mp4Url, posterUrl } from "./media"
 
 const PAGE_SIZE = 12
 const SPEEDS = [1, 1.25, 1.5, 2]
+// What a linked item is called in a sentence.
+const TICKET_NOUN: Record<TicketType, string> = { bug: "bug", feature_request: "feature request", feedback: "ticket" }
 
 type Sort = "newest" | "oldest" | "title" | "longest"
 const SORTS: { value: Sort; label: string }[] = [
@@ -63,8 +70,22 @@ function sortVideos(videos: FlowVideo[], sort: Sort): FlowVideo[] {
 //   - The watch view (?video=<id>, so a link to a video can be shared): a big
 //     player with speeds, what's next, and the actions.
 // The person who shared a video, or the project's team lead, can rename or
-// delete it (the server decides).
-export function FlowVideosTab({ projectId, canManage, userId }: { projectId: string; canManage: boolean; userId?: string }) {
+// delete it (the server decides). Anyone who takes part in the project can link
+// it to the bugs, feature requests and tickets it shows, and the person who made
+// a link, or the team lead, can take it off.
+// `isNew` says which videos to mark "New" (shared by someone else since this
+// person last had the tab open: see useFlowVideoNews).
+export function FlowVideosTab({
+  projectId,
+  canManage,
+  userId,
+  isNew,
+}: {
+  projectId: string
+  canManage: boolean
+  userId?: string
+  isNew: (video: FlowVideo) => boolean
+}) {
   const { data: videos = [], isLoading } = useFlowVideos(projectId)
   const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState("")
@@ -74,11 +95,20 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
   const [editing, setEditing] = useState<FlowVideo | null>(null)
   const [deleting, setDeleting] = useState<FlowVideo | null>(null)
   const [moving, setMoving] = useState<FlowVideo | null>(null)
+  // By id, so the dialog reads the video as it is now (a link just made shows at once).
+  const [linkingId, setLinkingId] = useState<string | null>(null)
+  const [unlinking, setUnlinking] = useState<{ video: FlowVideo; link: FlowVideoLink } | null>(null)
   const remove = useDeleteFlowVideo(projectId)
+  const removeLink = useRemoveFlowVideoLink(projectId)
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const found = q ? videos.filter((v) => `${v.title} ${v.description ?? ""} ${v.pageUrl ?? ""} ${v.createdByName ?? ""}`.toLowerCase().includes(q)) : videos
+    const found = q
+      ? videos.filter((v) => {
+          const linked = (v.links ?? []).map((l) => `${l.ticket.referenceCode} ${l.ticket.title}`).join(" ")
+          return `${v.title} ${v.description ?? ""} ${v.pageUrl ?? ""} ${v.createdByName ?? ""} ${linked}`.toLowerCase().includes(q)
+        })
+      : videos
     return sortVideos(found, sort)
   }, [videos, query, sort])
 
@@ -102,12 +132,38 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
     )
 
   const canChange = (v: FlowVideo) => canManage || (Boolean(userId) && v.createdById === userId)
+  // Whoever made a link, or the team lead, can take it off (the server decides).
+  const canUnlink = (l: FlowVideoLink) => canManage || (Boolean(userId) && l.linkedById === userId)
   const totalSeconds = videos.reduce((n, v) => n + (v.durationSeconds ?? 0), 0)
+  const newCount = videos.filter(isNew).length
+  const linkingVideo = linkingId ? (videos.find((v) => v.id === linkingId) ?? null) : null
 
   const dialogs = (
     <>
       <NewFlowVideoDialog projectId={projectId} open={creating} onOpenChange={setCreating} onSaved={(v) => watch(v.id)} />
       <EditVideoDialog projectId={projectId} video={editing} onClose={() => setEditing(null)} />
+      <LinkFlowVideoDialog open={Boolean(linkingVideo)} onOpenChange={(open) => !open && setLinkingId(null)} video={linkingVideo} />
+      <ConfirmDialog
+        open={Boolean(unlinking)}
+        onOpenChange={(open) => !open && setUnlinking(null)}
+        title="Remove this link?"
+        description={`“${unlinking?.video.title ?? ""}” will no longer be linked to ${unlinking?.link.ticket.referenceCode ?? "it"}. Neither the video nor the ${unlinking ? TICKET_NOUN[unlinking.link.ticket.type] : "item"} is deleted.`}
+        confirmLabel="Remove link"
+        loading={removeLink.isPending}
+        onConfirm={() =>
+          unlinking &&
+          removeLink.mutate(
+            { videoId: unlinking.video.id, linkId: unlinking.link.linkId },
+            {
+              onSuccess: () => {
+                toast.success("Link removed")
+                setUnlinking(null)
+              },
+              onError: (e) => toast.error(e instanceof ApiError ? e.message : "Couldn't remove the link"),
+            }
+          )
+        }
+      />
       {moving && (
         <FlowVideoMoveDialog
           open
@@ -163,9 +219,12 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
           onWatch={(id) => watch(id)}
           canChange={canChange(watching)}
           canMove={canManage}
+          canUnlink={canUnlink}
           onEdit={() => setEditing(watching)}
           onMove={() => setMoving(watching)}
           onDelete={() => setDeleting(watching)}
+          onLink={() => setLinkingId(watching.id)}
+          onUnlink={(link) => setUnlinking({ video: watching, link })}
         />
         {dialogs}
       </>
@@ -180,13 +239,14 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
           <h2 className="text-lg font-semibold tracking-tight">Flow videos</h2>
           <p className="text-sm text-muted-foreground">
             {videos.length} video{videos.length === 1 ? "" : "s"}
+            {newCount > 0 && ` (${newCount} new)`}
             {totalSeconds > 0 && ` · ${longDuration(totalSeconds)} of walkthroughs`} · Watch how things are done in this project.
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative sm:w-64">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by title, page or person" className="pl-8" />
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search videos or linked items" className="pl-8" />
           </div>
           <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
             <SelectTrigger className="sm:w-40" aria-label="Sort videos">
@@ -209,7 +269,7 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
       {shown.length ? (
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" data-cy="flow-video-list">
           {onPage.map((v) => (
-            <VideoCard key={v.id} video={v} onOpen={() => watch(v.id)} />
+            <VideoCard key={v.id} video={v} isNew={isNew(v)} onOpen={() => watch(v.id)} />
           ))}
         </div>
       ) : (
@@ -229,24 +289,8 @@ export function FlowVideosTab({ projectId, canManage, userId }: { projectId: str
 
 // ── Gallery ───────────────────────────────────────────────────────────────────
 
-function Poster({ video, className, iconSize = "size-8" }: { video: FlowVideo; className?: string; iconSize?: string }) {
-  const src = posterUrl(video.fileUrl)
-  const [failed, setFailed] = useState(false)
-  return (
-    <div className={cn("relative overflow-hidden bg-gradient-to-br from-slate-800 via-slate-900 to-indigo-950", className)}>
-      {src && !failed ? (
-        <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="absolute inset-0 size-full object-cover" />
-      ) : (
-        // No still yet (being made, or not a Cloudinary video): a calm placeholder.
-        <div className="absolute inset-0 flex items-center justify-center">
-          <MonitorPlay className={cn("text-white/30", iconSize)} />
-        </div>
-      )}
-    </div>
-  )
-}
-
-function VideoCard({ video, onOpen }: { video: FlowVideo; onOpen: () => void }) {
+function VideoCard({ video, isNew, onOpen }: { video: FlowVideo; isNew: boolean; onOpen: () => void }) {
+  const linkCount = video.links?.length ?? 0
   return (
     <button type="button" onClick={onOpen} className="group flex flex-col gap-2.5 text-left focus-visible:outline-none" data-cy="flow-video-card">
       <div className="relative w-full overflow-hidden rounded-xl ring-1 ring-border transition-shadow group-hover:shadow-lg group-hover:ring-primary/50 group-focus-visible:ring-2 group-focus-visible:ring-primary">
@@ -256,8 +300,17 @@ function VideoCard({ video, onOpen }: { video: FlowVideo; onOpen: () => void }) 
             <Play className="ml-0.5 size-5 fill-current" />
           </span>
         </div>
-        {isNew(video.createdAt) && (
-          <span className="absolute left-2 top-2 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">New</span>
+        {isNew && (
+          <span className="absolute left-2 top-2 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground" data-cy="flow-video-new-badge">New</span>
+        )}
+        {linkCount > 0 && (
+          <span
+            className="absolute bottom-2 left-2 flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white"
+            title={`Linked to ${linkCount} bug${linkCount === 1 ? "" : "s"}, feature request${linkCount === 1 ? "" : "s"} or ticket${linkCount === 1 ? "" : "s"}`}
+            data-cy="flow-video-link-count"
+          >
+            <Link2 className="size-3" /> {linkCount}
+          </span>
         )}
         {video.durationSeconds !== null && (
           <span className="absolute bottom-2 right-2 rounded-md bg-black/75 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white">{clock(video.durationSeconds)}</span>
@@ -409,9 +462,12 @@ function WatchView({
   onWatch,
   canChange,
   canMove,
+  canUnlink,
   onEdit,
   onMove,
   onDelete,
+  onLink,
+  onUnlink,
 }: {
   video: FlowVideo
   queue: FlowVideo[]
@@ -420,9 +476,13 @@ function WatchView({
   canChange: boolean
   // Moving needs authority over both projects, so it is the managers', not the sharer's.
   canMove: boolean
+  // Whoever made a link, or the team lead, can take it off.
+  canUnlink: (link: FlowVideoLink) => boolean
   onEdit: () => void
   onMove: () => void
   onDelete: () => void
+  onLink: () => void
+  onUnlink: (link: FlowVideoLink) => void
 }) {
   const player = useRef<HTMLVideoElement>(null)
   const [speed, setSpeed] = useState(1)
@@ -432,6 +492,7 @@ function WatchView({
   const next = at >= 0 && at < queue.length - 1 ? queue[at + 1] : undefined
   const upNext = [...queue.slice(at + 1), ...queue.slice(0, Math.max(0, at))].slice(0, 8)
   const mp4 = mp4Url(video.fileUrl)
+  const links = video.links ?? []
 
   // A new video starts at the chosen speed, from the top.
   useEffect(() => {
@@ -581,6 +642,45 @@ function WatchView({
                 )}
               </div>
             )}
+
+            <div className="space-y-2" data-cy="flow-video-links">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">
+                  Linked to{links.length > 0 && <span className="ml-1 font-normal text-muted-foreground">({links.length})</span>}
+                </h3>
+                <Button variant="outline" size="sm" onClick={onLink} data-cy="flow-video-link">
+                  <Link2 className="size-4" /> Link bug, feature or ticket
+                </Button>
+              </div>
+              {links.length > 0 ? (
+                <ul className="space-y-2" data-cy="flow-video-link-list">
+                  {links.map((l) => (
+                    <li key={l.linkId} className="flex items-center gap-2 rounded-lg border p-2.5" data-cy="flow-video-linked-item">
+                      <div className="min-w-0 flex-1">
+                        <TicketLinkItem ticket={l.ticket} />
+                      </div>
+                      {canUnlink(l) && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="size-6 shrink-0 text-muted-foreground hover:text-destructive"
+                          aria-label={`Remove link to ${l.ticket.referenceCode}`}
+                          onClick={() => onUnlink(l)}
+                          data-cy="flow-video-unlink"
+                        >
+                          <X className="size-3.5" />
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground" data-cy="flow-video-no-links">
+                  Not linked to anything yet. Link it to the bug, feature request or ticket it shows, so people reading that can watch it.
+                </p>
+              )}
+            </div>
           </div>
         </div>
 

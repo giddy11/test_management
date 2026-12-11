@@ -26,7 +26,7 @@ export function FlowVideoMoveDialog({ open, onOpenChange, video, onMoved }: Prop
       heading={video.title}
       currentProjectId={video.projectId}
       currentProjectName={currentProjectName}
-      note="The recording, its title and description move with it. Nothing else is attached to a video."
+      note="The recording, its title and description move with it. Its links to bugs, feature requests and tickets are removed, since those belong to this project."
       cy="video-move"
       isPending={move.isPending}
       onMove={(projectId) => move.mutateAsync({ id: video.id, projectId })}
