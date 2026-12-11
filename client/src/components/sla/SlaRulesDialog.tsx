@@ -435,8 +435,9 @@ export function SlaRulesDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               <p className="text-xs text-muted-foreground">
                 Time spent in a checked stage doesn't count toward the resolution target — e.g. tick{" "}
                 <Strong>Resolved</Strong> so the wait for someone to formally close it isn't held
-                against you. Applies to tickets, bugs, and feature requests alike. Nothing checked
-                (the default) means the clock runs continuously from creation to resolution.
+                against you. An issue in a checked stage is also never escalated while it's there.
+                Applies to tickets, bugs, and feature requests alike. Nothing checked (the default)
+                means the clock runs continuously from creation to resolution.
               </p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {PAUSABLE_STAGES.map((s) => (

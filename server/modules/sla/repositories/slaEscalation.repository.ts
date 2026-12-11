@@ -41,7 +41,12 @@ export interface SlaPerson {
   external: boolean;
 }
 
-const PERSON_COLUMNS = `u."id", TRIM(CONCAT(u."first_name", ' ', u."last_name")) AS "name", u."email",
+// The issue's current stage is not one the organisation pauses the SLA clock
+// for (cfg.paused, from buildBase). `stage` is never null in practice, but the
+// COALESCE keeps a null from reading as "unknown" and silently dropping the row.
+const NOT_PAUSED = `NOT COALESCE((SELECT t.stage::text = ANY (c.paused) FROM cfg c), FALSE)`;
+
+const PERSON_COLUMNS =`u."id", TRIM(CONCAT(u."first_name", ' ', u."last_name")) AS "name", u."email",
   u."first_name" AS "firstName", (u."client_company_id" IS NOT NULL) AS "external"`;
 
 export class SlaEscalationRepository {
@@ -63,6 +68,13 @@ export class SlaEscalationRepository {
   //   level 1  at the due time
   //   level 2  at due + level2Pct% of the target
   //   level 3  at due + level3Pct% of the target
+  //
+  // An issue sitting in a stage the organisation pauses the clock for is left
+  // alone, however late it already was when it got there. Paused time only
+  // *freezes* how late an issue is, it doesn't erase it, so without this an
+  // issue that had slipped past its target before moving (say) to Under Review
+  // would still be sent its next level while it waits there. It is picked up
+  // again the moment it leaves the stage, if it is still late.
   async overdue(
     organizationId: string,
     rules: SlaRules,
@@ -86,12 +98,12 @@ export class SlaEscalationRepository {
          SELECT t.id, t.source, t.reference_number, t.title, t.project_id, t.project_name, t.client_company_id,
                 t.support_status, t.assigned_supporter_id, t.created_at,
                 'first_response'::varchar AS metric, t.fr_due_at AS due_at, t.fr_target_ms AS target_ms
-           FROM t WHERE t.first_response_at IS NULL AND NOT t.is_resolved
+           FROM t WHERE t.first_response_at IS NULL AND NOT t.is_resolved AND ${NOT_PAUSED}
          UNION ALL
          SELECT t.id, t.source, t.reference_number, t.title, t.project_id, t.project_name, t.client_company_id,
                 t.support_status, t.assigned_supporter_id, t.created_at,
                 'resolution', t.res_due_at, t.res_target_ms
-           FROM t WHERE NOT t.is_resolved
+           FROM t WHERE NOT t.is_resolved AND ${NOT_PAUSED}
        ),
        late AS (
          SELECT d.*,

@@ -17,6 +17,9 @@ export function posterUrl(url: string): string | null {
   return url.replace(CLOUDINARY_VIDEO, "/video/upload/so_1,w_640,c_limit/").replace(/\.[a-z0-9]+(\?|$)/i, ".jpg$1")
 }
 
+// The playback speeds offered next to a video.
+export const SPEEDS = [1, 1.25, 1.5, 2]
+
 // "12:05" or "1:02:03".
 export function clock(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds)) return ""

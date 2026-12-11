@@ -13,6 +13,10 @@
 // nobody is, or for a feature request) and levels 2 and 3 add the SLA
 // administrators. See domain/escalationRecipients.ts.
 //
+// An issue sitting in a stage the organisation pauses the SLA clock for (see
+// pausedStatuses) is never escalated while it is there — it is on hold. If it was
+// already late when it got there it is picked up again once it leaves the stage.
+//
 // ServiceDesk4u has no job runner, so this runs in-process: on a timer, and on demand
 // when someone opens the SLA dashboard. A Postgres advisory lock means only one
 // server sweeps at a time, and the unique (issue, target, level) row means a

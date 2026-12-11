@@ -40,10 +40,9 @@ import { FlowVideoMoveDialog } from "./FlowVideoMoveDialog"
 import { LinkFlowVideoDialog } from "./LinkFlowVideoDialog"
 import { NewFlowVideoDialog } from "./NewFlowVideoDialog"
 import { Poster } from "./Poster"
-import { clock, initials, longDuration, megabytes, mp4Url, posterUrl } from "./media"
+import { SPEEDS, clock, initials, longDuration, megabytes, mp4Url, posterUrl } from "./media"
 
 const PAGE_SIZE = 12
-const SPEEDS = [1, 1.25, 1.5, 2]
 // What a linked item is called in a sentence.
 const TICKET_NOUN: Record<TicketType, string> = { bug: "bug", feature_request: "feature request", feedback: "ticket" }
 
