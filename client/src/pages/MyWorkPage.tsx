@@ -9,8 +9,10 @@ import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { WorkStatusMenu } from "@/components/myWork/WorkStatusMenu"
 import { useMyWorkList, useMyWorkSummary } from "@/hooks/useMyWork"
 import { workItemHref } from "@/lib/myWorkLinks"
+import { statusChoices } from "@/lib/myWorkStatus"
 import { cn } from "@/lib/utils"
 import { BUG_STATUS_META, FEATURE_REQUEST_STATUS_META, type BugStatus, type FeatureRequestStatus } from "@/lib/enums"
 import { FEEDBACK_STATUS_LABELS, type FeedbackStatus } from "@/types/feedback.types"
@@ -116,8 +118,11 @@ function StateDot({ item, side }: { item: WorkItem; side: WorkSide }) {
   )
 }
 
+// The status, as a menu where the person may change it from here.
 function StatusBadge({ item }: { item: WorkItem }) {
   const status = statusDisplay(item)
+  const choices = statusChoices(item)
+  if (choices) return <WorkStatusMenu item={item} choices={choices} label={status.label} badge={status.badge} />
   return status.badge ? (
     <span className={cn("shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium", status.badge)}>
       {status.label}

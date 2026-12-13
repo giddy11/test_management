@@ -6,6 +6,7 @@ export type WorkKind = (typeof WORK_KINDS)[number]
 export type WorkSide = "assigned" | "reported"
 /** open: still needs work. waiting: waiting on YOU (reported side only). done: finished. */
 export type WorkState = "open" | "waiting" | "done"
+export type StatusAccess = "any" | "review" | null
 
 export interface KindCounts {
   kind: WorkKind
@@ -32,6 +33,11 @@ export interface WorkItem {
    * for one assigned to you; not_started | testing | needs_update | done for one you wrote.
    */
   status: string
+  /**
+   * What you may do to its status from the list: "any" moves it through its lifecycle, "review" only
+   * hands it back for review (an assignee who doesn't lead the project), none leaves it to its own page.
+   */
+  statusAccess?: StatusAccess
   projectId: string | null
   projectName: string | null
   createdAt: string

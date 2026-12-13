@@ -12,7 +12,10 @@ function serviceWith(
     list: jest.fn().mockResolvedValue(rows.list ?? { rows: [], total: 0 }),
   };
   const desk = { isEnabled: jest.fn().mockResolvedValue(itRequestsOn) };
-  return { repo, desk, service: new MyWorkService(repo as any, desk) };
+  // What decides a status change (projects led, the reporters' setting): not the subject of these tests.
+  const members = { findLeadProjectIds: jest.fn().mockResolvedValue([]) };
+  const access = { reportersCanChangeStatus: jest.fn().mockResolvedValue(true) };
+  return { repo, desk, service: new MyWorkService(repo as any, desk, members as any, access) };
 }
 
 const tester = {
