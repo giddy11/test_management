@@ -73,6 +73,9 @@ export interface WorkItemRow {
   // Testing guides they wrote: the testers asked, and how many have finished.
   testersDone: number | null;
   testersTotal: number | null;
+  // Where a Paused bug, feature request or ticket was paused from — the earliest
+  // status it can resume at. Null for everything else.
+  pausedFrom: string | null;
 }
 
 // $1 user, $2 organisation, $3 sees every project of the organisation.
@@ -88,6 +91,9 @@ const PROJECT_VISIBLE = `
     )
   )`;
 
+// The kinds whose table can be put on hold (they carry paused_from).
+const PAUSABLE_KINDS: WorkKind[] = ["ticket", "bug", "feature_request"];
+
 // Same columns, same order, in every part.
 const columns = (o: {
   side: WorkSide;
@@ -102,7 +108,8 @@ const columns = (o: {
   ${o.project ? "p.id" : "NULL::uuid"} AS "projectId", ${o.project ? "p.name" : "NULL::text"} AS "projectName",
   ${o.alias}.created_at AS "createdAt", COALESCE(${o.alias}.status_updated_at, ${o.alias}.created_at) AS "touchedAt",
   NULL::int AS "stepsDone", NULL::int AS "stepsTotal", NULL::text AS "dueDate",
-  NULL::int AS "testersDone", NULL::int AS "testersTotal"`;
+  NULL::int AS "testersDone", NULL::int AS "testersTotal",
+  ${PAUSABLE_KINDS.includes(o.kind) ? `${o.alias}.paused_from::text` : "NULL::text"} AS "pausedFrom"`;
 
 // The steps one assignment covers (alias a, on guide g): the whole guide, or
 // only the sections it names. One row per step id.
@@ -141,7 +148,7 @@ const GUIDES_ASSIGNED = `
     gp.project_id AS "projectId", gp.project_name::text AS "projectName",
     gp.assigned_at AS "createdAt", COALESCE(gp.last_mark_at, gp.assigned_at) AS "touchedAt",
     gp.finished AS "stepsDone", gp.total AS "stepsTotal", gp.due_date AS "dueDate",
-    NULL::int AS "testersDone", NULL::int AS "testersTotal"
+    NULL::int AS "testersDone", NULL::int AS "testersTotal", NULL::text AS "pausedFrom"
   FROM (
     SELECT g.id, g.title, g.project_id, p.name AS project_name,
       a.created_at AS assigned_at, a.due_date::text AS due_date,
@@ -183,7 +190,7 @@ const GUIDES_CREATED = `
     gc.project_id AS "projectId", gc.project_name::text AS "projectName",
     gc.created_at AS "createdAt", COALESCE(gc.last_mark_at, gc.published_at, gc.created_at) AS "touchedAt",
     NULL::int AS "stepsDone", NULL::int AS "stepsTotal", gc.next_due AS "dueDate",
-    gc.testers_done AS "testersDone", gc.testers AS "testersTotal"
+    gc.testers_done AS "testersDone", gc.testers AS "testersTotal", NULL::text AS "pausedFrom"
   FROM (
     SELECT t.id, t.title, t.project_id, t.project_name, t.created_at, t.published_at, t.needs_update,
       count(*)::int AS testers,
@@ -212,10 +219,12 @@ const GUIDES_CREATED = `
     GROUP BY t.id, t.title, t.project_id, t.project_name, t.created_at, t.published_at, t.needs_update
   ) gc`;
 
-// Bug statuses: Open, In Progress, Reopened still need work (as in BugRepository).
-const BUG_OPEN = `b.status IN ('Open', 'In Progress', 'Reopened')`;
-// Feature requests: new → in_progress still need work (as in FeatureRequestRepository).
-const FR_OPEN = `fr.status IN ('new', 'under_review', 'planned', 'in_progress')`;
+// Bug statuses: Open, In Progress, Reopened still need work (as in BugRepository). Paused
+// is on hold, not finished, so it stays open here rather than counting as done.
+const BUG_OPEN = `b.status IN ('Open', 'In Progress', 'Reopened', 'Paused')`;
+// Feature requests: new → in_progress still need work (as in FeatureRequestRepository),
+// and a paused one is likewise still open.
+const FR_OPEN = `fr.status IN ('new', 'under_review', 'planned', 'in_progress', 'paused')`;
 // IT requests: rejected, fulfilled and cancelled are final (lifecycle TERMINAL_STATUSES).
 const IT_DONE = `sr.status IN ('rejected', 'fulfilled', 'cancelled')`;
 

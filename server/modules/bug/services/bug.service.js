@@ -40,10 +40,19 @@ const CONTENT_FIELDS = [
 // freely; only the report's own fields lock.
 const EDITABLE_BUG_STATUSES = new Set([BugStatus.OPEN, BugStatus.REOPENED]);
 
-function assertReportEditable(status) {
-  if (EDITABLE_BUG_STATUSES.has(status)) return;
+// The status a bug stands at for what it may do. A Paused bug stands where it was
+// paused from, so putting it on hold neither locks a report nobody has started on
+// nor unlocks one that work has begun against.
+function stageOf(bug) {
+  return bug.status === BugStatus.PAUSED ? bug.pausedFrom ?? BugStatus.OPEN : bug.status;
+}
+
+function assertReportEditable(bug) {
+  const stage = stageOf(bug);
+  if (EDITABLE_BUG_STATUSES.has(stage)) return;
+  const was = bug.status === BugStatus.PAUSED ? `Paused (it was ${stage})` : stage;
   throw new AppError(
-    `This bug is ${status}, so its report can no longer be edited. A report can only be edited while the bug is Open or Reopened.`,
+    `This bug is ${was}, so its report can no longer be edited. A report can only be edited while the bug is Open or Reopened.`,
     422
   );
 }
@@ -64,22 +73,40 @@ const RESOLVED_BUG_STATUSES = new Set([BugStatus.FIXED, BugStatus.VERIFIED, BugS
 const REOPENABLE_BUG_STATUSES = RESOLVED_BUG_STATUSES;
 // Still the assignee's to fix.
 const AWAITING_FIX_STATUSES = new Set([BugStatus.OPEN, BugStatus.IN_PROGRESS, BugStatus.REOPENED]);
+// A bug can be put on hold while it still waits on a fix. Once it has been
+// declared fixed it is waiting on someone's review, which is not a hold.
+const PAUSABLE_BUG_STATUSES = AWAITING_FIX_STATUSES;
 
 // A bug only moves forward — it can't return to an earlier status. The one way
 // back is Reopened (a fixed bug resurfaces), after which it works forward again
 // from In Progress. Skipping ahead is allowed, and keeping the current status is
-// always fine. Mirrored on the client in isBugStatusSelectable (lib/enums.ts).
-function assertValidStatusTransition(current, next) {
+// always fine. Paused sits outside the sequence: it can be entered from any status
+// still waiting on a fix, and left again for the status it was paused from or
+// later (`pausedFrom`), never earlier. Mirrored on the client in
+// isBugStatusSelectable (lib/enums.ts).
+function assertValidStatusTransition(current, next, pausedFrom = null) {
   if (current === next) return;
+  if (next === BugStatus.PAUSED) {
+    if (!PAUSABLE_BUG_STATUSES.has(current)) {
+      throw new AppError("Only a bug that is still waiting on a fix can be paused.", 422);
+    }
+    return;
+  }
+  const resuming = current === BugStatus.PAUSED;
+  const from = resuming ? pausedFrom ?? BugStatus.OPEN : current;
+  // Straight back to where it was paused from is always fine, Reopened included.
+  if (resuming && next === from) return;
   if (next === BugStatus.REOPENED) {
     if (!REOPENABLE_BUG_STATUSES.has(current)) {
       throw new AppError("Only a bug that has been fixed can be reopened.", 422);
     }
     return;
   }
-  if (bugRank(next) < bugRank(current)) {
+  if (bugRank(next) < bugRank(from)) {
     throw new AppError(
-      `A bug can't go back to an earlier status — it is already "${current}".`,
+      resuming
+        ? `A paused bug can only resume at "${from}", where it was paused, or later.`
+        : `A bug can't go back to an earlier status — it is already "${current}".`,
       422
     );
   }
@@ -295,7 +322,7 @@ class BugService {
     // Judged on the status the bug has NOW, and for everyone — admins and the
     // team lead included, since the lock protects the record, not a permission.
     if (CONTENT_FIELDS.some((f) => data[f] !== undefined)) {
-      assertReportEditable(bug.status);
+      assertReportEditable(bug);
     }
     if (data.testCaseId) {
       await this._assertLinksBelongToProject(bug.projectId, { testCaseId: data.testCaseId });
@@ -307,7 +334,7 @@ class BugService {
       await this._assertAssigneeBelongsToProject(bug.projectId, data.assignedToId, actor);
     }
 
-    if (data.status !== undefined) assertValidStatusTransition(bug.status, data.status);
+    if (data.status !== undefined) assertValidStatusTransition(bug.status, data.status, bug.pausedFrom);
 
     return this._applyUpdate(actor, bug, data);
   }
@@ -512,6 +539,9 @@ class BugService {
     if (data.status !== undefined && data.status !== bug.status) {
       patch.status = data.status;
       patch.statusUpdatedAt = new Date();
+      // Remember where a paused bug stood, and forget it once it resumes.
+      if (data.status === BugStatus.PAUSED) patch.pausedFrom = bug.status;
+      else if (bug.status === BugStatus.PAUSED) patch.pausedFrom = null;
       if (!bug.firstResponseAt) {
         patch.firstResponseAt = patch.statusUpdatedAt;
       }

@@ -54,7 +54,8 @@ const BUG_KEY_LABELS: Record<BugKey, string> = {
 // An issue's very first stage (tickets: "logged", bugs: "Open", feature
 // requests: "new") can't pause — nothing has happened yet, so pausing there
 // would hide the very wait the SLA measures.
-const PAUSABLE_STAGES = SLA_ALL_STAGES.filter((s) => !["logged", "Open", "new"].includes(s))
+// Paused is left out: it stops the clock for everyone, always, so there is nothing to choose.
+const PAUSABLE_STAGES = SLA_ALL_STAGES.filter((s) => !["logged", "Open", "new", "Paused", "paused"].includes(s))
 
 // Inputs hold text while editing, so a half-typed number isn't rewritten.
 type Row = { firstResponseHours: string; resolutionHours: string }
@@ -437,7 +438,8 @@ export function SlaRulesDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                 <Strong>Resolved</Strong> so the wait for someone to formally close it isn't held
                 against you. An issue in a checked stage is also never escalated while it's there.
                 Applies to tickets, bugs, and feature requests alike. Nothing checked (the default)
-                means the clock runs continuously from creation to resolution.
+                means the clock runs continuously from creation to resolution — apart from time an
+                issue spends <Strong>Paused</Strong>, which never counts and needs no setting.
               </p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {PAUSABLE_STAGES.map((s) => (

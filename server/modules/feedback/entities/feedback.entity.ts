@@ -54,6 +54,7 @@ export interface Feedback {
   // public form's international phone input.
   submitterPhone: string | null;
   status: string; // FeedbackStatus
+  pausedFrom: string | null; // the stage a Paused ticket was paused from
   adminResponse: string | null;
   // Set when the submitter rejects a resolution via the confirmation link
   // (optional — why it isn't fixed). Cleared once the item is closed again.
@@ -200,6 +201,14 @@ const Feedback = new EntitySchema<Feedback>({
       type: "varchar",
       length: 30,
       default: FeedbackStatus.LOGGED,
+    },
+    // The stage the ticket was paused from, so resuming can't go earlier than
+    // it. Null unless the ticket is Paused.
+    pausedFrom: {
+      name: "paused_from",
+      type: "varchar",
+      length: 30,
+      nullable: true,
     },
     adminResponse: {
       name: "admin_response",

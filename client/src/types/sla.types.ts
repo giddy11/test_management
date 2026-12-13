@@ -354,6 +354,7 @@ export const SLA_STAGE_LABELS: Record<string, string> = {
   Verified: "Verified",
   Closed: "Closed (bug)",
   Reopened: "Reopened",
+  Paused: "Paused (bug)",
   // Feature requests.
   new: "New",
   under_review: "Under Review",
@@ -362,6 +363,8 @@ export const SLA_STAGE_LABELS: Record<string, string> = {
   ready_for_review: "Ready For Review",
   done: "Done",
   rejected: "Rejected",
+  // Shared by tickets and feature requests, which spell it the same way.
+  paused: "Paused",
 }
 
 export function fmtStage(stage: string): string {
@@ -388,6 +391,7 @@ export const SLA_ALL_STAGES: SlaStage[] = [
   "Verified",
   "Closed",
   "Reopened",
+  "Paused",
   "new",
   "under_review",
   "planned",
@@ -395,6 +399,7 @@ export const SLA_ALL_STAGES: SlaStage[] = [
   "ready_for_review",
   "done",
   "rejected",
+  "paused",
 ]
 
 export const SLA_SEVERITY_FILTER_LABELS: Record<SlaSeverityFilter, string> = {

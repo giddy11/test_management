@@ -13,7 +13,12 @@ import {
   type BugStatus,
   type FeatureRequestStatus,
 } from "@/lib/enums"
-import { FEEDBACK_STATUSES, FEEDBACK_STATUS_LABELS, type FeedbackStatus } from "@/types/feedback.types"
+import {
+  FEEDBACK_STATUS_LABELS,
+  FEEDBACK_STATUS_OPTIONS,
+  isFeedbackStatusSelectable,
+  type FeedbackStatus,
+} from "@/types/feedback.types"
 import type { WorkItem } from "@/types/myWork.types"
 
 export interface StatusChoice {
@@ -27,7 +32,7 @@ export interface StatusChoice {
 const REVIEW_STATUS = { bug: "Fixed", feature_request: "ready_for_review" } as const
 
 /** The statuses to offer for an item, or null when its status isn't changed from the list. */
-export function statusChoices(item: Pick<WorkItem, "kind" | "status" | "statusAccess">): StatusChoice[] | null {
+export function statusChoices(item: Pick<WorkItem, "kind" | "status" | "statusAccess" | "pausedFrom">): StatusChoice[] | null {
   const access = item.statusAccess
   if (!access) return null
   switch (item.kind) {
@@ -37,7 +42,11 @@ export function statusChoices(item: Pick<WorkItem, "kind" | "status" | "statusAc
       return BUG_STATUSES.map((s) => ({
         value: s,
         label: BUG_STATUS_META[s].label,
-        allowed: s === current || (access === "review" ? s === REVIEW_STATUS.bug : isBugStatusSelectable(current, s)),
+        allowed:
+          s === current ||
+          (access === "review"
+            ? s === REVIEW_STATUS.bug
+            : isBugStatusSelectable(current, s, item.pausedFrom as BugStatus | null | undefined)),
       }))
     }
     case "feature_request": {
@@ -48,17 +57,23 @@ export function statusChoices(item: Pick<WorkItem, "kind" | "status" | "statusAc
         label: FEATURE_REQUEST_STATUS_META[s].label,
         allowed:
           s === current ||
-          (access === "review" ? s === REVIEW_STATUS.feature_request : isFeatureRequestStatusSelectable(current, s)),
+          (access === "review"
+            ? s === REVIEW_STATUS.feature_request
+            : isFeatureRequestStatusSelectable(current, s, item.pausedFrom as FeatureRequestStatus | null | undefined)),
       }))
     }
     case "ticket": {
-      // Tickets go one stage at a time, and the last stage is final.
-      const at = FEEDBACK_STATUSES.indexOf(item.status as FeedbackStatus)
-      if (at < 0 || at === FEEDBACK_STATUSES.length - 1) return null
-      return FEEDBACK_STATUSES.map((s, i) => ({
+      // Tickets go one stage at a time (or on hold, and back to where they were
+      // paused from), and the last stage is final.
+      const current = item.status as FeedbackStatus
+      if (!FEEDBACK_STATUS_OPTIONS.includes(current)) return null
+      const pausedFrom = item.pausedFrom as FeedbackStatus | null | undefined
+      const selectable = (s: FeedbackStatus) => isFeedbackStatusSelectable(current, s, pausedFrom)
+      if (!FEEDBACK_STATUS_OPTIONS.some((s) => s !== current && selectable(s))) return null
+      return FEEDBACK_STATUS_OPTIONS.map((s) => ({
         value: s,
         label: FEEDBACK_STATUS_LABELS[s],
-        allowed: i === at || i === at + 1,
+        allowed: selectable(s),
       }))
     }
     default:
@@ -67,7 +82,7 @@ export function statusChoices(item: Pick<WorkItem, "kind" | "status" | "statusAc
 }
 
 /** Whether the list lets this item's status be changed (so it can be ticked for a bulk change). */
-export const isStatusEditable = (item: Pick<WorkItem, "kind" | "status" | "statusAccess">): boolean =>
+export const isStatusEditable = (item: Pick<WorkItem, "kind" | "status" | "statusAccess" | "pausedFrom">): boolean =>
   statusChoices(item) !== null
 
 /**

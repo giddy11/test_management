@@ -63,6 +63,13 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members, statu
 
   const needsAssignee = isFeatureRequestAssigneeRequired(status) && assignedToId === "unassigned"
 
+  // A paused request stands at the stage it was paused from — which, for one being
+  // paused right now, is the stage it is at. Decides whether the assignee picker shows.
+  const assignable = isFeatureRequestAssignable(
+    status,
+    status === "paused" && request ? (request.status === "paused" ? request.pausedFrom : request.status) : null
+  )
+
   // "" means leave it unset; anything else must be a whole number ≥ 1.
   const trimmedPriority = priority.trim()
   const priorityValue = trimmedPriority === "" ? null : Number(trimmedPriority)
@@ -84,7 +91,7 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members, statu
               // Only send assignedToId when the chosen status actually exposes the
               // assignee picker — otherwise rejecting an assigned request (or editing
               // a rejected/new request's response or priority) resends a hidden value.
-              ...(isFeatureRequestAssignable(status)
+              ...(assignable
                 ? { assignedToId: assignedToId === "unassigned" ? null : assignedToId }
                 : {}),
               priority: priorityValue,
@@ -117,7 +124,7 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members, statu
                   <SelectItem
                     key={s}
                     value={s}
-                    disabled={Boolean(request) && !isFeatureRequestStatusSelectable(request!.status, s)}
+                    disabled={Boolean(request) && !isFeatureRequestStatusSelectable(request!.status, s, request!.pausedFrom)}
                   >
                     {FEATURE_REQUEST_STATUS_META[s].label}
                   </SelectItem>
@@ -138,7 +145,7 @@ export function StatusUpdateDialog({ open, onOpenChange, request, members, statu
               </p>
             )}
           </div>
-          {isFeatureRequestAssignable(status) && (
+          {assignable && (
             <div className="grid gap-1.5">
               <Label>Assignee (project members only)</Label>
               <Select value={assignedToId} onValueChange={setAssignedToId} disabled={statusOnly}>

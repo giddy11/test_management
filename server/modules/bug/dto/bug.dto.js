@@ -31,6 +31,8 @@ function toBugResponse(bug) {
     resolvedAt: bug.resolvedAt ?? null,
     closedAt: bug.closedAt ?? null,
     statusUpdatedAt: bug.statusUpdatedAt ?? null,
+    // Where a Paused bug was paused from; the earliest status it can resume at.
+    pausedFrom: bug.pausedFrom ?? null,
     commentCount: bug.commentCount ?? 0,
     createdAt: bug.createdAt,
   };

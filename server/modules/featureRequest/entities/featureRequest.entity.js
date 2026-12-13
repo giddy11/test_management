@@ -36,6 +36,14 @@ const FeatureRequest = new EntitySchema({
       enum: enums.featureRequestStatus,
       default: FeatureRequestStatus.NEW,
     },
+    // The status the request was paused from, so resuming can't go earlier than
+    // it. Null unless the request is Paused.
+    pausedFrom: {
+      name: "paused_from",
+      type: "varchar",
+      length: 30,
+      nullable: true,
+    },
     category: {
       type: "varchar",
       length: 50,

@@ -11,8 +11,9 @@ import { useManageFeedback } from "@/hooks/useFeedback"
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
 import {
-  FEEDBACK_STATUSES,
+  FEEDBACK_STATUS_OPTIONS,
   FEEDBACK_STATUS_LABELS,
+  isFeedbackStatusSelectable,
   type Feedback,
   type FeedbackStatus,
 } from "@/types/feedback.types"
@@ -24,7 +25,11 @@ const STATUS_VARIANT: Record<FeedbackStatus, "default" | "secondary" | "outline"
   investigating: "secondary",
   resolved: "default",
   closed: "outline",
+  paused: "outline",
 }
+
+// A hold reads differently from every stage, so it gets its own colour.
+const PAUSED_CLASS = "border-orange-300 text-orange-700 dark:border-orange-800 dark:text-orange-300"
 
 export function FeedbackStatusSelect({
   feedback,
@@ -35,12 +40,17 @@ export function FeedbackStatusSelect({
 }) {
   const manage = useManageFeedback()
 
-  const currentIndex = FEEDBACK_STATUSES.indexOf(feedback.status)
-  const nextStatus = currentIndex >= 0 ? FEEDBACK_STATUSES[currentIndex + 1] : undefined
+  // Only the stage the ticket stands at, the next one, or Paused (from a working
+  // stage) can be picked; a paused ticket can resume where it was paused from.
+  const selectable = (s: FeedbackStatus) => isFeedbackStatusSelectable(feedback.status, s, feedback.pausedFrom)
+  const canPick = FEEDBACK_STATUS_OPTIONS.some((s) => s !== feedback.status && selectable(s))
 
-  if (!canChangeStatus || !nextStatus) {
+  if (!canChangeStatus || !canPick) {
     return (
-      <Badge variant={STATUS_VARIANT[feedback.status]}>
+      <Badge
+        variant={STATUS_VARIANT[feedback.status]}
+        className={cn(feedback.status === "paused" && PAUSED_CLASS)}
+      >
         {FEEDBACK_STATUS_LABELS[feedback.status]}
       </Badge>
     )
@@ -54,7 +64,9 @@ export function FeedbackStatusSelect({
         onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to update status"),
         onSuccess: () =>
           toast.success(
-            `Ticket moved to ${FEEDBACK_STATUS_LABELS[next]} — the submitter will be emailed`
+            next === "paused"
+              ? "Ticket paused — the submitter will be emailed"
+              : `Ticket moved to ${FEEDBACK_STATUS_LABELS[next]} — the submitter will be emailed`
           ),
       }
     )
@@ -66,7 +78,10 @@ export function FeedbackStatusSelect({
         <Badge
           asChild
           variant={STATUS_VARIANT[feedback.status]}
-          className="cursor-pointer pr-1.5 transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-60"
+          className={cn(
+            "cursor-pointer pr-1.5 transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-60",
+            feedback.status === "paused" && PAUSED_CLASS
+          )}
         >
           <button
             type="button"
@@ -80,9 +95,9 @@ export function FeedbackStatusSelect({
         </Badge>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" onClick={(e) => e.stopPropagation()}>
-        {FEEDBACK_STATUSES.map((s) => {
+        {FEEDBACK_STATUS_OPTIONS.map((s) => {
           const current = s === feedback.status
-          const allowed = current || s === nextStatus
+          const allowed = current || selectable(s)
           return (
             <DropdownMenuItem
               key={s}

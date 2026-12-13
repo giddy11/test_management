@@ -62,7 +62,10 @@ const {
 const { env } = require("../../../config/env");
 
 // The lifecycle is strictly ordered — Object.freeze preserves declaration order.
-const FEEDBACK_STATUS_ORDER: string[] = Object.values(FeedbackStatus);
+// Paused is a side state rather than a stage, so it has no place in the sequence.
+const FEEDBACK_STATUS_ORDER: string[] = Object.values<string>(FeedbackStatus).filter(
+  (s) => s !== FeedbackStatus.PAUSED
+);
 
 const FEEDBACK_STATUS_LABELS: Record<string, string> = {
   [FeedbackStatus.LOGGED]: "Logged",
@@ -71,18 +74,41 @@ const FEEDBACK_STATUS_LABELS: Record<string, string> = {
   [FeedbackStatus.INVESTIGATING]: "Investigating",
   [FeedbackStatus.RESOLVED]: "Resolved",
   [FeedbackStatus.CLOSED]: "Closed",
+  [FeedbackStatus.PAUSED]: "Paused",
 };
 
+// A ticket can be put on hold from any stage still being worked. Once it is
+// Resolved it is only waiting to be closed, which is not a hold.
+const PAUSABLE_STATUSES = new Set<string>([
+  FeedbackStatus.LOGGED,
+  FeedbackStatus.ACKNOWLEDGED,
+  FeedbackStatus.ASSIGNED,
+  FeedbackStatus.INVESTIGATING,
+]);
+
 // Only the current stage or the very next one may be selected — a submission
-// can't jump ahead (or move backward) in the support workflow.
-function assertValidStatusTransition(current: string, next: string): void {
+// can't jump ahead (or move backward) in the support workflow. Paused sits
+// outside that sequence: it can be entered from a stage still being worked, and
+// left again for the stage it was paused from (`pausedFrom`) or the one after it.
+function assertValidStatusTransition(current: string, next: string, pausedFrom: string | null = null): void {
   if (current === next) return;
-  const from = FEEDBACK_STATUS_ORDER.indexOf(current);
+  if (next === FeedbackStatus.PAUSED) {
+    if (!PAUSABLE_STATUSES.has(current)) {
+      throw new AppError("Only a ticket that is still being worked on can be paused.", 422);
+    }
+    return;
+  }
+  // A paused ticket stands at the stage it was paused from.
+  const stage = current === FeedbackStatus.PAUSED ? pausedFrom ?? FeedbackStatus.LOGGED : current;
+  if (next === stage) return;
+  const from = FEEDBACK_STATUS_ORDER.indexOf(stage);
   const to = FEEDBACK_STATUS_ORDER.indexOf(next);
   if (to !== from + 1) {
     const expected = FEEDBACK_STATUS_ORDER[from + 1];
     const message = expected
-      ? `Feedback must move through the workflow in order — the next stage from "${FEEDBACK_STATUS_LABELS[current]}" is "${FEEDBACK_STATUS_LABELS[expected]}".`
+      ? current === FeedbackStatus.PAUSED
+        ? `A paused ticket can resume at "${FEEDBACK_STATUS_LABELS[stage]}", where it was paused, or move on to "${FEEDBACK_STATUS_LABELS[expected]}".`
+        : `Feedback must move through the workflow in order — the next stage from "${FEEDBACK_STATUS_LABELS[current]}" is "${FEEDBACK_STATUS_LABELS[expected]}".`
       : `Feedback is already at the final stage ("${FEEDBACK_STATUS_LABELS[current]}").`;
     throw new AppError(message, 422);
   }
@@ -98,6 +124,8 @@ const STATUS_EMAIL_COPY: Record<string, string> = {
   [FeedbackStatus.RESOLVED]:
     "Your feedback has been resolved — reply in the conversation below if it isn't fixed.",
   [FeedbackStatus.CLOSED]: "Your feedback has been closed. Thank you for helping us improve!",
+  [FeedbackStatus.PAUSED]:
+    "Work on your feedback is on hold for now. We'll pick it back up and let you know when it moves again.",
 };
 
 export interface WhatsAppTicketInput {
@@ -625,12 +653,15 @@ export class FeedbackService {
       }
     }
     if (data.status !== undefined) {
-      assertValidStatusTransition(fb.status, data.status);
+      assertValidStatusTransition(fb.status, data.status, fb.pausedFrom);
       patch.status = data.status;
     }
     if (patch.status && patch.status !== fb.status) {
       const now = new Date();
       patch.statusUpdatedAt = now;
+      // Remember where a paused ticket stood, and forget it once it resumes.
+      if (patch.status === FeedbackStatus.PAUSED) patch.pausedFrom = fb.status;
+      else if (fb.status === FeedbackStatus.PAUSED) patch.pausedFrom = null;
       // SLA timestamps — each is set once, the first time it applies (see
       // modules/sla). Any stage past "logged" counts as the first response
       // if nobody has commented yet.

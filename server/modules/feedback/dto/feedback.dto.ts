@@ -69,6 +69,8 @@ export function toFeedbackResponse(fb: Feedback | null) {
     attachments: (fb.attachments ?? []).map((a) => ({ id: a.id, url: a.url })),
     commentCount: fb.commentCount ?? 0,
     statusUpdatedAt: fb.statusUpdatedAt ?? null,
+    // Where a Paused ticket was paused from; the earliest stage it can resume at.
+    pausedFrom: fb.pausedFrom ?? null,
     rating: fb.rating ?? null,
     createdAt: fb.createdAt,
     // Present (non-null) only in the cross-project list — see Feedback.canManage.
@@ -152,6 +154,8 @@ const PRODUCT_SUBMITTER_STATUS_MAP: Record<string, string> = {
   [FeedbackStatus.INVESTIGATING]: SubmitterTicketStatus.IN_PROGRESS,
   [FeedbackStatus.RESOLVED]: SubmitterTicketStatus.IN_PROGRESS,
   [FeedbackStatus.CLOSED]: SubmitterTicketStatus.RESOLVED,
+  // On hold is still unfinished from the submitter's side; the email says why.
+  [FeedbackStatus.PAUSED]: SubmitterTicketStatus.IN_PROGRESS,
 };
 
 // Before escalation, a company-routed ticket's real progress lives on

@@ -104,7 +104,7 @@ export function BugStatusSelect({
           const needsAssignee = isBugAssigneeRequired(s) && !bug.assignedTo
           const allowed = isAssigneeOnly
             ? current || s === "Fixed"
-            : isBugStatusSelectable(bug.status, s) && !needsAssignee
+            : isBugStatusSelectable(bug.status, s, bug.pausedFrom) && !needsAssignee
           return (
             <DropdownMenuItem
               key={s}
@@ -114,7 +114,7 @@ export function BugStatusSelect({
             >
               <Check className={cn("size-3.5", current ? "opacity-100" : "opacity-0")} />
               <span>{BUG_STATUS_META[s].label}</span>
-              {!current && needsAssignee && isBugStatusSelectable(bug.status, s) && (
+              {!current && needsAssignee && isBugStatusSelectable(bug.status, s, bug.pausedFrom) && (
                 <span className="ml-auto pl-2 text-xs text-muted-foreground">assign first</span>
               )}
             </DropdownMenuItem>

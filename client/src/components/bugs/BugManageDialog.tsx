@@ -116,7 +116,7 @@ export function BugManageDialog({ open, onOpenChange, bug, members, statusOnly =
                   <SelectItem
                     key={s}
                     value={s}
-                    disabled={Boolean(bug) && !isBugStatusSelectable(bug!.status, s)}
+                    disabled={Boolean(bug) && !isBugStatusSelectable(bug!.status, s, bug!.pausedFrom)}
                   >
                     {BUG_STATUS_META[s].label}
                   </SelectItem>

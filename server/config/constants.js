@@ -80,6 +80,10 @@ const FeedbackStatus = Object.freeze({
   INVESTIGATING: "investigating",
   RESOLVED: "resolved",
   CLOSED: "closed",
+  // A side state, not a stage: work is on hold and can be picked up again. It is
+  // deliberately last so that the order of the stages above is unchanged, and the
+  // service leaves it out of the stage sequence (see FEEDBACK_STATUS_ORDER).
+  PAUSED: "paused",
 });
 
 // Lifecycle of a feedback item within a client company's IT support queue —
@@ -185,6 +189,9 @@ const FeatureRequestStatus = Object.freeze({
   READY_FOR_REVIEW: "ready_for_review",
   DONE: "done",
   REJECTED: "rejected",
+  // On hold. Like rejected, not a stage in the sequence: it is entered from an
+  // open stage and left again for the stage it was paused from, or later.
+  PAUSED: "paused",
 });
 
 const BugSeverity = Object.freeze({
@@ -208,6 +215,9 @@ const BugStatus = Object.freeze({
   VERIFIED: "Verified",
   CLOSED: "Closed",
   REOPENED: "Reopened",
+  // On hold. Entered from an open status, left again for the status it was
+  // paused from, or later (see bug.service assertValidStatusTransition).
+  PAUSED: "Paused",
 });
 
 // The three kinds of ticket that can be linked to one another (see modules/ticketLink).

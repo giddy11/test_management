@@ -42,6 +42,7 @@ const STATUS_LABEL: Record<string, string> = {
   ready_for_review: "Ready for review",
   done: "Done",
   rejected: "Rejected",
+  paused: "Paused",
 };
 
 interface RunView {

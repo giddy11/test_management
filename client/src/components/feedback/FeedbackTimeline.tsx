@@ -29,18 +29,31 @@ const RESOLUTION_PATH = ["resolved"]
 
 function buildRows(history: TimelineEntry[], stages: string[]): StageRow[] {
   const now = Date.now()
-  const rows = stages.map((status) => {
+  // A ticket that was put on hold has "paused" entries, which are not one of the
+  // stages: give them a row of their own, straight after the stage it was first
+  // paused from.
+  let rowStages = stages
+  const firstPaused = history.findIndex((h) => h.status === "paused")
+  if (firstPaused > 0 && !stages.includes("paused")) {
+    const after = stages.indexOf(history[firstPaused - 1].status)
+    if (after >= 0) rowStages = [...stages.slice(0, after + 1), "paused", ...stages.slice(after + 1)]
+  }
+  const rows = rowStages.map((status) => {
     // A stage can be skipped (e.g. assigning while "logged" jumps straight to
     // "assigned"), so a reached stage's position in `history` may not match
-    // its position in FEEDBACK_STATUSES — look it up by its own index.
-    const idx = history.findIndex((h) => h.status === status)
-    if (idx === -1) return { status, reached: false, isCurrent: false, enteredAt: null, durationMs: null }
+    // its position in FEEDBACK_STATUSES — look it up by its own index. A stage can
+    // also be entered more than once (paused, then resumed where it was paused
+    // from), so the time in it adds up across every visit.
+    const visits = history.flatMap((h, i) => (h.status === status ? [i] : []))
+    if (visits.length === 0) return { status, reached: false, isCurrent: false, enteredAt: null, durationMs: null }
 
-    const entry = history[idx]
-    const next = history[idx + 1]
-    const isCurrent = idx === history.length - 1
-    const end = next ? new Date(next.enteredAt).getTime() : now
-    const durationMs = end - new Date(entry.enteredAt).getTime()
+    const entry = history[visits[0]]
+    const isCurrent = visits[visits.length - 1] === history.length - 1
+    const durationMs = visits.reduce((sum, i) => {
+      const next = history[i + 1]
+      const end = next ? new Date(next.enteredAt).getTime() : now
+      return sum + (end - new Date(history[i].enteredAt).getTime())
+    }, 0)
     return { status, reached: true, isCurrent, enteredAt: entry.enteredAt, durationMs }
   })
 

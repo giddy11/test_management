@@ -38,6 +38,9 @@ export interface WorkItem {
    * hands it back for review (an assignee who doesn't lead the project), none leaves it to its own page.
    */
   statusAccess?: StatusAccess
+  // Where a Paused bug, feature request or ticket was paused from — the earliest
+  // status it can resume at. Null for everything else.
+  pausedFrom?: string | null
   projectId: string | null
   projectName: string | null
   createdAt: string

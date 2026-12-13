@@ -19,7 +19,7 @@ export function FeatureRequestMoveDialog({ open, onOpenChange, request, currentP
   const move = useMoveFeatureRequest()
   // Someone can only be assigned from Under Review on, and not once rejected — so a
   // replacement can't be picked then; the API just unassigns whoever can't follow.
-  const canPick = isFeatureRequestAssignable(request.status) && request.status !== "rejected"
+  const canPick = isFeatureRequestAssignable(request.status, request.pausedFrom) && request.status !== "rejected"
   return (
     <MoveItemDialog
       open={open}

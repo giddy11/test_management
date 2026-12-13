@@ -12,8 +12,12 @@ export const SLA_STAGES: string[] = [
 ];
 
 // An issue's very first stage (feedback: "logged", bugs: "Open", feature
-// requests: "new") can never pause — see updateSlaSettingsSchema.
-export const PAUSABLE_SLA_STAGES: string[] = SLA_STAGES.filter((s) => !["logged", "Open", "new"].includes(s));
+// requests: "new") can never pause — see updateSlaSettingsSchema. Nor is the Paused
+// status itself offered: it stops the clock for everyone, always (see
+// ALWAYS_PAUSED_STAGES in sla.repository), so there is nothing to choose.
+export const PAUSABLE_SLA_STAGES: string[] = SLA_STAGES.filter(
+  (s) => !["logged", "Open", "new", "Paused", "paused"].includes(s)
+);
 
 export const SLA_SOURCES = ["ticket", "bug", "feature_request"] as const;
 

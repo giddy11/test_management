@@ -101,7 +101,7 @@ export default function BugDetailPage() {
   const canEdit = canManage || isReporter
   const reporterCanMoveStatus = isReporter && accessSettings?.reportersChangeStatus === true
   // Even then, the report is only editable while the bug is Open or Reopened — see isBugReportEditable.
-  const reportEditable = isBugReportEditable(bug.status)
+  const reportEditable = isBugReportEditable(bug.status, bug.pausedFrom)
 
   const handleShare = () => {
     const url = `${window.location.origin}/projects/${projectId}/bugs/ref/${bug.referenceCode}`

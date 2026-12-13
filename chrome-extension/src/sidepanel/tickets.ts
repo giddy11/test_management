@@ -16,6 +16,7 @@ const STATUS_LABEL: Record<string, string> = {
   investigating: "Investigating",
   resolved: "Resolved",
   closed: "Closed",
+  paused: "Paused",
 };
 
 export function mountTickets(pane: HTMLElement, client: Client, onCount: (n: number) => void): void {

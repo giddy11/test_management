@@ -22,6 +22,8 @@ export interface Bug {
   resolvedAt: string | null
   closedAt: string | null
   statusUpdatedAt: string | null
+  // Where a Paused bug was paused from — the earliest status it can resume at.
+  pausedFrom?: BugStatus | null
   commentCount: number
   // Explicit fix order — 1 is tackled first, then 2, 3, ... Null means no
   // order set, and those bugs sort after every ordered one. Not the same as

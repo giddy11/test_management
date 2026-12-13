@@ -51,6 +51,9 @@ export interface WorkItem {
   title: string;
   status: string;
   statusAccess: StatusAccess;
+  // Where a Paused bug, feature request or ticket was paused from — the earliest
+  // status it can resume at. Null for everything else.
+  pausedFrom: string | null;
   projectId: string | null;
   projectName: string | null;
   createdAt: string;
@@ -209,6 +212,7 @@ export class MyWorkService {
       title: row.title,
       status: row.status,
       statusAccess: statusAccessOf(row, rules),
+      pausedFrom: row.pausedFrom,
       projectId: row.projectId,
       projectName: row.projectName,
       createdAt: new Date(row.createdAt).toISOString(),

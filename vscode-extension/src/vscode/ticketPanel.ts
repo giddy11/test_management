@@ -49,6 +49,7 @@ const STATUS_LABEL: Record<string, string> = {
   investigating: "Investigating",
   resolved: "Resolved",
   closed: "Closed",
+  paused: "Paused",
 };
 export const DIAGNOSIS_LABEL: Record<string, string> = {
   bug: "Bug in the code",
@@ -774,6 +775,12 @@ export class TicketPanel implements vscode.WebviewViewProvider {
     const t = this.ticket(ticketId);
     const client = await this.auth.client();
     if (!t || !client) return;
+    // A paused ticket is on hold, outside the stage order: it is resumed (and may
+    // only go back to where it was paused from, or the next stage) in the web app.
+    if (t.status === "paused") {
+      vscode.window.showInformationMessage(`${t.ticketCode} is paused. Resume it in ServiceDesk4u.`);
+      return;
+    }
     const next = STATUS_ORDER[STATUS_ORDER.indexOf(t.status) + 1];
     if (!next) {
       vscode.window.showInformationMessage(`${t.ticketCode} is already closed.`);

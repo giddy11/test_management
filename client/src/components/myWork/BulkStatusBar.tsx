@@ -129,7 +129,10 @@ export function BulkStatusBar({
                   ? `${plan.skipped.length} can't move there from where ${plan.skipped.length === 1 ? "it is" : "they are"} and will be left as ${plan.skipped.length === 1 ? "it is" : "they are"}.`
                   : null,
                 kind === "ticket" ? "Submitters will be emailed." : null,
-                "Statuses mostly only move forward, so this can't easily be undone.",
+                // A hold is meant to be lifted; every other move is mostly one-way.
+                target.value.toLowerCase() === "paused"
+                  ? "Paused items stop their SLA clock and can be resumed later, from where they were or further on."
+                  : "Statuses mostly only move forward, so this can't easily be undone.",
               ]
                 .filter(Boolean)
                 .join(" ")

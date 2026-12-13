@@ -459,7 +459,7 @@ export interface TicketItem {
   title: string;
   description: string;
   submitterName: string;
-  status: string; // logged | acknowledged | assigned | investigating | resolved | closed
+  status: string; // logged | acknowledged | assigned | investigating | paused | resolved | closed
   severity: string | null;
   clientCompanyName: string | null;
   escalatedAt: string | null;
@@ -469,7 +469,7 @@ export interface TicketItem {
   createdAt: string;
 }
 
-export const TICKET_STATUSES = ["logged", "acknowledged", "assigned", "investigating", "resolved", "closed"] as const;
+export const TICKET_STATUSES = ["logged", "acknowledged", "assigned", "investigating", "paused", "resolved", "closed"] as const;
 
 export interface TicketDiagnosis {
   id: string;

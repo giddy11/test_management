@@ -68,6 +68,14 @@ const Bug = new EntitySchema({
       enum: enums.bugStatus,
       default: BugStatus.OPEN,
     },
+    // The status the bug was paused from, so resuming can't go earlier than it.
+    // Null unless the bug is Paused.
+    pausedFrom: {
+      name: "paused_from",
+      type: "varchar",
+      length: 30,
+      nullable: true,
+    },
     // SLA tracking — first time the bug's status moved away from Open.
     firstResponseAt: {
       name: "first_response_at",

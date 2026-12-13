@@ -27,6 +27,8 @@ function toFeatureRequestResponse(fr, extra = {}) {
     commentCount: extra.commentCount ?? 0,
     adminResponse: fr.adminResponse ?? null,
     statusUpdatedAt: fr.statusUpdatedAt ?? null,
+    // Where a Paused request was paused from; the earliest stage it can resume at.
+    pausedFrom: fr.pausedFrom ?? null,
     priority: fr.priority ?? null,
     createdAt: fr.createdAt,
   };

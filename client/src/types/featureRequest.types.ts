@@ -19,6 +19,8 @@ export interface FeatureRequest {
   commentCount: number
   adminResponse: string | null
   statusUpdatedAt: string | null
+  // Where a Paused request was paused from — the earliest stage it can resume at.
+  pausedFrom?: FeatureRequestStatus | null
   // Explicit work order — 1 is tackled first, then 2, 3, ... Null means no
   // priority set, and those requests sort after every prioritized one.
   // Team leads/admins only.

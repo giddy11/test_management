@@ -229,6 +229,7 @@ const FEEDBACK_STATUS_LABELS = {
   investigating: "Under investigation",
   resolved: "Resolved",
   closed: "Closed",
+  paused: "On hold",
 };
 
 async function sendFeedbackStatusEmail(to, name, projectName, title, status, copy, adminResponse, organizationId) {

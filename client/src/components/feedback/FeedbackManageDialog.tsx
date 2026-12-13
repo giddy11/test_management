@@ -44,7 +44,11 @@ import type { ProjectMember } from "@/types/project.types"
 import {
   FEEDBACK_SEVERITY_LABELS,
   FEEDBACK_STATUSES,
+  FEEDBACK_STATUS_OPTIONS,
   FEEDBACK_STATUS_LABELS,
+  feedbackStage,
+  isFeedbackStatusSelectable,
+  nextFeedbackStage,
   type Feedback,
   type FeedbackStatus,
 } from "@/types/feedback.types"
@@ -122,17 +126,20 @@ export function FeedbackManageDialog({
     })
 
   // The workflow is strictly sequential — only the current stage or the very
-  // next one can be picked, so a stage can't be skipped or reversed.
-  const currentIndex = feedback ? FEEDBACK_STATUSES.indexOf(feedback.status) : -1
-  const nextStatus = currentIndex >= 0 ? FEEDBACK_STATUSES[currentIndex + 1] : undefined
-  const isStatusSelectable = (s: FeedbackStatus) => s === feedback?.status || s === nextStatus
+  // next one can be picked, so a stage can't be skipped or reversed. The one
+  // addition is Paused, a hold that can be entered from a working stage and left
+  // again for the stage it was paused from, or the next.
+  const nextStatus = feedback ? nextFeedbackStage(feedback.status, feedback.pausedFrom) : undefined
+  const isStatusSelectable = (s: FeedbackStatus) =>
+    feedback ? isFeedbackStatusSelectable(feedback.status, s, feedback.pausedFrom) : false
 
   // Assigning only makes sense once the workflow reaches "assigned" — showing
   // the picker earlier invites assigning people at the wrong stage. It appears
   // as soon as "assigned" is the selected (or current) stage.
   const effectiveStatus = status || feedback?.status
+  // A paused ticket counts as the stage it was paused from.
   const showAssignees = effectiveStatus
-    ? FEEDBACK_STATUSES.indexOf(effectiveStatus) >= FEEDBACK_STATUSES.indexOf("assigned")
+    ? FEEDBACK_STATUSES.indexOf(feedbackStage(effectiveStatus, feedback?.pausedFrom)) >= FEEDBACK_STATUSES.indexOf("assigned")
     : false
 
   const save = () => {
@@ -287,7 +294,7 @@ export function FeedbackManageDialog({
               <Select value={status} onValueChange={(v) => setStatus(v as FeedbackStatus)}>
                 <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {FEEDBACK_STATUSES.map((s) => (
+                  {FEEDBACK_STATUS_OPTIONS.map((s) => (
                     <SelectItem key={s} value={s} disabled={!isStatusSelectable(s)}>
                       {FEEDBACK_STATUS_LABELS[s]}
                     </SelectItem>

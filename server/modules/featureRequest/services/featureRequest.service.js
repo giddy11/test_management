@@ -47,16 +47,49 @@ const FEATURE_REQUEST_STATUS_LABELS = {
   [FeatureRequestStatus.READY_FOR_REVIEW]: "Ready For Review",
   [FeatureRequestStatus.DONE]: "Done",
   [FeatureRequestStatus.REJECTED]: "Rejected",
+  [FeatureRequestStatus.PAUSED]: "Paused",
 };
+
+// The stage a request stands at for what it may do. A Paused request stands where
+// it was paused from, so putting it on hold neither blocks assigning someone to
+// one that was already under review nor unlocks the write-up of one being built.
+function stageOf(status, pausedFrom) {
+  return status === FeatureRequestStatus.PAUSED ? pausedFrom ?? FeatureRequestStatus.NEW : status;
+}
+
+// A request can be put on hold from any stage that is still being worked: not once
+// it is waiting on its submitter's review, and not when it is Done or Rejected.
+// (Defined with AWAITING_WORK_STATUSES below.)
+const isPausable = (status) => AWAITING_WORK_STATUSES.has(status);
 
 // A request only moves forward — it can't return to an earlier stage, and Done
 // is final. Skipping ahead is allowed, and so is rejecting from any open stage.
 // The one way back is reopening a Rejected request: it can be moved to any open
 // stage (so it can be assigned and worked), but not straight to Done — it has to
 // be built first. Keeping the current status is always fine (e.g. to edit the
-// response). Mirrored on the client in isFeatureRequestStatusSelectable (lib/enums.ts).
-function assertValidStatusTransition(current, next) {
+// response). Paused sits outside the sequence: entered from a stage still being
+// worked, and left again for the stage it was paused from (`pausedFrom`) or later,
+// or by rejecting it. Mirrored on the client in isFeatureRequestStatusSelectable
+// (lib/enums.ts).
+function assertValidStatusTransition(current, next, pausedFrom = null) {
   if (current === next) return;
+  if (next === FeatureRequestStatus.PAUSED) {
+    if (!isPausable(current)) {
+      throw new AppError("Only a request that is still being worked on can be paused.", 422);
+    }
+    return;
+  }
+  if (current === FeatureRequestStatus.PAUSED) {
+    const from = stageOf(current, pausedFrom);
+    if (next === from || next === FeatureRequestStatus.REJECTED) return;
+    if (FEATURE_REQUEST_STAGES.indexOf(next) < FEATURE_REQUEST_STAGES.indexOf(from)) {
+      throw new AppError(
+        `A paused request can only resume at "${FEATURE_REQUEST_STATUS_LABELS[from]}", where it was paused, or later.`,
+        422
+      );
+    }
+    return;
+  }
   if (current === FeatureRequestStatus.REJECTED) {
     if (next === FeatureRequestStatus.DONE) {
       throw new AppError(
@@ -148,10 +181,15 @@ const LOCKED_FEATURE_REQUEST_CONTENT_STATUSES = new Set([
   FeatureRequestStatus.REJECTED,
 ]);
 
-function assertFeatureRequestContentEditable(status) {
-  if (LOCKED_FEATURE_REQUEST_CONTENT_STATUSES.has(status)) {
+function assertFeatureRequestContentEditable(fr) {
+  const stage = stageOf(fr.status, fr.pausedFrom);
+  if (LOCKED_FEATURE_REQUEST_CONTENT_STATUSES.has(stage)) {
+    const was =
+      fr.status === FeatureRequestStatus.PAUSED
+        ? `Paused (it was ${FEATURE_REQUEST_STATUS_LABELS[stage]})`
+        : FEATURE_REQUEST_STATUS_LABELS[stage];
     throw new AppError(
-      `This request is ${FEATURE_REQUEST_STATUS_LABELS[status]}, so it can no longer be edited. It can only be edited while New, Under Review, or Planned.`,
+      `This request is ${was}, so it can no longer be edited. It can only be edited while New, Under Review, or Planned.`,
       422
     );
   }
@@ -349,9 +387,9 @@ class FeatureRequestService {
     // Judged on the status the request has NOW, and for everyone — admins and
     // the team lead included, since the lock protects the record, not a permission.
     if (CONTENT_FIELDS.some((f) => data[f] !== undefined)) {
-      assertFeatureRequestContentEditable(fr.status);
+      assertFeatureRequestContentEditable(fr);
     }
-    if (data.status !== undefined) assertValidStatusTransition(fr.status, data.status);
+    if (data.status !== undefined) assertValidStatusTransition(fr.status, data.status, fr.pausedFrom);
 
     return this._applyUpdate(actor, fr, data);
   }
@@ -383,7 +421,7 @@ class FeatureRequestService {
     if (assignedToId !== undefined) {
       if (assignedToId) {
         // Not while New or Rejected: nobody is assigned then (assertCanAssignFeatureRequest).
-        assertCanAssignFeatureRequest(fr.status);
+        assertCanAssignFeatureRequest(stageOf(fr.status, fr.pausedFrom));
         await this._assertAssigneeBelongsToProject(projectId, assignedToId, actor);
       }
       nextAssigneeId = assignedToId;
@@ -581,6 +619,9 @@ class FeatureRequestService {
     if (statusChanged) {
       patch.status = data.status;
       patch.statusUpdatedAt = new Date();
+      // Remember where a paused request stood, and forget it once it resumes.
+      if (data.status === FeatureRequestStatus.PAUSED) patch.pausedFrom = fr.status;
+      else if (fr.status === FeatureRequestStatus.PAUSED) patch.pausedFrom = null;
       // Reopening a Rejected request puts it back in play, so it stops counting
       // as resolved (same as a Reopened bug) until it reaches Done or Rejected again.
       if (fr.status === FeatureRequestStatus.REJECTED) {
@@ -608,7 +649,9 @@ class FeatureRequestService {
       data.assignedToId !== undefined && data.assignedToId !== (fr.assignedToId ?? null);
     if (assigneeChanged) {
       if (data.assignedToId) {
-        assertCanAssignFeatureRequest(patch.status ?? fr.status);
+        assertCanAssignFeatureRequest(
+          stageOf(patch.status ?? fr.status, "pausedFrom" in patch ? patch.pausedFrom : fr.pausedFrom)
+        );
         if (!known.assigneeChecked) {
           await this._assertAssigneeBelongsToProject(fr.projectId, data.assignedToId, actor);
         }

@@ -33,6 +33,9 @@ export type FeedbackStatus =
   | "investigating"
   | "resolved"
   | "closed"
+  // A hold, not a stage: work is paused and can be picked up again. It sits outside
+  // the sequence (see FEEDBACK_STATUSES) and remembers where it was paused from.
+  | "paused"
 
 // IT-tier lifecycle for items submitted through a client company's form —
 // null for direct (project-token) submissions. Strictly sequential through
@@ -83,6 +86,8 @@ export interface Feedback {
   submitterEmail: string
   submitterPhone: string | null
   status: FeedbackStatus
+  // Where a Paused ticket was paused from — the earliest stage it can resume at.
+  pausedFrom?: FeedbackStatus | null
   assignees: { id: string; name: string }[]
   adminResponse: string | null
   reopenReason: string | null
@@ -226,11 +231,28 @@ export interface MyTicket {
   updatedAt: string
 }
 
+// The workflow's stages, in order. "paused" is deliberately not one of them: it is a
+// hold that can be entered from a working stage and left again for the stage it was
+// paused from (or the next), so it has no place in the sequence. Anything that
+// walks the sequence (next stage, timeline) uses this list; anything that lists
+// every status a ticket can have (filters, pickers) uses FEEDBACK_STATUS_OPTIONS.
 export const FEEDBACK_STATUSES: FeedbackStatus[] = [
   "logged",
   "acknowledged",
   "assigned",
   "investigating",
+  "resolved",
+  "closed",
+]
+
+// Every status a ticket can have, for filters and pickers. Paused sits after the
+// working stages it can be entered from.
+export const FEEDBACK_STATUS_OPTIONS: FeedbackStatus[] = [
+  "logged",
+  "acknowledged",
+  "assigned",
+  "investigating",
+  "paused",
   "resolved",
   "closed",
 ]
@@ -242,6 +264,37 @@ export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
   investigating: "Investigating",
   resolved: "Resolved",
   closed: "Closed",
+  paused: "Paused",
+}
+
+// A ticket can be put on hold while it is still being worked; once Resolved it is
+// only waiting to be closed. Mirrors PAUSABLE_STATUSES in the API's feedback.service.ts.
+export const isFeedbackPausable = (s: FeedbackStatus) =>
+  s === "logged" || s === "acknowledged" || s === "assigned" || s === "investigating"
+
+// The stage a ticket stands at: a paused one stands where it was paused from.
+export const feedbackStage = (s: FeedbackStatus, pausedFrom?: FeedbackStatus | null): FeedbackStatus =>
+  s === "paused" ? pausedFrom ?? "logged" : s
+
+// The stage after the one the ticket stands at, if any.
+export function nextFeedbackStage(s: FeedbackStatus, pausedFrom?: FeedbackStatus | null): FeedbackStatus | undefined {
+  const at = FEEDBACK_STATUSES.indexOf(feedbackStage(s, pausedFrom))
+  return at >= 0 ? FEEDBACK_STATUSES[at + 1] : undefined
+}
+
+// Whether `candidate` may be chosen for a ticket currently at `current`: the
+// workflow is strictly sequential, so only the current stage or the very next one —
+// or Paused, from a working stage. A paused ticket can resume at the stage it was
+// paused from, or take the next one. Mirrors assertValidStatusTransition in the
+// API's feedback.service.ts.
+export function isFeedbackStatusSelectable(
+  current: FeedbackStatus,
+  candidate: FeedbackStatus,
+  pausedFrom?: FeedbackStatus | null
+): boolean {
+  if (candidate === current) return true
+  if (candidate === "paused") return isFeedbackPausable(current)
+  return candidate === feedbackStage(current, pausedFrom) || candidate === nextFeedbackStage(current, pausedFrom)
 }
 
 export const FEEDBACK_TYPE_LABELS: Record<FeedbackType, string> = {

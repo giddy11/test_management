@@ -94,7 +94,7 @@ export default function FeatureRequestDetailPage() {
   const canEdit = canManage || isSubmitter
   const submitterCanMoveStatus = isSubmitter && accessSettings?.reportersChangeStatus === true
   // Even then, the write-up is only editable while New, Under Review, or Planned.
-  const writeUpEditable = isFeatureRequestEditable(request.status)
+  const writeUpEditable = isFeatureRequestEditable(request.status, request.pausedFrom)
 
   const handleShare = () => {
     const url = `${window.location.origin}/projects/${projectId}/feature-requests/ref/${request.referenceCode}`

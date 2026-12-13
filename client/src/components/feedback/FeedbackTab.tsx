@@ -64,7 +64,7 @@ import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
 import {
   FEEDBACK_SEVERITY_LABELS,
-  FEEDBACK_STATUSES,
+  FEEDBACK_STATUS_OPTIONS,
   FEEDBACK_STATUS_LABELS,
   FEEDBACK_TYPE_LABELS,
   type Feedback,
@@ -319,7 +319,7 @@ export function FeedbackTab({ projectId, canManage }: Props) {
           <SelectTrigger className="w-full sm:w-56" aria-label="Status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
-            {FEEDBACK_STATUSES.map((s) => (
+            {FEEDBACK_STATUS_OPTIONS.map((s) => (
               <SelectItem key={s} value={s}>{FEEDBACK_STATUS_LABELS[s]}</SelectItem>
             ))}
           </SelectContent>

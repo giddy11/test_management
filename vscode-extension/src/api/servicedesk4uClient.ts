@@ -116,7 +116,7 @@ export interface BugItem {
   environment: string | null;
   severity: string; // Trivial | Minor | Major | Critical
   priority: string; // Low | Medium | High | Urgent
-  status: string; // Open | In Progress | Fixed | Verified | Closed | Reopened
+  status: string; // Open | In Progress | Paused | Fixed | Verified | Closed | Reopened
   assignedTo: { id: string; name: string } | null;
   reportedBy: { id: string; name: string } | null;
   createdAt: string;
@@ -293,7 +293,7 @@ export interface FeatureItem {
   projectId: string;
   title: string;
   description: string;
-  status: string; // new | under_review | planned | in_progress | ready_for_review | done | rejected
+  status: string; // new | under_review | planned | in_progress | paused | ready_for_review | done | rejected
   category: string | null;
   module: string | null;
   referenceLinks: string[];
@@ -429,7 +429,7 @@ export interface TicketItem {
   description: string;
   suiteName: string | null;
   submitterName: string;
-  status: string; // logged | acknowledged | assigned | investigating | resolved | closed
+  status: string; // logged | acknowledged | assigned | investigating | paused | resolved | closed
   severity: string | null;
   clientCompanyName: string | null;
   escalatedAt: string | null;

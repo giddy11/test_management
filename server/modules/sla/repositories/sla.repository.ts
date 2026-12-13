@@ -26,6 +26,18 @@ import { AppDataSource } from "../../../infrastructure/database/dataSource";
 
 const { buildMeta, getOffset } = require("../../../shared/pagination/paginate");
 const { parseReferenceCode, formatReferenceCode } = require("../../../shared/utils/referenceCode");
+const { BugStatus, FeedbackStatus, FeatureRequestStatus } = require("../../../config/constants");
+
+// Stages that stop the clock for everyone, whatever the organisation has set in
+// its rules: an item that has been put on hold is not slipping, so time spent in
+// Paused never counts toward a first-response or resolution target (and the item is
+// not escalated while it sits there). They are not offered in the rules dialog
+// because they cannot be switched off. Bugs spell the status "Paused"; tickets and
+// feature requests spell it "paused" — each source writes its own history table,
+// so the two spellings can't be confused.
+export const ALWAYS_PAUSED_STAGES: string[] = [
+  ...new Set<string>([BugStatus.PAUSED, FeedbackStatus.PAUSED, FeatureRequestStatus.PAUSED]),
+];
 
 // Who the caller is allowed to see — resolved by the service from the actor.
 export interface SlaScope {
@@ -144,7 +156,7 @@ export function buildBase(scope: SlaScope, filters: SlaQueryFilters, rules: SlaR
       bug: rules.bugTargets,
       feature_request: { default: rules.featureRequestTarget },
     }),
-    rules.pausedStatuses,
+    [...new Set([...rules.pausedStatuses, ...ALWAYS_PAUSED_STAGES])],
   ];
   const add = (value: unknown) => {
     params.push(value);

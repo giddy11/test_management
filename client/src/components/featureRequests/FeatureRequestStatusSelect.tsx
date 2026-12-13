@@ -119,7 +119,7 @@ export function FeatureRequestStatusSelect({
           const needsAssignee = isFeatureRequestAssigneeRequired(s) && !request.assignedTo
           const allowed = isAssigneeOnly
             ? current || s === "ready_for_review"
-            : isFeatureRequestStatusSelectable(request.status, s) && !needsAssignee
+            : isFeatureRequestStatusSelectable(request.status, s, request.pausedFrom) && !needsAssignee
           return (
             <DropdownMenuItem
               key={s}
@@ -131,7 +131,7 @@ export function FeatureRequestStatusSelect({
               <span>{FEATURE_REQUEST_STATUS_META[s].label}</span>
               {!current &&
                 needsAssignee &&
-                isFeatureRequestStatusSelectable(request.status, s) && (
+                isFeatureRequestStatusSelectable(request.status, s, request.pausedFrom) && (
                   <span className="ml-auto pl-2 text-xs text-muted-foreground">assign first</span>
                 )}
             </DropdownMenuItem>
