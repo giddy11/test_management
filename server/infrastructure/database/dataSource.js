@@ -152,6 +152,8 @@ const AppDataSource = new DataSource({
   logging: env.db.logging,
   ssl: env.db.ssl ? { rejectUnauthorized: false } : false,
   poolSize: env.db.poolSize,
+  // Passed to the pg pool: fail a query that can't get a connection (see env.js).
+  extra: { connectionTimeoutMillis: env.db.connectionTimeoutMs },
   entities: [
     User,
     RefreshToken,

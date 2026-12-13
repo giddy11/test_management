@@ -1,11 +1,11 @@
 // components/myWork/WorkStatusMenu.tsx — an item's status on the My work list,
 // as a menu: move a bug, feature request or ticket on without opening it.
 //
-// Uses the same calls as each item's own status menu, so the same things happen
-// (history, notifications, the submitter's email). An assignee who doesn't lead
-// the project may only hand the item back for review, which is its own call.
+// The call is the same as the one behind each item's own status menu (see
+// hooks/useWorkStatus), so the same things happen: history, notifications, the
+// submitter's email. An assignee who doesn't lead the project may only hand the
+// item back for review, which that hook sends as its own call.
 import { Check, ChevronDown } from "lucide-react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import {
   DropdownMenu,
@@ -13,17 +13,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ReviewPromptEndpoints } from "@/endpoints/reviewPrompt.endpoints"
-import { BUGS_KEY, useManageBug } from "@/hooks/useBugs"
-import { FEATURE_REQUESTS_KEY, useUpdateFeatureRequestStatus } from "@/hooks/useFeatureRequests"
-import { useManageFeedback } from "@/hooks/useFeedback"
-import { MY_WORK_KEY } from "@/hooks/useMyWork"
-import { reviewStatusOf, type StatusChoice } from "@/lib/myWorkStatus"
+import { messageOf, useChangeWorkStatus } from "@/hooks/useWorkStatus"
+import type { StatusChoice } from "@/lib/myWorkStatus"
 import { cn } from "@/lib/utils"
-import { ApiError } from "@/transport/http"
-import type { BugStatus, FeatureRequestStatus } from "@/lib/enums"
-import type { FeedbackStatus } from "@/types/feedback.types"
-import type { ReviewItemType } from "@/types/reviewPrompt.types"
 import type { WorkItem } from "@/types/myWork.types"
 
 export function WorkStatusMenu({
@@ -39,52 +31,22 @@ export function WorkStatusMenu({
   /** Its colours. */
   badge?: string
 }) {
-  const qc = useQueryClient()
-  const manageBug = useManageBug()
-  const updateRequest = useUpdateFeatureRequestStatus()
-  const manageTicket = useManageFeedback()
-  const submitForReview = useMutation({
-    mutationFn: async (type: ReviewItemType) => {
-      const res = await ReviewPromptEndpoints.submitForReview(type, item.id)
-      if (!res.success) throw new ApiError(res.message, res.statusCode, res.errors)
-    },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: [BUGS_KEY] })
-      void qc.invalidateQueries({ queryKey: [FEATURE_REQUESTS_KEY] })
-    },
-  })
-
-  const pending = manageBug.isPending || updateRequest.isPending || manageTicket.isPending || submitForReview.isPending
+  const change = useChangeWorkStatus()
 
   const choose = (next: StatusChoice) => {
     if (next.value === item.status) return
-    const handlers = {
-      onError: (e: unknown) => toast.error(e instanceof ApiError ? e.message : "Failed to update status"),
-      onSuccess: () => {
-        // The list, the progress bar and the header strip all count by status.
-        void qc.invalidateQueries({ queryKey: MY_WORK_KEY })
-        toast.success(
-          item.kind === "ticket"
-            ? `Ticket moved to ${next.label} — the submitter will be emailed`
-            : `Moved to ${next.label}`
-        )
-      },
-    }
-    if (item.statusAccess === "review" && next.value === reviewStatusOf(item.kind)) {
-      submitForReview.mutate(item.kind as ReviewItemType, handlers)
-      return
-    }
-    switch (item.kind) {
-      case "bug":
-        manageBug.mutate({ id: item.id, payload: { status: next.value as BugStatus } }, handlers)
-        break
-      case "feature_request":
-        updateRequest.mutate({ id: item.id, payload: { status: next.value as FeatureRequestStatus } }, handlers)
-        break
-      case "ticket":
-        manageTicket.mutate({ id: item.id, payload: { status: next.value as FeedbackStatus } }, handlers)
-        break
-    }
+    change.mutate(
+      { item, status: next.value },
+      {
+        onError: (e) => toast.error(messageOf(e)),
+        onSuccess: () =>
+          toast.success(
+            item.kind === "ticket"
+              ? `Ticket moved to ${next.label} — the submitter will be emailed`
+              : `Moved to ${next.label}`
+          ),
+      }
+    )
   }
 
   return (
@@ -92,7 +54,7 @@ export function WorkStatusMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          disabled={pending}
+          disabled={change.isPending}
           aria-label={`Change status from ${label}`}
           data-cy="my-work-status"
           className={cn(
@@ -110,7 +72,7 @@ export function WorkStatusMenu({
           return (
             <DropdownMenuItem
               key={c.value}
-              disabled={!c.allowed || pending}
+              disabled={!c.allowed || change.isPending}
               onSelect={() => choose(c)}
               data-cy={`my-work-status-${c.value}`}
             >

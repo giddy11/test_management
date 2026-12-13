@@ -66,6 +66,31 @@ export function statusChoices(item: Pick<WorkItem, "kind" | "status" | "statusAc
   }
 }
 
+/** Whether the list lets this item's status be changed (so it can be ticked for a bulk change). */
+export const isStatusEditable = (item: Pick<WorkItem, "kind" | "status" | "statusAccess">): boolean =>
+  statusChoices(item) !== null
+
+/**
+ * Of these items, who can go to `status` and who can't (already there, or not a move
+ * from where it is: statuses mostly only go forward). The API still judges each one.
+ */
+export function bulkPlan(items: WorkItem[], status: string): { movable: WorkItem[]; skipped: WorkItem[] } {
+  const movable: WorkItem[] = []
+  const skipped: WorkItem[] = []
+  for (const item of items) {
+    const choice = statusChoices(item)?.find((c) => c.value === status)
+    if (choice?.allowed && item.status !== status) movable.push(item)
+    else skipped.push(item)
+  }
+  return { movable, skipped }
+}
+
+/** The statuses to offer for a selection of one kind, each with how many of them could move there. */
+export function bulkChoices(items: WorkItem[]): (StatusChoice & { count: number })[] {
+  const all = items.length ? statusChoices(items[0]) : null
+  return (all ?? []).map((c) => ({ ...c, count: bulkPlan(items, c.value).movable.length }))
+}
+
 /** The status an assignee hands an item back as, for the "review" level of access. */
 export const reviewStatusOf = (kind: WorkItem["kind"]): string | undefined =>
   kind === "bug" || kind === "feature_request" ? REVIEW_STATUS[kind] : undefined

@@ -66,6 +66,11 @@ services:
       # let the app auto-sync it in production.
       - key: DB_SYNCHRONIZE
         value: "false"
+      # The hosted database allows few connections in total (20 on the current plan),
+      # shared with local servers, scripts and database tools. Render may run the old
+      # and the new instance side by side during a deploy, so keep twice this in mind.
+      - key: DB_POOL_MAX
+        value: "5"
 
       # ── JWT ─────────────────────────────────────────────────────────────
       # Generated once by Render. To keep sessions issued by the old (Cloud Run)

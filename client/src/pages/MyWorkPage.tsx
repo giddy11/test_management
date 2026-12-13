@@ -2,17 +2,20 @@
 // everything they reported, in one list across projects and IT requests. The
 // strip under the header (MyWorkBar) opens this page in a new tab, already
 // filtered: ?side=assigned|reported&state=open|waiting|done&kind=bug…
+import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { BriefcaseBusiness, CircleCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { BulkStatusBar } from "@/components/myWork/BulkStatusBar"
 import { WorkStatusMenu } from "@/components/myWork/WorkStatusMenu"
 import { useMyWorkList, useMyWorkSummary } from "@/hooks/useMyWork"
 import { workItemHref } from "@/lib/myWorkLinks"
-import { statusChoices } from "@/lib/myWorkStatus"
+import { isStatusEditable, statusChoices } from "@/lib/myWorkStatus"
 import { cn } from "@/lib/utils"
 import { BUG_STATUS_META, FEATURE_REQUEST_STATUS_META, type BugStatus, type FeatureRequestStatus } from "@/lib/enums"
 import { FEEDBACK_STATUS_LABELS, type FeedbackStatus } from "@/types/feedback.types"
@@ -106,6 +109,41 @@ function GuideProgress({ progress, label }: { progress: { done: number; total: n
 }
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+
+const keyOf = (item: Pick<WorkItem, "kind" | "id">) => `${item.kind}:${item.id}`
+
+// Ticks an item for a bulk status change. Only items whose status can be changed
+// here have one. Once something is ticked, other kinds are greyed out: each kind
+// has its own statuses, so a bulk change is of one kind at a time.
+function SelectBox({
+  item,
+  checked,
+  pickedKind,
+  onToggle,
+}: {
+  item: WorkItem
+  checked: boolean
+  pickedKind: WorkKind | undefined
+  onToggle: () => void
+}) {
+  // Keeps the rows lined up when its neighbours have a box.
+  if (!isStatusEditable(item)) return <span className="inline-block size-4" aria-hidden />
+  const blocked = pickedKind !== undefined && pickedKind !== item.kind
+  return (
+    <span
+      className="inline-flex"
+      title={blocked ? `Pick one kind at a time. You've picked ${WORK_KIND_LABELS[pickedKind].many.toLowerCase()}.` : undefined}
+    >
+      <Checkbox
+        checked={checked}
+        disabled={blocked}
+        onCheckedChange={onToggle}
+        aria-label={`Select ${item.title}`}
+        data-cy="my-work-select"
+      />
+    </span>
+  )
+}
 
 function StateDot({ item, side }: { item: WorkItem; side: WorkSide }) {
   return (
@@ -212,10 +250,14 @@ export default function MyWorkPage() {
   const state = pick(searchParams.get("state"), side === "reported" ? STATES : STATES.filter((s) => s !== "waiting"))
   const kind = pick(searchParams.get("kind"), WORK_KINDS)
   const page = Math.max(1, Number(searchParams.get("page")) || 1)
+  // Ticked for a bulk status change, as kind:id. Only ever of this page's rows.
+  const [selected, setSelected] = useState<Set<string>>(new Set())
 
   // Every filter lives in the URL, so the strip's links land filtered and a
   // tab can be reloaded or shared as it is.
   const setFilters = (next: { side?: WorkSide; state?: WorkState | null; kind?: WorkKind | null; page?: number }) => {
+    // Another list, another selection.
+    setSelected(new Set())
     const params = new URLSearchParams()
     const s = next.side ?? side
     const st = next.state === null ? undefined : (next.state ?? state)
@@ -232,6 +274,35 @@ export default function MyWorkPage() {
   const { data, isLoading } = useMyWorkList({ side, state, kind, page, limit: 20 })
   const items = data?.data ?? []
   const meta = data?.meta
+
+  // Bulk status change: one kind at a time, since each has its own statuses. The
+  // header box ticks every editable row of the kind already ticked, else of the
+  // kind filtered to, else of the first editable row's.
+  const editable = items.filter(isStatusEditable)
+  const picked = items.filter((i) => selected.has(keyOf(i)))
+  const pickedKind = picked[0]?.kind
+  const pool = editable.filter((i) => i.kind === (pickedKind ?? kind ?? editable[0]?.kind))
+  const allPicked = pool.length > 0 && pool.every((i) => selected.has(keyOf(i)))
+  const somePicked = !allPicked && pool.some((i) => selected.has(keyOf(i)))
+  const toggle = (item: WorkItem) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(keyOf(item))) next.add(keyOf(item))
+      return next
+    })
+  const togglePool = () =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      for (const i of pool) {
+        if (allPicked) next.delete(keyOf(i))
+        else next.add(keyOf(i))
+      }
+      return next
+    })
+  const selectAllLabel = `Select all ${pool[0] ? WORK_KIND_LABELS[pool[0].kind].many.toLowerCase() : "items"} on this page`
+  // No tick boxes at all where nothing on the page can be changed from here.
+  const canSelect = editable.length > 0
+  const selectAllState = allPicked ? true : somePicked ? "indeterminate" : false
 
   const sideRows = summary?.[side] ?? []
   const counts = totalsOf(sideRows, kind)
@@ -329,11 +400,30 @@ export default function MyWorkPage() {
         )}
       </div>
 
+      {/* Ticked items, to move to one status together. */}
+      <BulkStatusBar
+        items={picked.filter((i) => i.kind === pickedKind)}
+        onClear={() => setSelected(new Set())}
+        onDone={(failed) => setSelected(new Set(failed.map(keyOf)))}
+      />
+
       {/* A table where there's room for one, a stacked list where there isn't
           (a phone, or a small tablet beside the sidebar). Decided by the width
           this page actually gets, not the screen's. */}
       <div className="@container">
         <ul className="divide-y rounded-lg border @2xl:hidden" data-cy="my-work-list">
+          {canSelect && (
+            <li className="flex items-center gap-2 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              <Checkbox
+                checked={selectAllState}
+                disabled={pool.length === 0}
+                onCheckedChange={togglePool}
+                aria-label={selectAllLabel}
+                data-cy="my-work-select-all-card"
+              />
+              <span>{selectAllLabel}</span>
+            </li>
+          )}
           {(isLoading || items.length === 0) && (
             <li className="px-4 py-8 text-center text-sm text-muted-foreground">
               {isLoading ? "Loading…" : EMPTY[side][state ?? "all"]}
@@ -343,6 +433,14 @@ export default function MyWorkPage() {
             <li key={`${item.kind}-${item.id}`} className="space-y-1.5 p-3" data-cy="my-work-card">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2 font-mono text-xs text-muted-foreground">
+                  {canSelect && (
+                    <SelectBox
+                      item={item}
+                      checked={selected.has(keyOf(item))}
+                      pickedKind={pickedKind}
+                      onToggle={() => toggle(item)}
+                    />
+                  )}
                   <StateDot item={item} side={side} />
                   <span className="truncate">{item.code ?? STATE_LABEL[side][item.state]}</span>
                 </span>
@@ -361,6 +459,17 @@ export default function MyWorkPage() {
           <Table>
             <TableHeader>
               <TableRow>
+                {canSelect && (
+                  <TableHead className="w-10">
+                    <Checkbox
+                      checked={selectAllState}
+                      disabled={pool.length === 0}
+                      onCheckedChange={togglePool}
+                      aria-label={selectAllLabel}
+                      data-cy="my-work-select-all"
+                    />
+                  </TableHead>
+                )}
                 <TableHead className="w-40">Ref</TableHead>
                 <TableHead>Title</TableHead>
                 <TableHead className="w-40">Status</TableHead>
@@ -370,13 +479,27 @@ export default function MyWorkPage() {
             <TableBody>
               {(isLoading || items.length === 0) && (
                 <TableRow>
-                  <TableCell colSpan={4} className="h-24 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={canSelect ? 5 : 4} className="h-24 text-center text-sm text-muted-foreground">
                     {isLoading ? "Loading…" : EMPTY[side][state ?? "all"]}
                   </TableCell>
                 </TableRow>
               )}
               {items.map((item) => (
-                <TableRow key={`${item.kind}-${item.id}`} data-cy="my-work-row">
+                <TableRow
+                  key={`${item.kind}-${item.id}`}
+                  data-cy="my-work-row"
+                  data-state={selected.has(keyOf(item)) ? "selected" : undefined}
+                >
+                  {canSelect && (
+                    <TableCell className="w-10">
+                      <SelectBox
+                        item={item}
+                        checked={selected.has(keyOf(item))}
+                        pickedKind={pickedKind}
+                        onToggle={() => toggle(item)}
+                      />
+                    </TableCell>
+                  )}
                   <TableCell className="font-mono text-xs text-muted-foreground">
                     <span className="flex items-center gap-2">
                       <StateDot item={item} side={side} />

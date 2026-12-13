@@ -18,6 +18,18 @@ function bool(key, fallback = false) {
   return value === "true" || value === "1";
 }
 
+// A whole number of 1 or more, or undefined when the variable isn't set. A typo
+// fails at startup rather than reaching the connection pool as NaN.
+function positiveInt(key) {
+  const raw = process.env[key];
+  if (raw === undefined || raw.trim() === "") return undefined;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error(`${key} must be a whole number of 1 or more (got "${raw}")`);
+  }
+  return n;
+}
+
 const isProduction = process.env.NODE_ENV === "production";
 
 // Encrypts stored AI provider API keys (see shared/utils/secretBox.ts). Optional:
@@ -69,8 +81,13 @@ const env = {
     logging: bool("DB_LOGGING", false),
     ssl: bool("DB_SSL", false),
     // Max connections this process may hold. Unset = the pg default (10). Lower it
-    // when the database has a small connection limit shared with other clients.
-    poolSize: process.env.DB_POOL_MAX ? Number(process.env.DB_POOL_MAX) : undefined,
+    // when the database has a small connection limit shared with other clients:
+    // every server, script and database tool pointed at it takes seats from the
+    // same total, so keep (servers × this) comfortably under the database's limit.
+    poolSize: positiveInt("DB_POOL_MAX"),
+    // How long a query waits for a free connection (all of them busy, or the
+    // database full) before it fails, instead of hanging until the client gives up.
+    connectionTimeoutMs: positiveInt("DB_CONNECT_TIMEOUT_MS") ?? 10_000,
   },
 
   jwt: {

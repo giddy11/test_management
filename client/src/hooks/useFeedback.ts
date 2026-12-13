@@ -12,7 +12,7 @@ import type {
   WhatsAppTicketPayload,
 } from "@/types/feedback.types"
 
-const FEEDBACK_KEY = "feedback"
+export const FEEDBACK_KEY = "feedback"
 const PROJECTS_KEY = "projects"
 
 // projectId omitted => the cross-project view (backend scopes by role).

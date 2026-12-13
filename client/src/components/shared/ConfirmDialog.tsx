@@ -14,6 +14,8 @@ interface ConfirmDialogProps {
   title: string
   description: string
   confirmLabel?: string
+  // Red by default, for deleting; a change that isn't destructive passes "default".
+  confirmVariant?: "default" | "destructive"
   loading?: boolean
   onConfirm: () => void
 }
@@ -24,6 +26,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = "Confirm",
+  confirmVariant = "destructive",
   loading,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -38,7 +41,7 @@ export function ConfirmDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)} data-cy="confirm-cancel">
             Cancel
           </Button>
-          <Button variant="destructive" onClick={onConfirm} disabled={loading} data-cy="confirm-ok">
+          <Button variant={confirmVariant} onClick={onConfirm} disabled={loading} data-cy="confirm-ok">
             {loading ? "Working…" : confirmLabel}
           </Button>
         </DialogFooter>
