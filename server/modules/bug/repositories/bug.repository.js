@@ -8,10 +8,9 @@ const { BugStatus } = require("../../../config/constants");
 
 // Not yet resolved — the tab-count "pending" figure. Mirrors RESOLVED_BUG_STATUSES
 // in bug.service.js (kept separate to avoid a repository -> service dependency).
+// A Paused bug is on hold: not done, but nobody's to work on right now, so it is
+// neither pending nor on the assignee's list. It is still in the unfiltered list.
 const OPEN_BUG_STATUSES = [BugStatus.OPEN, BugStatus.IN_PROGRESS, BugStatus.REOPENED];
-// A Paused bug is on hold, not done: it still counts as pending, but it is nobody's
-// to work on right now, so it stays out of OPEN_BUG_STATUSES (the assignee's list).
-const PENDING_BUG_STATUSES = [...OPEN_BUG_STATUSES, BugStatus.PAUSED];
 
 class BugRepository {
   static Instance = new BugRepository();
@@ -57,7 +56,7 @@ class BugRepository {
 
     if (status) qb.andWhere("bug.status = :status", { status });
     // Not resolved yet — Fixed/Verified/Closed are "done" for this count.
-    if (pending) qb.andWhere("bug.status IN (:...openStatuses)", { openStatuses: PENDING_BUG_STATUSES });
+    if (pending) qb.andWhere("bug.status IN (:...openStatuses)", { openStatuses: OPEN_BUG_STATUSES });
     if (severity) qb.andWhere("bug.severity = :severity", { severity });
     if (priority) qb.andWhere("bug.priority = :priority", { priority });
     if (assignedToId) qb.andWhere("bug.assigned_to_id = :assignedToId", { assignedToId });

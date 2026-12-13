@@ -8,17 +8,15 @@ const { FeatureRequestStatus } = require("../../../config/constants");
 
 // Not yet done or rejected — the tab-count "pending" figure. Mirrors
 // TERMINAL_FEATURE_REQUEST_STATUSES in featureRequest.service.js (kept separate
-// to avoid a repository -> service dependency).
+// to avoid a repository -> service dependency). A Paused request is on hold: not
+// done, but nobody's to work on right now, so it is neither pending nor on the
+// assignee's list. It is still in the unfiltered list.
 const OPEN_FEATURE_REQUEST_STATUSES = [
   FeatureRequestStatus.NEW,
   FeatureRequestStatus.UNDER_REVIEW,
   FeatureRequestStatus.PLANNED,
   FeatureRequestStatus.IN_PROGRESS,
 ];
-// A Paused request is on hold, not done: it still counts as pending, but it is
-// nobody's to work on right now, so it stays out of OPEN_FEATURE_REQUEST_STATUSES
-// (the assignee's list).
-const PENDING_FEATURE_REQUEST_STATUSES = [...OPEN_FEATURE_REQUEST_STATUSES, FeatureRequestStatus.PAUSED];
 
 class FeatureRequestRepository {
   static Instance = new FeatureRequestRepository();
@@ -59,7 +57,7 @@ class FeatureRequestRepository {
 
     if (status) qb.andWhere("fr.status = :status", { status });
     // Not done or rejected yet — "pending" for the tab count.
-    if (pending) qb.andWhere("fr.status IN (:...openStatuses)", { openStatuses: PENDING_FEATURE_REQUEST_STATUSES });
+    if (pending) qb.andWhere("fr.status IN (:...openStatuses)", { openStatuses: OPEN_FEATURE_REQUEST_STATUSES });
     if (category) qb.andWhere("fr.category = :category", { category });
     if (search) {
       if (searchBy === "reporter") {

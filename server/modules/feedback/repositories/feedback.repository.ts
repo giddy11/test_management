@@ -18,6 +18,8 @@ const OPEN_SUPPORT_STATUSES = [
 ];
 
 // Every product-tier stage except the terminal one — mirrors OPEN_SUPPORT_STATUSES.
+// A Paused ticket is on hold: not done, but not part of anyone's current load, so it
+// is neither pending nor open here. It is still in the unfiltered list.
 const OPEN_FEEDBACK_STATUSES = [
   FeedbackStatus.LOGGED,
   FeedbackStatus.ACKNOWLEDGED,
@@ -25,9 +27,6 @@ const OPEN_FEEDBACK_STATUSES = [
   FeedbackStatus.INVESTIGATING,
   FeedbackStatus.RESOLVED,
 ];
-// A Paused ticket is on hold, not done: it still counts as pending, but it is not
-// part of anyone's current load, so it stays out of OPEN_FEEDBACK_STATUSES.
-const PENDING_FEEDBACK_STATUSES = [...OPEN_FEEDBACK_STATUSES, FeedbackStatus.PAUSED];
 
 export interface FetchFeedbackParams {
   // Omitted => cross-project (global) mode, scoped by organizationId /
@@ -124,7 +123,7 @@ export class FeedbackRepository {
 
     if (status) qb.andWhere("fb.status = :status", { status });
     // Not yet Closed — "pending" for the tab count.
-    if (pending) qb.andWhere("fb.status IN (:...openStatuses)", { openStatuses: PENDING_FEEDBACK_STATUSES });
+    if (pending) qb.andWhere("fb.status IN (:...openStatuses)", { openStatuses: OPEN_FEEDBACK_STATUSES });
     if (type) qb.andWhere("fb.type = :type", { type });
     if (submitterEmail) qb.andWhere("fb.submitter_email = :submitterEmail", { submitterEmail });
     if (search) {

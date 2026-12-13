@@ -27,6 +27,9 @@ export interface KindCounts {
   open: number;
   waiting: number;
   done: number;
+  // Put on hold: not counted in open or done. Only present for a kind that has
+  // something paused, so a kind with nothing on hold keeps its three counts.
+  paused?: number;
 }
 
 export interface WorkSummary {
@@ -187,7 +190,7 @@ export class MyWorkService {
     const bySide: Record<WorkSide, Map<WorkKind, KindCounts>> = { assigned: new Map(), reported: new Map() };
     for (const { side, kind, state, n } of rows) {
       const counts = bySide[side].get(kind) ?? { kind, open: 0, waiting: 0, done: 0 };
-      counts[state] += n;
+      counts[state] = (counts[state] ?? 0) + n;
       bySide[side].set(kind, counts);
     }
     const ordered = (m: Map<WorkKind, KindCounts>) =>

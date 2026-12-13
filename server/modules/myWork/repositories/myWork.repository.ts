@@ -7,6 +7,9 @@
 //            bug or a finished feature request to confirm, an IT request where
 //            IT asked them something, a guide they wrote whose code has since
 //            changed. Only on the reported side.
+//   paused   put on hold (a Paused bug, feature request or ticket). Neither
+//            work to do now nor finished, so it is counted apart from both:
+//            not in "open", not in "done".
 //   done     finished from this person's point of view. For an assignee that
 //            includes "handed back for review" (a fixed bug, a request ready for
 //            review): their part is over. A testing guide is done once every
@@ -25,7 +28,7 @@ export const WORK_KINDS = ["ticket", "bug", "feature_request", "it_request", "gu
 export type WorkKind = (typeof WORK_KINDS)[number];
 export const WORK_SIDES = ["assigned", "reported"] as const;
 export type WorkSide = (typeof WORK_SIDES)[number];
-export const WORK_STATES = ["open", "waiting", "done"] as const;
+export const WORK_STATES = ["open", "waiting", "paused", "done"] as const;
 export type WorkState = (typeof WORK_STATES)[number];
 
 // Which sources this person may see at all (decided by the service from their
@@ -220,11 +223,14 @@ const GUIDES_CREATED = `
   ) gc`;
 
 // Bug statuses: Open, In Progress, Reopened still need work (as in BugRepository). Paused
-// is on hold, not finished, so it stays open here rather than counting as done.
-const BUG_OPEN = `b.status IN ('Open', 'In Progress', 'Reopened', 'Paused')`;
-// Feature requests: new → in_progress still need work (as in FeatureRequestRepository),
-// and a paused one is likewise still open.
-const FR_OPEN = `fr.status IN ('new', 'under_review', 'planned', 'in_progress', 'paused')`;
+// is on hold: not work to do now and not finished, so it has its own state ('paused')
+// rather than counting as open or done.
+const BUG_OPEN = `b.status IN ('Open', 'In Progress', 'Reopened')`;
+const BUG_PAUSED = `b.status = 'Paused'`;
+// Feature requests: new → in_progress still need work (as in FeatureRequestRepository);
+// a paused one is on hold, likewise its own state.
+const FR_OPEN = `fr.status IN ('new', 'under_review', 'planned', 'in_progress')`;
+const FR_PAUSED = `fr.status = 'paused'`;
 // IT requests: rejected, fulfilled and cancelled are final (lifecycle TERMINAL_STATUSES).
 const IT_DONE = `sr.status IN ('rejected', 'fulfilled', 'cancelled')`;
 
@@ -243,7 +249,7 @@ function parts(sources: WorkSources): Part[] {
           alias: "f",
           number: "ticket_number",
           project: true,
-          state: `CASE WHEN f.status IN ('resolved', 'closed') THEN 'done' ELSE 'open' END`,
+          state: `CASE WHEN f.status IN ('resolved', 'closed') THEN 'done' WHEN f.status = 'paused' THEN 'paused' ELSE 'open' END`,
         })}
           FROM feedback f
           JOIN feedback_assignees fa ON fa.feedback_id = f.id AND fa.user_id = $1
@@ -263,7 +269,7 @@ function parts(sources: WorkSources): Part[] {
           alias: "b",
           number: "bug_number",
           project: true,
-          state: `CASE WHEN ${BUG_OPEN} THEN 'open' ELSE 'done' END`,
+          state: `CASE WHEN ${BUG_OPEN} THEN 'open' WHEN ${BUG_PAUSED} THEN 'paused' ELSE 'done' END`,
         })}
           FROM bugs b
           JOIN projects p ON p.id = b.project_id
@@ -278,7 +284,7 @@ function parts(sources: WorkSources): Part[] {
           alias: "b",
           number: "bug_number",
           project: true,
-          state: `CASE WHEN ${BUG_OPEN} THEN 'open' WHEN b.status = 'Fixed' THEN 'waiting' ELSE 'done' END`,
+          state: `CASE WHEN ${BUG_OPEN} THEN 'open' WHEN ${BUG_PAUSED} THEN 'paused' WHEN b.status = 'Fixed' THEN 'waiting' ELSE 'done' END`,
         })}
           FROM bugs b
           JOIN projects p ON p.id = b.project_id
@@ -293,7 +299,7 @@ function parts(sources: WorkSources): Part[] {
           alias: "fr",
           number: "request_number",
           project: true,
-          state: `CASE WHEN ${FR_OPEN} THEN 'open' ELSE 'done' END`,
+          state: `CASE WHEN ${FR_OPEN} THEN 'open' WHEN ${FR_PAUSED} THEN 'paused' ELSE 'done' END`,
         })}
           FROM feature_requests fr
           JOIN projects p ON p.id = fr.project_id
@@ -308,7 +314,7 @@ function parts(sources: WorkSources): Part[] {
           alias: "fr",
           number: "request_number",
           project: true,
-          state: `CASE WHEN ${FR_OPEN} THEN 'open' WHEN fr.status = 'ready_for_review' THEN 'waiting' ELSE 'done' END`,
+          state: `CASE WHEN ${FR_OPEN} THEN 'open' WHEN ${FR_PAUSED} THEN 'paused' WHEN fr.status = 'ready_for_review' THEN 'waiting' ELSE 'done' END`,
         })}
           FROM feature_requests fr
           JOIN projects p ON p.id = fr.project_id
@@ -372,7 +378,8 @@ export class MyWorkRepository {
   }
 
   // One page of one side, newest activity first. Without a state filter,
-  // what waits on the person comes first, then open work, then the finished.
+  // what waits on the person comes first, then open work, then what is on hold,
+  // then the finished.
   async list(
     scope: WorkScope,
     f: { side: WorkSide; kind?: WorkKind; state?: WorkState; page: number; limit: number }
@@ -384,7 +391,7 @@ export class MyWorkRepository {
       `WITH items AS (${selected.map((p) => p.sql).join("\nUNION ALL\n")})
        SELECT *, COUNT(*) OVER ()::int AS total FROM items
         WHERE ($4::text IS NULL OR state = $4)
-        ORDER BY CASE state WHEN 'waiting' THEN 0 WHEN 'open' THEN 1 ELSE 2 END, "touchedAt" DESC, id
+        ORDER BY CASE state WHEN 'waiting' THEN 0 WHEN 'open' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END, "touchedAt" DESC, id
         LIMIT $5 OFFSET $6`,
       params
     );

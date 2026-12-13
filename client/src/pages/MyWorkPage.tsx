@@ -31,7 +31,7 @@ import {
 } from "@/types/myWork.types"
 
 const SIDES: WorkSide[] = ["assigned", "reported"]
-const STATES: WorkState[] = ["open", "waiting", "done"]
+const STATES: WorkState[] = ["open", "waiting", "paused", "done"]
 
 const pick = <T extends string>(value: string | null, allowed: readonly T[]): T | undefined =>
   allowed.includes(value as T) ? (value as T) : undefined
@@ -40,20 +40,22 @@ const pick = <T extends string>(value: string | null, allowed: readonly T[]): T 
 // reporter sees theirs resolved. "Open" on both: it covers everything not yet
 // resolved, from a bug nobody has looked at to one being fixed right now.
 const STATE_LABEL: Record<WorkSide, Record<WorkState | "all", string>> = {
-  assigned: { open: "Open", waiting: "Waiting on you", done: "Done", all: "All" },
-  reported: { open: "Open", waiting: "Waiting on you", done: "Resolved", all: "All" },
+  assigned: { open: "Open", waiting: "Waiting on you", paused: "Paused", done: "Done", all: "All" },
+  reported: { open: "Open", waiting: "Waiting on you", paused: "Paused", done: "Resolved", all: "All" },
 }
 
 const EMPTY: Record<WorkSide, Record<WorkState | "all", string>> = {
   assigned: {
     open: "Nothing open. Everything assigned to you is done.",
     waiting: "Nothing is waiting on you.",
+    paused: "Nothing assigned to you is on hold.",
     done: "Nothing finished yet.",
     all: "Nothing has been assigned to you yet.",
   },
   reported: {
     open: "Nothing you reported is still open.",
     waiting: "Nothing is waiting on you: no fixes to confirm, no questions to answer, no guides to refresh.",
+    paused: "Nothing you reported is on hold.",
     done: "Nothing you reported has been resolved yet.",
     all: "You haven't reported anything yet.",
   },
@@ -62,6 +64,7 @@ const EMPTY: Record<WorkSide, Record<WorkState | "all", string>> = {
 const STATE_DOT: Record<WorkState, string> = {
   waiting: "bg-amber-500",
   open: "bg-primary",
+  paused: "bg-orange-500",
   done: "bg-emerald-500",
 }
 
@@ -222,16 +225,20 @@ function statusDisplay(item: WorkItem): { label: string; badge?: string } {
 function totalsOf(rows: KindCounts[], kind?: WorkKind) {
   return rows
     .filter((r) => !kind || r.kind === kind)
-    .reduce((t, r) => ({ open: t.open + r.open, waiting: t.waiting + r.waiting, done: t.done + r.done }), {
-      open: 0,
-      waiting: 0,
-      done: 0,
-    })
+    .reduce(
+      (t, r) => ({
+        open: t.open + r.open,
+        waiting: t.waiting + r.waiting,
+        paused: t.paused + (r.paused ?? 0),
+        done: t.done + r.done,
+      }),
+      { open: 0, waiting: 0, paused: 0, done: 0 }
+    )
 }
 
-// done / waiting / open as one bar, so progress reads at a glance.
-function ProgressBar({ open, waiting, done }: { open: number; waiting: number; done: number }) {
-  const total = open + waiting + done
+// done / waiting / open / paused as one bar, so progress reads at a glance.
+function ProgressBar({ open, waiting, paused, done }: { open: number; waiting: number; paused: number; done: number }) {
+  const total = open + waiting + paused + done
   if (!total) return null
   const pct = (n: number) => `${(n / total) * 100}%`
   return (
@@ -239,6 +246,7 @@ function ProgressBar({ open, waiting, done }: { open: number; waiting: number; d
       <div className="bg-emerald-500 transition-[width] duration-700" style={{ width: pct(done) }} />
       <div className="bg-amber-500 transition-[width] duration-700" style={{ width: pct(waiting) }} />
       <div className="bg-primary/70 transition-[width] duration-700" style={{ width: pct(open) }} />
+      <div className="bg-orange-500/70 transition-[width] duration-700" style={{ width: pct(paused) }} />
     </div>
   )
 }
@@ -306,9 +314,13 @@ export default function MyWorkPage() {
 
   const sideRows = summary?.[side] ?? []
   const counts = totalsOf(sideRows, kind)
-  const total = counts.open + counts.waiting + counts.done
+  const total = counts.open + counts.waiting + counts.paused + counts.done
   const percent = total ? Math.round((counts.done / total) * 100) : 0
-  const visibleStates = STATES.filter((s) => side === "reported" || s !== "waiting")
+  // "Waiting on you" only exists for what you reported, and "Paused" only shows while
+  // something is on hold (or is the list being looked at).
+  const visibleStates = STATES.filter(
+    (s) => (side === "reported" || s !== "waiting") && (s !== "paused" || counts.paused > 0 || state === "paused")
+  )
 
   return (
     <div className="space-y-4">

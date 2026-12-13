@@ -16,8 +16,13 @@ import { WORK_KIND_LABELS, type KindCounts } from "@/types/myWork.types"
 
 function totals(rows: KindCounts[]) {
   return rows.reduce(
-    (t, r) => ({ open: t.open + r.open, waiting: t.waiting + r.waiting, done: t.done + r.done }),
-    { open: 0, waiting: 0, done: 0 }
+    (t, r) => ({
+      open: t.open + r.open,
+      waiting: t.waiting + r.waiting,
+      paused: t.paused + (r.paused ?? 0),
+      done: t.done + r.done,
+    }),
+    { open: 0, waiting: 0, paused: 0, done: 0 }
   )
 }
 
@@ -77,7 +82,8 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
 
 function AssignedSection({ rows }: { rows: KindCounts[] }) {
   const t = totals(rows)
-  const total = t.open + t.done
+  // Paused work isn't open, but it isn't done either, so it still counts toward the whole.
+  const total = t.open + t.paused + t.done
   const percent = total ? Math.round((t.done / total) * 100) : 0
   return (
     <div className="flex shrink-0 items-center gap-2" data-cy="my-work-assigned">
@@ -101,7 +107,8 @@ function AssignedSection({ rows }: { rows: KindCounts[] }) {
               <li key={r.kind} className="flex justify-between gap-4">
                 <span>{WORK_KIND_LABELS[r.kind].many}</span>
                 <span className="tabular-nums">
-                  {r.open} open · {r.done} done
+                  {r.open} open · {r.paused ? `${r.paused} paused · ` : ""}
+                  {r.done} done
                 </span>
               </li>
             ))}
@@ -121,6 +128,14 @@ function AssignedSection({ rows }: { rows: KindCounts[] }) {
         <span className="flex items-center gap-1 whitespace-nowrap font-medium text-emerald-600 dark:text-emerald-400">
           <CircleCheck className="size-3.5" aria-hidden /> All caught up
         </span>
+      )}
+      {t.paused > 0 && (
+        <>
+          <span className="text-muted-foreground/60" aria-hidden>·</span>
+          <NewTabLink to={myWorkHref({ side: "assigned", state: "paused" })} cy="my-work-assigned-paused">
+            {t.paused} paused
+          </NewTabLink>
+        </>
       )}
       <span className="text-muted-foreground/60" aria-hidden>·</span>
       <NewTabLink to={myWorkHref({ side: "assigned", state: "done" })} cy="my-work-assigned-done">
@@ -169,7 +184,8 @@ function ReportedSection({ rows }: { rows: KindCounts[] }) {
                 <span>{WORK_KIND_LABELS[r.kind].many}</span>
                 <span className="tabular-nums">
                   {r.waiting > 0 && `${r.waiting} waiting on you · `}
-                  {r.open} open · {r.done} resolved
+                  {r.open} open · {r.paused ? `${r.paused} paused · ` : ""}
+                  {r.done} resolved
                 </span>
               </li>
             ))}
@@ -195,6 +211,14 @@ function ReportedSection({ rows }: { rows: KindCounts[] }) {
       <NewTabLink to={myWorkHref({ side: "reported", state: "open" })} cy="my-work-reported-open">
         {t.open} open
       </NewTabLink>
+      {t.paused > 0 && (
+        <>
+          <span className="text-muted-foreground/60" aria-hidden>·</span>
+          <NewTabLink to={myWorkHref({ side: "reported", state: "paused" })} cy="my-work-reported-paused">
+            {t.paused} paused
+          </NewTabLink>
+        </>
+      )}
       <span className="text-muted-foreground/60" aria-hidden>·</span>
       <NewTabLink to={myWorkHref({ side: "reported", state: "done" })} cy="my-work-reported-done">
         {t.done} resolved

@@ -48,12 +48,12 @@ export const EMPTY_PULSE: ProjectPulse = {
   lastActivityAt: null,
 };
 
-// Kept in step with PENDING_BUG_STATUSES (bug.repository), PENDING_FEEDBACK_STATUSES
-// (feedback.repository) and PENDING_FEATURE_REQUEST_STATUSES (featureRequest.repository):
-// a paused item is on hold, not done, so it still counts as open on the project.
-const OPEN_BUGS = ["Open", "In Progress", "Reopened", "Paused"];
-const OPEN_TICKETS = ["logged", "acknowledged", "assigned", "investigating", "resolved", "paused"];
-const OPEN_REQUESTS = ["new", "under_review", "planned", "in_progress", "ready_for_review", "paused"];
+// Kept in step with OPEN_BUG_STATUSES (bug.repository), OPEN_FEEDBACK_STATUSES
+// (feedback.repository) and OPEN_FEATURE_REQUEST_STATUSES (featureRequest.repository):
+// a paused item is on hold, so it is left out of what is open on the project.
+const OPEN_BUGS = ["Open", "In Progress", "Reopened"];
+const OPEN_TICKETS = ["logged", "acknowledged", "assigned", "investigating", "resolved"];
+const OPEN_REQUESTS = ["new", "under_review", "planned", "in_progress", "ready_for_review"];
 
 export interface FetchProjectsParams {
   organizationId?: string;

@@ -4,8 +4,11 @@
 export const WORK_KINDS = ["ticket", "bug", "feature_request", "it_request", "guide"] as const
 export type WorkKind = (typeof WORK_KINDS)[number]
 export type WorkSide = "assigned" | "reported"
-/** open: still needs work. waiting: waiting on YOU (reported side only). done: finished. */
-export type WorkState = "open" | "waiting" | "done"
+/**
+ * open: still needs work. waiting: waiting on YOU (reported side only). paused: put on hold, so
+ * neither open nor done. done: finished.
+ */
+export type WorkState = "open" | "waiting" | "paused" | "done"
 export type StatusAccess = "any" | "review" | null
 
 export interface KindCounts {
@@ -13,6 +16,8 @@ export interface KindCounts {
   open: number
   waiting: number
   done: number
+  /** Put on hold. Only sent for a kind that has something paused, so read it as `?? 0`. */
+  paused?: number
 }
 
 /** Only kinds with at least one item are listed. */
