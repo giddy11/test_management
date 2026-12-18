@@ -10,6 +10,7 @@ import { timeAgo } from "@/lib/timeAgo"
 import type { FlowVideo } from "@/types/flowVideo.types"
 import { ShareFlowVideoDialog } from "./ShareFlowVideoDialog"
 import { SPEEDS, clock, megabytes, mp4Url, posterUrl } from "./media"
+import { FlowVideoTranscript } from "./TranscriptPanel"
 
 // Plays a flow video where the person already is (a bug, a feature request, a
 // ticket), so they can watch it without leaving the page. `video` null = closed.
@@ -67,6 +68,9 @@ export function FlowVideoPlayerDialog({ video, onClose, onNavigate }: { video: F
         )}
 
         {video?.description && <p className="whitespace-pre-wrap text-sm">{video.description}</p>}
+
+        {/* What is said in it, when it has a transcript: a line jumps the video there. */}
+        {video && <FlowVideoTranscript video={video} player={player} />}
 
         <DialogFooter className="items-center gap-2 sm:justify-between">
           <div className="flex items-center gap-1 self-start rounded-lg border p-0.5 sm:self-auto" role="group" aria-label="Playback speed">

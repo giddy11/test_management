@@ -92,6 +92,12 @@ export const AI_FEATURES = [
       "In the request inspector on a bug or ticket, and in the extension's developer inspector: reads a failed request (what was sent, the answer, the errors after it and the tester's steps) or a console error with its stack, and says the likely cause, which side to fix, where to look and how to confirm it, with a prompt for your coding agent.",
   },
   {
+    id: "flow_video_guide",
+    label: "User flows from flow videos",
+    description:
+      "On a flow video that has a transcript, writes the user flow: it cleans up what the presenter said (filler, misheard words) into short, ordered steps, and lists what it had to guess so you can check it. Saved on the video.",
+  },
+  {
     id: "browser_test_agent",
     label: "Run test cases with AI (Chrome, Edge)",
     description:

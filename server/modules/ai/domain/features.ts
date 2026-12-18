@@ -54,6 +54,10 @@ export const AI_FEATURES = [
   // Also "Explain" on a console error (the AI error detective): one error and
   // its stack, with where to look taken from the stack frames only.
   "failure_explain",
+  // "Generate user flow" on a flow video in the web app: the video's transcript
+  // (what the presenter said while recording) turned into a clean, ordered list
+  // of steps. Saved on the video.
+  "flow_video_guide",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

@@ -10,6 +10,7 @@ import type {
   InviteToFlowVideoPayload,
   MoveFlowVideoPayload,
   UpdateFlowVideoPayload,
+  UpdateUserFlowPayload,
 } from "@/types/flowVideo.types"
 import type { TicketType } from "@/types/ticketLink.types"
 
@@ -45,6 +46,98 @@ export function useFlowVideosLinkedTo(type: TicketType, id: string) {
   })
 }
 
+// What a video says, fetched when someone opens it (`enabled`: only if the list
+// says it has a transcript). Always read fresh after an edit (see useUpdateFlowVideo).
+export function useFlowVideoTranscript(id: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: [KEY, "transcript", id],
+    queryFn: async () => {
+      const res = await FlowVideoEndpoints.transcript(id as string)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      return res.data?.transcript ?? null
+    },
+    enabled: Boolean(id) && enabled,
+  })
+}
+
+// The user flow the AI wrote from a video's transcript (`enabled`: only if the
+// list says there is one). `stale` says the transcript changed after it was written.
+export function useFlowVideoUserFlow(id: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: [KEY, "user-flow", id],
+    queryFn: async () => {
+      const res = await FlowVideoEndpoints.userFlow(id as string)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      return res.data?.userFlow ?? null
+    },
+    enabled: Boolean(id) && enabled,
+  })
+}
+
+// "Generate user flow": the AI writes it from the transcript and it is saved on
+// the video (replacing an earlier one). Errors are for the caller to show, as for
+// every AI request: no key, no tokens left, a transcript too short.
+export function useGenerateUserFlow(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await FlowVideoEndpoints.generateUserFlow(id)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: (data, id) => {
+      qc.setQueryData([KEY, "user-flow", id], data.userFlow)
+      return refresh(qc, projectId)
+    },
+    // The person's token balance changes (see useAi).
+    onSettled: () => qc.invalidateQueries({ queryKey: ["ai", "status"] }),
+  })
+}
+
+// Saves a flow a person edited by hand (the whole flow, replaced).
+export function useUpdateUserFlow(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, payload }: { id: string; payload: UpdateUserFlowPayload }) => {
+      const res = await FlowVideoEndpoints.updateUserFlow(id, payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: (data, { id }) => {
+      qc.setQueryData([KEY, "user-flow", id], data.userFlow)
+      return refresh(qc, projectId)
+    },
+  })
+}
+
+// "Create testing guide": the flow as a DRAFT guide in the project, only when a person
+// chooses to. The project's guides list follows.
+export function useCreateGuideFromUserFlow(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await FlowVideoEndpoints.createGuideFromUserFlow(id)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["test-guides", projectId] }),
+  })
+}
+
+export function useRemoveUserFlow(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await FlowVideoEndpoints.removeUserFlow(id)
+      if (!res.success) throw new ApiError(res.message, res.statusCode, res.errors)
+    },
+    onSuccess: (_data, id) => {
+      qc.setQueryData([KEY, "user-flow", id], null)
+      return refresh(qc, projectId)
+    },
+  })
+}
+
 export function useCreateFlowVideo(projectId: string) {
   const qc = useQueryClient()
   return useMutation({
@@ -65,7 +158,14 @@ export function useUpdateFlowVideo(projectId: string) {
       if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
       return res.data
     },
-    onSuccess: () => refresh(qc, projectId),
+    // The transcript is cached on its own, so an edit to it has to drop that copy too.
+    // The user flow is written from it, so it may now be out of date ("stale").
+    onSuccess: (_video, { id }) =>
+      Promise.all([
+        refresh(qc, projectId),
+        qc.invalidateQueries({ queryKey: [KEY, "transcript", id] }),
+        qc.invalidateQueries({ queryKey: [KEY, "user-flow", id] }),
+      ]),
   })
 }
 

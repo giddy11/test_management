@@ -74,6 +74,9 @@ export const PROMPT_TAGS = [
   "likely_request",
   // A visual bug from the browser extension: page, viewport, marked areas
   "visual_evidence",
+  // A user flow from a flow video's transcript
+  "video",
+  "transcript",
 ] as const;
 
 const TAG_PATTERN = new RegExp(`<\\/?(${PROMPT_TAGS.join("|")})\\b`, "gi");

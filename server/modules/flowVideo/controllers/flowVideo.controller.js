@@ -1,7 +1,8 @@
 // modules/flowVideo/controllers/flowVideo.controller.js
 const { FlowVideoService } = require("../services/flowVideo.service");
 const { ApiResponse } = require("../../../shared/response/apiResponse");
-const { toFlowVideoResponse, toFlowVideoLinkResponse } = require("../dto/flowVideo.dto");
+const { FlowVideoUserFlowService } = require("../services/flowVideoUserFlow.service");
+const { toFlowVideoResponse, toFlowVideoLinkResponse, toFlowVideoTranscriptResponse, toFlowVideoUserFlowResponse } = require("../dto/flowVideo.dto");
 
 class FlowVideoController {
   static async list(req, res, next) {
@@ -27,6 +28,65 @@ class FlowVideoController {
     try {
       const updated = await FlowVideoService.Instance.update(req.user, req.validated.params.id, req.validated.body);
       res.status(200).json(ApiResponse.ok("Video updated", toFlowVideoResponse(updated)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // What the video says, as text (the list only says whether there is one).
+  static async transcript(req, res, next) {
+    try {
+      const text = await FlowVideoService.Instance.getTranscript(req.user, req.validated.params.id);
+      res.status(200).json(ApiResponse.ok("Transcript fetched", toFlowVideoTranscriptResponse(text)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // The user flow the AI wrote from the transcript, if there is one.
+  static async userFlow(req, res, next) {
+    try {
+      const flow = await FlowVideoUserFlowService.Instance.get(req.user, req.validated.params.id);
+      res.status(200).json(ApiResponse.ok("User flow fetched", toFlowVideoUserFlowResponse(flow)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // "Generate user flow": writes it from the transcript (replacing an earlier one).
+  static async generateUserFlow(req, res, next) {
+    try {
+      const { userFlow, provider, model, creditsCharged } = await FlowVideoUserFlowService.Instance.generate(req.user, req.validated.params.id);
+      res.status(200).json(ApiResponse.ok("User flow written", toFlowVideoUserFlowResponse(userFlow, { provider, model, creditsCharged })));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // The user flow, edited by hand (the whole flow, replaced).
+  static async updateUserFlow(req, res, next) {
+    try {
+      const flow = await FlowVideoUserFlowService.Instance.update(req.user, req.validated.params.id, req.validated.body);
+      res.status(200).json(ApiResponse.ok("User flow saved", toFlowVideoUserFlowResponse(flow)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // "Create testing guide": the flow as a draft testing guide in the video's project.
+  static async createGuideFromUserFlow(req, res, next) {
+    try {
+      const guide = await FlowVideoUserFlowService.Instance.toTestingGuide(req.user, req.validated.params.id);
+      res.status(201).json(ApiResponse.ok("Testing guide created", guide));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async removeUserFlow(req, res, next) {
+    try {
+      await FlowVideoUserFlowService.Instance.remove(req.user, req.validated.params.id);
+      res.status(200).json(ApiResponse.ok("User flow removed", null));
     } catch (err) {
       next(err);
     }

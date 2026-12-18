@@ -21,6 +21,13 @@ const FlowVideo = new EntitySchema({
     mimeType: { name: "mime_type", type: "varchar", length: 100 },
     fileSizeBytes: { name: "file_size_bytes", type: "int" },
     createdById: { name: "created_by_id", type: "uuid", nullable: true },
+    // What was said, one "[m:ss] text" line per stretch of speech (see the
+    // AddFlowVideoTranscript migration). Not loaded with the video: the list would
+    // carry every transcript of the project; read it with findTranscript.
+    transcript: { type: "text", nullable: true, select: false },
+    // The user flow the AI wrote from the transcript (AddFlowVideoUserFlow
+    // migration). Read with findUserFlow, for the same reason as the transcript.
+    userFlow: { name: "user_flow", type: "jsonb", nullable: true, select: false },
     // Sharing outside the organisation (see the AddFlowVideoSharing migration):
     // 'restricted' = only the people invited by email, 'anyone' = whoever has the
     // link. shareToken is that link's key, set only while shareAccess is 'anyone'.

@@ -1,5 +1,6 @@
 // modules/flowVideo/dto/flowVideo.dto.js
 const { toTicketRefResponse } = require("../../ticketLink/dto/ticketLink.dto");
+const { toPublicUserFlow } = require("../domain/userFlow");
 
 // One link, as the video shows it: the bug, feature request or ticket on the
 // other end, and who linked it (the web app lets them, or a team lead, take it off).
@@ -34,6 +35,10 @@ function toFlowVideoResponse(v) {
     // Whether it is shared outside the organisation, for the list to mark it. Only
     // there when the repository counted (the list does; a video just changed does not).
     ...(v.inviteCount !== undefined ? { shareAccess: v.shareAccess, inviteCount: v.inviteCount } : {}),
+    // Whether it has a transcript (the text itself is fetched when someone opens it).
+    ...(v.hasTranscript !== undefined ? { hasTranscript: v.hasTranscript } : {}),
+    // Whether the AI wrote a user flow from it (fetched when someone opens it).
+    ...(v.hasUserFlow !== undefined ? { hasUserFlow: v.hasUserFlow } : {}),
     ...(v.links ? { links: v.links.map(toFlowVideoLinkResponse) } : {}),
   };
 }
@@ -59,16 +64,40 @@ function toFlowVideoSharingResponse({ video, invites }, urlFor) {
 
 // What someone with a share link may see: the video to play and who shared it.
 // Nothing that says where it lives (project, page, who else it is linked to).
-function toPublicFlowVideoResponse({ video, sharedBy }) {
+function toPublicFlowVideoResponse({ video, sharedBy, transcript, userFlow }) {
   return {
     title: video.title,
     description: video.description ?? null,
     durationSeconds: video.durationSeconds ?? null,
     fileUrl: video.fileUrl,
     mimeType: video.mimeType,
+    // What is said in it, if the person who shared it kept a transcript.
+    transcript: transcript ?? null,
+    // The user flow written from it, if the team made one: the steps, not the notes
+    // for the team (see toPublicUserFlow).
+    userFlow: toPublicUserFlow(userFlow),
     sharedBy: sharedBy ?? null,
     createdAt: video.createdAt,
   };
 }
 
-module.exports = { toFlowVideoResponse, toFlowVideoLinkResponse, toFlowVideoSharingResponse, toPublicFlowVideoResponse };
+// GET /flow-videos/:id/transcript
+function toFlowVideoTranscriptResponse(transcript) {
+  return { transcript: transcript ?? null };
+}
+
+// GET and POST /flow-videos/:id/user-flow: the flow (null when none was written),
+// with `stale` when the transcript changed after it was written. After a
+// generation the AI's own details come with it, as for every AI feature.
+function toFlowVideoUserFlowResponse(userFlow, meta = {}) {
+  return { userFlow: userFlow ?? null, ...meta };
+}
+
+module.exports = {
+  toFlowVideoUserFlowResponse,
+  toFlowVideoResponse,
+  toFlowVideoLinkResponse,
+  toFlowVideoSharingResponse,
+  toPublicFlowVideoResponse,
+  toFlowVideoTranscriptResponse,
+};

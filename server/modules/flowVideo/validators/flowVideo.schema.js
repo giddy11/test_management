@@ -1,6 +1,12 @@
 // modules/flowVideo/validators/flowVideo.schema.js
 const { z } = require("zod");
 const { enums } = require("../../../config/constants");
+const { MAX: FLOW } = require("../domain/userFlow");
+
+// The most a transcript holds, in characters. A 100 MB video is about 13 minutes
+// of speech, around 15,000 characters; this leaves room for a long edit.
+const TRANSCRIPT_MAX = 100_000;
+const transcript = z.string().max(TRANSCRIPT_MAX, `A transcript can be at most ${TRANSCRIPT_MAX.toLocaleString("en-US")} characters`);
 
 const listSchema = z.object({
   query: z.object({ projectId: z.string().uuid() }),
@@ -19,6 +25,8 @@ const createSchema = z.object({
     description: z.string().trim().max(2000).optional(),
     pageUrl: z.string().trim().max(500).optional(),
     durationSeconds: z.coerce.number().int().min(0).max(86_400).optional(),
+    // What was said, if the recorder wrote it down (optional).
+    transcript: transcript.optional(),
   }),
 });
 
@@ -28,8 +36,10 @@ const updateSchema = z.object({
     .object({
       title: z.string().trim().min(1).max(200).optional(),
       description: z.string().trim().max(2000).nullable().optional(),
+      // null or "" takes the transcript off.
+      transcript: transcript.nullable().optional(),
     })
-    .refine((b) => b.title !== undefined || b.description !== undefined, "Nothing to change"),
+    .refine((b) => b.title !== undefined || b.description !== undefined || b.transcript !== undefined, "Nothing to change"),
 });
 
 // Moving a video to the project it should have been shared to.
@@ -101,7 +111,36 @@ const watchSchema = z.object({
   params: z.object({ token: z.string().min(20).max(64).regex(/^[A-Za-z0-9_-]+$/) }),
 });
 
+// ── The user flow, edited by hand ────────────────────────────────────────────
+
+// PUT /flow-videos/:id/user-flow — the whole flow as the person left it. Same
+// limits as what the AI may write (see domain/userFlow.ts), so an edit can't hold
+// anything a generated flow couldn't.
+const flowList = z.array(z.string().trim().min(1).max(FLOW.item)).max(FLOW.list).default([]);
+
+const userFlowStepSchema = z.object({
+  title: z.string().trim().min(1, "Every step needs a title").max(FLOW.step),
+  detail: z.string().trim().max(FLOW.detail).default(""),
+  expected: z.string().trim().max(FLOW.expected).default(""),
+  // Seconds into the video, or null when the step has no moment.
+  at: z.number().int().min(0).max(86_400).nullable().default(null),
+});
+
+const updateUserFlowSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({
+    title: z.string().trim().min(1, "Give the flow a title").max(FLOW.title),
+    summary: z.string().trim().max(FLOW.summary).default(""),
+    before: flowList,
+    steps: z.array(userFlowStepSchema).min(1, "A flow needs at least one step").max(FLOW.steps),
+    tips: flowList,
+    toCheck: flowList,
+  }),
+});
+
 module.exports = {
+  TRANSCRIPT_MAX,
+  updateUserFlowSchema,
   shareParamSchema,
   setLinkAccessSchema,
   inviteSchema,

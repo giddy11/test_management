@@ -160,7 +160,12 @@ class FlowVideoShareService {
 
     if (invite) this.inviteRepo.recordView(invite.id).catch((e) => console.error("[flow-video] couldn't count a view:", e.message));
     const sharedBy = (invite && invite.invitedByName) || (await this.videoRepo.findSharerName(video.id));
-    return { video, sharedBy };
+    // The transcript goes with the video: it is what is said in it, and the sharer
+    // can read and edit it before sending the link.
+    const transcript = await this.videoRepo.findTranscript(video.id);
+    // So does the user flow written from it, if there is one (without the team's notes: see the DTO).
+    const userFlow = await this.videoRepo.findUserFlow(video.id);
+    return { video, sharedBy, transcript, userFlow };
   }
 
   // ── Internals ───────────────────────────────────────────────────────────────

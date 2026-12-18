@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { Circle, Mic, MicOff, Square, Upload, Volume2 } from "lucide-react"
+import { Circle, FileText, Mic, MicOff, Square, Upload, Volume2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -9,6 +9,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useAddFlowVideoLink, useCreateFlowVideo } from "@/hooks/useFlowVideos"
 import { addSound, type Sound } from "@/lib/recordingSound"
+import { canTranscribe, startTranscribing, type Transcriber, type TranscriptState } from "@/lib/speechTranscript"
+import { cn } from "@/lib/utils"
 import { withDuration } from "@/lib/webm"
 import { ApiError } from "@/transport/http"
 import type { FlowVideo } from "@/types/flowVideo.types"
@@ -25,6 +27,8 @@ const AUDIO_BITS_PER_SECOND = 64_000
 const MIME_TYPES = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
 const MIME_TYPES_WITH_SOUND = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
 const ACCEPT = "video/webm,video/mp4,video/quicktime,.webm,.mp4,.mov"
+// The most a transcript holds (the server's limit: TRANSCRIPT_MAX).
+const TRANSCRIPT_MAX = 100_000
 
 type Phase = "choose" | "recording" | "review"
 
@@ -71,8 +75,16 @@ export function NewFlowVideoDialog({
   // What to record besides the screen (asked before the recording starts).
   const [wantVoice, setWantVoice] = useState(true)
   const [wantTabSound, setWantTabSound] = useState(false)
+  // Writing down what is said as it is recorded: off unless asked for, because
+  // Chrome and Edge send the voice to an online speech service to do it.
+  const [wantTranscript, setWantTranscript] = useState(false)
+  // The transcript: written while recording, or typed or pasted in the review step.
+  const [transcript, setTranscript] = useState("")
+  // What the transcriber has so far, to show while recording.
+  const [live, setLive] = useState<TranscriptState | null>(null)
   // What the recording actually has: "voice", "tab", both, or none.
   const [sound, setSound] = useState<{ voice: boolean; tabSound: boolean } | null>(null)
+  const transcriberRef = useRef<Transcriber | null>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const soundRef = useRef<Sound | null>(null)
@@ -90,11 +102,17 @@ export function NewFlowVideoDialog({
     soundRef.current = null
   }
 
+  const dropTranscriber = () => {
+    transcriberRef.current?.abort()
+    transcriberRef.current = null
+  }
+
   const reset = () => {
     discardRef.current = true
     if (recorderRef.current?.state === "recording") recorderRef.current.stop()
     recorderRef.current = null
     stopTracks()
+    dropTranscriber()
     setPhase("choose")
     setFile(null)
     setPreviewUrl(null)
@@ -103,6 +121,8 @@ export function NewFlowVideoDialog({
     setElapsed(0)
     setProgress(null)
     setSound(null)
+    setLive(null)
+    setTranscript("")
   }
 
   // A new preview address for each file, freed when it's replaced.
@@ -125,7 +145,13 @@ export function NewFlowVideoDialog({
     setDescription("")
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
-  useEffect(() => () => stopTracks(), [])
+  useEffect(
+    () => () => {
+      stopTracks()
+      dropTranscriber()
+    },
+    []
+  )
 
   // The recording clock.
   useEffect(() => {
@@ -191,7 +217,22 @@ export function NewFlowVideoDialog({
     }
     recorder.onstop = async () => {
       stopTracks()
-      if (discardRef.current) return
+      const transcriber = transcriberRef.current
+      transcriberRef.current = null
+      if (discardRef.current) {
+        transcriber?.abort()
+        return
+      }
+      // The last words arrive a moment after the recorder stops.
+      const spoken = transcriber ? await transcriber.finish() : null
+      if (spoken) {
+        setTranscript(spoken.text)
+        setLive(null)
+        // Nothing was written: say why when the browser said, and that one can be typed in.
+        if (!spoken.text) {
+          setNotice((n) => n ?? `${spoken.problem ?? "No speech was picked up for the transcript."} You can type or paste one below, or save without.`)
+        }
+      }
       const ms = Date.now() - startedAt
       const raw = new Blob(chunks, { type: (mime || "video/webm").split(";")[0] })
       if (!raw.size) {
@@ -211,6 +252,20 @@ export function NewFlowVideoDialog({
     soundRef.current = mixed
     setSound({ voice: mixed.voice, tabSound: mixed.tabSound })
     recorderRef.current = recorder
+    // Writing down what is said, next to the recording. It listens to the voice only.
+    dropTranscriber()
+    setTranscript("")
+    setLive(null)
+    // Only what the checkbox shows as ticked: it is greyed out (and unticked) without the voice or browser support.
+    if (wantTranscript && wantVoice && canTranscribe()) {
+      const transcriber = mixed.voice ? startTranscribing({ startedAt, onUpdate: setLive }) : null
+      if (transcriber) {
+        transcriberRef.current = transcriber
+        setLive({ lines: [], interim: "", problem: null })
+      } else {
+        setNotice((n) => n ?? (mixed.voice ? "Recording without a transcript: your browser couldn't start speech recognition." : "Recording without a transcript: it needs your voice."))
+      }
+    }
     recorder.start(5000)
     setPhase("recording")
   }
@@ -244,6 +299,7 @@ export function NewFlowVideoDialog({
         file,
         title: title.trim(),
         description: description.trim() || undefined,
+        transcript: transcript.trim() || undefined,
         durationSeconds: duration ?? undefined,
         onProgress: setProgress,
       },
@@ -355,6 +411,26 @@ export function NewFlowVideoDialog({
                       <span className="block text-muted-foreground">For apps that play sounds. In the browser&rsquo;s picker, choose a tab and tick &ldquo;Share tab audio&rdquo;.</span>
                     </span>
                   </label>
+                  <label className={cn("flex items-start gap-2 text-sm", !canTranscribe() || !wantVoice ? "opacity-60" : "")}>
+                    <Checkbox
+                      checked={wantTranscript && canTranscribe() && wantVoice}
+                      disabled={!canTranscribe() || !wantVoice}
+                      onCheckedChange={(v) => setWantTranscript(v === true)}
+                      className="mt-0.5"
+                      data-cy="flow-video-transcript-option"
+                    />
+                    <span>
+                      <FileText className="mr-1 inline size-3.5" />
+                      Write a transcript as I talk <span className="text-muted-foreground">(optional)</span>
+                      <span className="block text-muted-foreground" data-cy="flow-video-transcript-hint">
+                        {!canTranscribe()
+                          ? "This browser can't write one while you record (Chrome, Edge and Safari can). You can still add one after."
+                          : !wantVoice
+                            ? "It needs “Record my voice”."
+                            : "People can read it and jump to a line. It's done by your browser's speech service, which in Chrome and Edge is online (your voice is sent to Google or Microsoft), so it's off unless you tick this. You can fix it before saving."}
+                      </span>
+                    </span>
+                  </label>
                 </div>
               )}
             </div>
@@ -377,6 +453,21 @@ export function NewFlowVideoDialog({
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   {sound?.tabSound ? <><Volume2 className="size-4" /> Recording the tab&rsquo;s sound</> : <><MicOff className="size-4" /> No sound is being recorded</>}
                 </p>
+              )}
+              {live && (
+                <div className="w-full max-w-md rounded-md border bg-background/60 px-3 py-2 text-left text-sm" aria-live="polite" data-cy="flow-video-live-transcript">
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                    <FileText className="size-3.5" />
+                    {live.problem ? `Transcript · ${live.lines.length} ${live.lines.length === 1 ? "line" : "lines"} so far` : `Writing a transcript · ${live.lines.length} ${live.lines.length === 1 ? "line" : "lines"}`}
+                  </p>
+                  {live.problem ? (
+                    <p className="mt-1 text-amber-700 dark:text-amber-400">{live.problem}</p>
+                  ) : (
+                    <p className="mt-1 min-h-5 truncate text-muted-foreground">
+                      {live.interim || (live.lines.length ? live.lines[live.lines.length - 1].replace(/^\[[\d:]+\]\s*/, "") : "Listening…")}
+                    </p>
+                  )}
+                </div>
               )}
               <ol className="max-w-md list-decimal space-y-1 pl-5 text-left text-sm">
                 <li>Go to your app&rsquo;s tab and do the steps, at a steady pace{sound?.voice ? ", saying what you're doing" : ""}.</li>
@@ -431,6 +522,22 @@ export function NewFlowVideoDialog({
                   placeholder="Anything to point out, like the test account it uses"
                   onChange={(e) => setDescription(e.target.value)}
                 />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="new-flow-video-transcript">Transcript (optional)</Label>
+                <Textarea
+                  id="new-flow-video-transcript"
+                  value={transcript}
+                  maxLength={TRANSCRIPT_MAX}
+                  rows={5}
+                  className="font-mono text-xs"
+                  placeholder={"[0:05] First I open the cart.\n[0:12] Then I press checkout."}
+                  onChange={(e) => setTranscript(e.target.value)}
+                  data-cy="flow-video-transcript"
+                />
+                <p className="text-xs text-muted-foreground">
+                  What is said in the video, a line for each stretch of speech. Start a line with its time, like [0:05], and people can press it to jump there. Leave it empty for none.
+                </p>
               </div>
             </div>
           )}

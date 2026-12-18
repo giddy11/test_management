@@ -28,6 +28,15 @@ const STORAGE_BATCH = 5;
 const itemKey = (type, id) => `${type}:${id}`;
 // What the activity log calls an item.
 const labelOf = (ref) => `${referenceCodeFor(ref)} "${ref.title}"`;
+// A transcript as it is stored: Windows line ends made plain, trailing spaces and
+// outer blank lines gone. Nothing left of it (or nothing given) is no transcript.
+const cleanTranscript = (text) => {
+  const cleaned = String(text ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+$/gm, "")
+    .trim();
+  return cleaned || null;
+};
 const alreadyLinked = () => new AppError("This video is already linked to that item", 409);
 const isUniqueViolation = (err) => (err?.code ?? err?.driverError?.code) === "23505";
 
@@ -172,6 +181,7 @@ class FlowVideoService {
         filePublicId: result.publicId,
         mimeType,
         fileSizeBytes: file.size,
+        transcript: cleanTranscript(input.transcript),
         createdById: actor.id,
       });
     } catch (err) {
@@ -186,7 +196,19 @@ class FlowVideoService {
     const changes = {};
     if (patch.title !== undefined) changes.title = patch.title;
     if (patch.description !== undefined) changes.description = patch.description || null;
-    return this.videoRepo.update(video.id, changes);
+    if (patch.transcript !== undefined) changes.transcript = cleanTranscript(patch.transcript);
+    const updated = await this.videoRepo.update(video.id, changes);
+    // The row is read without the transcript; say whether it has one now, so the list can follow.
+    return patch.transcript !== undefined ? { ...updated, hasTranscript: changes.transcript !== null } : updated;
+  }
+
+  // What the video says, as text (null when it has no transcript). Whoever can
+  // open the project can read it, as they can watch the video.
+  async getTranscript(actor, id) {
+    const video = await this.videoRepo.findById(id);
+    if (!video) throw new AppError("Video not found", 404);
+    await this.projectService.getProject(actor, video.projectId); // access check
+    return this.videoRepo.findTranscript(video.id);
   }
 
   // A video shared to the wrong project (typically from the Chrome extension with

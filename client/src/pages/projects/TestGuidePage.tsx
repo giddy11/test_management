@@ -125,7 +125,7 @@ export default function TestGuidePage() {
             <p className="mt-1 text-sm text-muted-foreground">
               {guide.feature && <>{guide.feature} · </>}
               {guide.checkCount} steps · added by {guide.createdByName || "—"}
-              {guide.source?.tool && <> · generated {guide.source.tool === "web-spec" ? "from a spec" : `with ${guide.source.tool}`}</>}
+              {guide.source?.tool && <> · generated {guide.source.tool === "web-spec" ? "from a spec" : guide.source.tool === "flow-video" ? "from a flow video" : `with ${guide.source.tool}`}</>}
               {guide.source?.commitHash && <> at commit {guide.source.commitHash.slice(0, 8)}</>}
             </p>
           </div>
@@ -170,12 +170,14 @@ export default function TestGuidePage() {
             {guide.source &&
               (guide.source.tool === "web-spec"
                 ? " It was written by AI from a spec — check the steps and button labels against the running app before publishing."
-                : " It was generated from the code — check the expected results against the running app before publishing.")}
+                : guide.source.tool === "flow-video"
+                  ? " It was made from a flow video's user flow, which an AI wrote from what was said in the video — check the steps against the running app before publishing."
+                  : " It was generated from the code — check the expected results against the running app before publishing.")}
           </span>
         </div>
       )}
 
-      {permissions.canEdit && guide.source && (
+      {permissions.canEdit && guide.source && guide.source.tool !== "flow-video" && (
         <p className="text-sm text-muted-foreground" data-cy="guide-extend-hint">
           Missing something? In VS Code, open the ServiceDesk4u panel and click <span className="font-medium">Extend</span> next to
           this guide, then say what else it should cover.

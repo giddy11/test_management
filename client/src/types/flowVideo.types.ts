@@ -34,6 +34,63 @@ export interface FlowVideo {
   // link, and how many people were invited by email. On the project's list only.
   shareAccess?: FlowVideoLinkAccess
   inviteCount?: number
+  // Whether it has a transcript. The text itself is fetched when someone opens it
+  // (useFlowVideoTranscript). On the project's list only, like `inviteCount`.
+  hasTranscript?: boolean
+  // Whether the AI wrote a user flow from the transcript (read with
+  // useFlowVideoUserFlow). On the project's list only.
+  hasUserFlow?: boolean
+}
+
+// One step of a user flow.
+export interface UserFlowStep {
+  title: string
+  // What to do, in plain words (the fields to fill in, what to choose). May be empty.
+  detail: string
+  // What should be on screen afterwards, when the presenter said so. May be empty.
+  expected: string
+  // Seconds into the video where the presenter begins it; null when unknown.
+  at: number | null
+}
+
+// The user flow the AI wrote from a video's transcript: the cleaned-up, ordered
+// version of what the presenter said. `toCheck` is where it had to guess.
+export interface FlowVideoUserFlow {
+  title: string
+  summary: string
+  before: string[]
+  steps: UserFlowStep[]
+  tips: string[]
+  toCheck: string[]
+  generatedAt: string
+  model: string
+  // True when the transcript was changed after the flow was written.
+  stale: boolean
+  // True when a person has edited it by hand since the AI wrote it.
+  edited: boolean
+  editedAt: string | null
+}
+
+// What a person saves when they edit a flow by hand: the whole flow, replaced.
+export type UpdateUserFlowPayload = Pick<FlowVideoUserFlow, "title" | "summary" | "before" | "steps" | "tips" | "toCheck">
+
+// The flow as someone with a share link reads it: the steps, not the team's notes.
+export type PublicUserFlow = Pick<FlowVideoUserFlow, "title" | "summary" | "before" | "steps" | "tips" | "generatedAt" | "edited">
+
+// The draft testing guide made from a flow.
+export interface GuideFromUserFlow {
+  id: string
+  projectId: string
+  title: string
+  status: string
+}
+
+// GET /flow-videos/:id/user-flow, and POST (which adds who wrote it).
+export interface FlowVideoUserFlowResult {
+  userFlow: FlowVideoUserFlow | null
+  provider?: string
+  model?: string
+  creditsCharged?: number
 }
 
 // Who can open a video through its link, with no account: only the people invited
@@ -77,6 +134,10 @@ export interface PublicFlowVideo {
   durationSeconds: number | null
   fileUrl: string
   mimeType: string
+  // What is said in it, when the person who shared it kept a transcript.
+  transcript: string | null
+  // The user flow written from it, when the team made one.
+  userFlow: PublicUserFlow | null
   sharedBy: string | null
   createdAt: string
 }
@@ -91,6 +152,8 @@ export interface CreateFlowVideoPayload {
   title: string
   description?: string
   durationSeconds?: number
+  // What was said, one "[m:ss] text" line per stretch of speech (see lib/transcript.ts).
+  transcript?: string
   file: File
 }
 
@@ -101,4 +164,11 @@ export interface MoveFlowVideoPayload {
 export interface UpdateFlowVideoPayload {
   title?: string
   description?: string | null
+  // null (or empty) takes the transcript off.
+  transcript?: string | null
+}
+
+// GET /flow-videos/:id/transcript
+export interface FlowVideoTranscript {
+  transcript: string | null
 }

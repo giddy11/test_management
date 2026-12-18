@@ -6,7 +6,8 @@ const router = require("express").Router();
 const rateLimit = require("express-rate-limit");
 const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
-const { requireProjectAccess } = require("../../../shared/access/can");
+const { requireProjectAccess, requirePermission } = require("../../../shared/access/can");
+const { aiRateLimiter } = require("../../../shared/middleware/rateLimiter.middleware");
 const { uploadVideo } = require("../../../shared/middleware/upload.middleware");
 const {
   listSchema,
@@ -22,6 +23,7 @@ const {
   setLinkAccessSchema,
   inviteSchema,
   inviteParamSchema,
+  updateUserFlowSchema,
 } = require("../validators/flowVideo.schema");
 const { FlowVideoController } = require("../controllers/flowVideo.controller");
 const { FlowVideoShareController } = require("../controllers/flowVideoShare.controller");
@@ -60,6 +62,18 @@ router.post(
 router.post("/bulk-delete", authMiddleware, access, validate(bulkDeleteSchema), FlowVideoController.removeMany);
 
 router.patch("/:id", authMiddleware, access, validate(updateSchema), FlowVideoController.update);
+// What the video says, if it has a transcript. Anyone who can open the project reads it.
+router.get("/:id/transcript", authMiddleware, access, validate(idParamSchema), FlowVideoController.transcript);
+// The user flow the AI writes from the transcript: anyone on the project reads it;
+// writing and clearing it is the sharer's or the team lead's (the service decides),
+// and writing needs ai.use and counts against the AI rate limit.
+router.get("/:id/user-flow", authMiddleware, access, validate(idParamSchema), FlowVideoController.userFlow);
+router.post("/:id/user-flow", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(idParamSchema), FlowVideoController.generateUserFlow);
+router.put("/:id/user-flow", authMiddleware, access, validate(updateUserFlowSchema), FlowVideoController.updateUserFlow);
+router.delete("/:id/user-flow", authMiddleware, access, validate(idParamSchema), FlowVideoController.removeUserFlow);
+// The flow as a draft testing guide. Not the sharer's call alone: it adds a guide to the
+// project, so the service asks the guides' own question (can they add to the project?).
+router.post("/:id/testing-guide", authMiddleware, access, validate(idParamSchema), FlowVideoController.createGuideFromUserFlow);
 // Switching a video to another project (it was shared to the wrong one) — needs to
 // manage both projects; the service decides.
 router.post("/:id/move", authMiddleware, access, validate(moveSchema), FlowVideoController.move);

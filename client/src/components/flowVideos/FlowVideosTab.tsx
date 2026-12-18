@@ -37,7 +37,14 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { cn } from "@/lib/utils"
 import { timeAgo } from "@/lib/timeAgo"
 import { TicketLinkItem } from "@/components/tickets/TicketLinkItem"
-import { useDeleteFlowVideo, useDeleteFlowVideos, useFlowVideos, useRemoveFlowVideoLink, useUpdateFlowVideo } from "@/hooks/useFlowVideos"
+import {
+  useDeleteFlowVideo,
+  useDeleteFlowVideos,
+  useFlowVideos,
+  useFlowVideoTranscript,
+  useRemoveFlowVideoLink,
+  useUpdateFlowVideo,
+} from "@/hooks/useFlowVideos"
 import { ApiError } from "@/transport/http"
 import type { FlowVideo, FlowVideoLink } from "@/types/flowVideo.types"
 import type { TicketType } from "@/types/ticketLink.types"
@@ -47,6 +54,7 @@ import { NewFlowVideoDialog } from "./NewFlowVideoDialog"
 import { Poster } from "./Poster"
 import { ShareFlowVideoDialog } from "./ShareFlowVideoDialog"
 import { SPEEDS, clock, initials, longDuration, megabytes, mp4Url, posterUrl } from "./media"
+import { FlowVideoTranscript } from "./TranscriptPanel"
 
 const PAGE_SIZE = 12
 // What a linked item is called in a sentence.
@@ -793,6 +801,9 @@ function WatchView({
               </div>
             )}
 
+            {/* What is said in it, when it has a transcript: a line jumps the video there. */}
+            <FlowVideoTranscript video={video} player={player} />
+
             <div className="space-y-2" data-cy="flow-video-links">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold">
@@ -868,7 +879,10 @@ function WatchView({
 function EditVideoDialog({ projectId, video, onClose }: { projectId: string; video: FlowVideo | null; onClose: () => void }) {
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
+  const [transcript, setTranscript] = useState("")
   const update = useUpdateFlowVideo(projectId)
+  // The transcript isn't on the list (it can be long): it is read for this video.
+  const { data: savedTranscript, isLoading: loadingTranscript } = useFlowVideoTranscript(video?.id, Boolean(video?.hasTranscript))
 
   useEffect(() => {
     if (video) {
@@ -876,11 +890,22 @@ function EditVideoDialog({ projectId, video, onClose }: { projectId: string; vid
       setDescription(video.description ?? "")
     }
   }, [video])
+  useEffect(() => {
+    setTranscript(savedTranscript ?? "")
+  }, [video?.id, savedTranscript])
+
+  // Sent only when it was changed, so saving a new title can't touch a transcript.
+  const transcriptChanged = transcript.trim() !== (savedTranscript ?? "").trim()
 
   const save = () => {
-    if (!video || !title.trim()) return
+    if (!video || !title.trim() || loadingTranscript) return
     update.mutate(
-      { id: video.id, title: title.trim(), description: description.trim() || null },
+      {
+        id: video.id,
+        title: title.trim(),
+        description: description.trim() || null,
+        ...(transcriptChanged ? { transcript: transcript.trim() || null } : {}),
+      },
       {
         onSuccess: () => {
           toast.success("Video updated")
@@ -907,12 +932,29 @@ function EditVideoDialog({ projectId, video, onClose }: { projectId: string; vid
             <Label htmlFor="flow-video-description">What it shows</Label>
             <Textarea id="flow-video-description" value={description} maxLength={2000} rows={4} onChange={(e) => setDescription(e.target.value)} />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="flow-video-transcript">Transcript</Label>
+            <Textarea
+              id="flow-video-transcript"
+              value={loadingTranscript ? "" : transcript}
+              disabled={loadingTranscript}
+              maxLength={100_000}
+              rows={6}
+              className="font-mono text-xs"
+              placeholder={loadingTranscript ? "Loading…" : "[0:05] First I open the cart.\n[0:12] Then I press checkout."}
+              onChange={(e) => setTranscript(e.target.value)}
+              data-cy="flow-video-transcript-edit"
+            />
+            <p className="text-xs text-muted-foreground">
+              What is said in the video, a line for each stretch of speech. Start a line with its time, like [0:05], and people can press it to jump there. Empty means no transcript.
+            </p>
+          </div>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={!title.trim() || update.isPending}>
+          <Button onClick={save} disabled={!title.trim() || update.isPending || loadingTranscript}>
             {update.isPending ? "Saving…" : "Save"}
           </Button>
         </DialogFooter>

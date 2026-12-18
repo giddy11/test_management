@@ -19,12 +19,17 @@ class FlowVideoRepository {
       .addSelect("u.first_name", "first_name")
       .addSelect("u.last_name", "last_name")
       // How many people it was shared with by email (the list marks shared videos).
-      .addSelect("(SELECT COUNT(*) FROM flow_video_invites i WHERE i.flow_video_id = v.id)", "invite_count");
+      .addSelect("(SELECT COUNT(*) FROM flow_video_invites i WHERE i.flow_video_id = v.id)", "invite_count")
+      // Whether there is a transcript, without sending it with every video.
+      .addSelect("(v.transcript IS NOT NULL AND v.transcript <> '')", "has_transcript")
+      .addSelect("(v.user_flow IS NOT NULL)", "has_user_flow");
     const rows = await narrow(query).orderBy("v.createdAt", "DESC").getRawAndEntities();
     return rows.entities.map((video, i) => ({
       ...video,
       createdByName: [rows.raw[i]?.first_name, rows.raw[i]?.last_name].filter(Boolean).join(" ") || null,
       inviteCount: Number(rows.raw[i]?.invite_count) || 0,
+      hasTranscript: Boolean(rows.raw[i]?.has_transcript),
+      hasUserFlow: Boolean(rows.raw[i]?.has_user_flow),
     }));
   }
 
@@ -49,6 +54,18 @@ class FlowVideoRepository {
 
   async findById(id) {
     return this.repo.findOne({ where: { id } });
+  }
+
+  // The video's transcript (null when it has none).
+  async findTranscript(id) {
+    const rows = await this.repo.query(`SELECT transcript FROM flow_videos WHERE id = $1`, [id]);
+    return rows[0]?.transcript || null;
+  }
+
+  // The user flow written from the transcript (null when none was).
+  async findUserFlow(id) {
+    const rows = await this.repo.query(`SELECT user_flow FROM flow_videos WHERE id = $1`, [id]);
+    return rows[0]?.user_flow ?? null;
   }
 
   // The video behind an "anyone with the link" address. A video whose link was

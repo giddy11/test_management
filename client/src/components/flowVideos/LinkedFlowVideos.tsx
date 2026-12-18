@@ -3,7 +3,6 @@ import { Play, Video } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useFlowVideosLinkedTo } from "@/hooks/useFlowVideos"
 import { timeAgo } from "@/lib/timeAgo"
-import type { FlowVideo } from "@/types/flowVideo.types"
 import type { TicketType } from "@/types/ticketLink.types"
 import { FlowVideoPlayerDialog } from "./FlowVideoPlayerDialog"
 import { NewFlowVideoDialog } from "./NewFlowVideoDialog"
@@ -37,7 +36,10 @@ export function LinkedFlowVideos({
   onNavigate?: () => void
 }) {
   const { data: videos = [], isSuccess } = useFlowVideosLinkedTo(type, itemId)
-  const [playing, setPlaying] = useState<FlowVideo | null>(null)
+  // Only which video is open, not a copy of it: the player reads the live row, so what
+  // changes while it is open (a user flow written from its transcript) shows at once.
+  const [playingId, setPlayingId] = useState<string | null>(null)
+  const playing = videos.find((v) => v.id === playingId) ?? null
   const [recording, setRecording] = useState(false)
   if (!isSuccess) return null
 
@@ -62,7 +64,7 @@ export function LinkedFlowVideos({
             <li key={v.id}>
               <button
                 type="button"
-                onClick={() => setPlaying(v)}
+                onClick={() => setPlayingId(v.id)}
                 className="group flex w-full gap-3 rounded-lg p-1.5 text-left transition-colors hover:bg-muted"
                 aria-label={`Play ${v.title}`}
                 data-cy="linked-flow-video"
@@ -90,7 +92,7 @@ export function LinkedFlowVideos({
         </ul>
       )}
 
-      <FlowVideoPlayerDialog video={playing} onClose={() => setPlaying(null)} onNavigate={onNavigate} />
+      <FlowVideoPlayerDialog video={playing} onClose={() => setPlayingId(null)} onNavigate={onNavigate} />
       <NewFlowVideoDialog
         projectId={projectId}
         open={recording}

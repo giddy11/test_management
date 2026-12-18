@@ -9,11 +9,15 @@ import type {
   FlowVideoLink,
   FlowVideoLinkAccess,
   FlowVideoSharing,
+  FlowVideoTranscript,
+  FlowVideoUserFlowResult,
+  GuideFromUserFlow,
   InviteToFlowVideoPayload,
   InviteToFlowVideoResult,
   MoveFlowVideoPayload,
   PublicFlowVideo,
   UpdateFlowVideoPayload,
+  UpdateUserFlowPayload,
 } from "@/types/flowVideo.types"
 import type { TicketType } from "@/types/ticketLink.types"
 
@@ -25,13 +29,25 @@ export const FlowVideoEndpoints = {
   addLink: (id: string, payload: AddFlowVideoLinkPayload) =>
     wrapCall<FlowVideoLink>("POST", `/api/v1/flow-videos/${id}/links`, payload as unknown as Record<string, unknown>),
   removeLink: (id: string, linkId: string) => wrapCall<null>("DELETE", `/api/v1/flow-videos/${id}/links/${linkId}`),
-  create: ({ file, durationSeconds, description, ...fields }: CreateFlowVideoPayload, onProgress?: (fraction: number) => void) =>
+  // What the video says, as text (the list only says whether there is a transcript).
+  transcript: (id: string) => wrapCall<FlowVideoTranscript>("GET", `/api/v1/flow-videos/${id}/transcript`),
+  // The user flow the AI wrote from the transcript; writing one is an AI request, so allow for it.
+  userFlow: (id: string) => wrapCall<FlowVideoUserFlowResult>("GET", `/api/v1/flow-videos/${id}/user-flow`),
+  generateUserFlow: (id: string) =>
+    wrapCall<FlowVideoUserFlowResult>("POST", `/api/v1/flow-videos/${id}/user-flow`, undefined, { timeoutMs: 3 * 60_000 }),
+  removeUserFlow: (id: string) => wrapCall<null>("DELETE", `/api/v1/flow-videos/${id}/user-flow`),
+  updateUserFlow: (id: string, payload: UpdateUserFlowPayload) =>
+    wrapCall<FlowVideoUserFlowResult>("PUT", `/api/v1/flow-videos/${id}/user-flow`, payload as unknown as Record<string, unknown>),
+  // The flow as a draft testing guide in the video's project.
+  createGuideFromUserFlow: (id: string) => wrapCall<GuideFromUserFlow>("POST", `/api/v1/flow-videos/${id}/testing-guide`),
+  create: ({ file, durationSeconds, description, transcript, ...fields }: CreateFlowVideoPayload, onProgress?: (fraction: number) => void) =>
     uploadWithFields<FlowVideo>(
       "/api/v1/flow-videos",
       file,
       {
         ...fields,
         ...(description ? { description } : {}),
+        ...(transcript ? { transcript } : {}),
         ...(durationSeconds ? { durationSeconds: String(Math.round(durationSeconds)) } : {}),
       },
       "video",
