@@ -7,7 +7,12 @@ import type {
   CreateFlowVideoPayload,
   FlowVideo,
   FlowVideoLink,
+  FlowVideoLinkAccess,
+  FlowVideoSharing,
+  InviteToFlowVideoPayload,
+  InviteToFlowVideoResult,
   MoveFlowVideoPayload,
+  PublicFlowVideo,
   UpdateFlowVideoPayload,
 } from "@/types/flowVideo.types"
 import type { TicketType } from "@/types/ticketLink.types"
@@ -42,4 +47,23 @@ export const FlowVideoEndpoints = {
   // Several of a project's videos at once; the ones the caller may not delete are skipped.
   removeMany: (projectId: string, ids: string[]) =>
     wrapCall<{ deleted: number; skipped: number }>("POST", "/api/v1/flow-videos/bulk-delete", { projectId, ids }, { timeoutMs: BULK_TIMEOUT_MS }),
+
+  // ── Sharing with people outside the organisation (no account to watch) ──────
+  sharing: (id: string) => wrapCall<FlowVideoSharing>("GET", `/api/v1/flow-videos/${id}/sharing`),
+  // Who can open the video through its link: only the invited, or anyone who has it.
+  setLinkAccess: (id: string, access: FlowVideoLinkAccess) =>
+    wrapCall<FlowVideoSharing>("PUT", `/api/v1/flow-videos/${id}/sharing/link`, { access }),
+  // Emails each person a link of their own. Up to 20 at a time, each one an email sent: allow for it.
+  invite: (id: string, payload: InviteToFlowVideoPayload) =>
+    wrapCall<InviteToFlowVideoResult>("POST", `/api/v1/flow-videos/${id}/sharing/invites`, payload as unknown as Record<string, unknown>, {
+      timeoutMs: BULK_TIMEOUT_MS,
+    }),
+  resendInvite: (id: string, inviteId: string) =>
+    wrapCall<{ emailed: boolean }>("POST", `/api/v1/flow-videos/${id}/sharing/invites/${inviteId}/resend`),
+  removeInvite: (id: string, inviteId: string) => wrapCall<FlowVideoSharing>("DELETE", `/api/v1/flow-videos/${id}/sharing/invites/${inviteId}`),
+}
+
+// What a share link opens: no sign-in, the link's own token is the key.
+export const PublicFlowVideoEndpoints = {
+  fetch: (token: string) => wrapCall<PublicFlowVideo>("GET", `/api/v1/public/flow-videos/${encodeURIComponent(token)}`),
 }

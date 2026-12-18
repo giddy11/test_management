@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ExternalLink } from "lucide-react"
+import { ExternalLink, Share2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { useAuth } from "@/contexts/AuthContext"
+import { useCanManageProject } from "@/hooks/useProjects"
 import { cn } from "@/lib/utils"
 import { timeAgo } from "@/lib/timeAgo"
 import type { FlowVideo } from "@/types/flowVideo.types"
+import { ShareFlowVideoDialog } from "./ShareFlowVideoDialog"
 import { SPEEDS, clock, megabytes, mp4Url, posterUrl } from "./media"
 
 // Plays a flow video where the person already is (a bug, a feature request, a
@@ -18,7 +21,13 @@ import { SPEEDS, clock, megabytes, mp4Url, posterUrl } from "./media"
 export function FlowVideoPlayerDialog({ video, onClose, onNavigate }: { video: FlowVideo | null; onClose: () => void; onNavigate?: () => void }) {
   const player = useRef<HTMLVideoElement>(null)
   const [speed, setSpeed] = useState(1)
+  const [sharing, setSharing] = useState(false)
   const mp4 = video ? mp4Url(video.fileUrl) : null
+  // Sharing outside the organisation is for the one who shared the video and the
+  // project's team lead (the server decides again).
+  const { user } = useAuth()
+  const managesProject = useCanManageProject(video?.projectId ?? "")
+  const canShare = Boolean(video) && (managesProject || (Boolean(user?.id) && video?.createdById === user?.id))
 
   useEffect(() => {
     if (player.current) player.current.playbackRate = speed
@@ -77,21 +86,39 @@ export function FlowVideoPlayerDialog({ video, onClose, onNavigate }: { video: F
             ))}
           </div>
           {video && (
-            <Button variant="outline" size="sm" asChild>
-              <Link
-                to={`/projects/${video.projectId}?tab=flow-videos&video=${video.id}`}
-                onClick={() => {
-                  onClose()
-                  onNavigate?.()
-                }}
-                data-cy="flow-video-open-in-tab"
-              >
-                <ExternalLink className="size-4" /> Open in Flow Videos
-              </Link>
-            </Button>
+            <div className="flex flex-wrap gap-1.5">
+              {canShare && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    // The sound would carry on under the Share dialog.
+                    player.current?.pause()
+                    setSharing(true)
+                  }}
+                  data-cy="flow-video-share"
+                >
+                  <Share2 className="size-4" /> Share
+                </Button>
+              )}
+              <Button variant="outline" size="sm" asChild>
+                <Link
+                  to={`/projects/${video.projectId}?tab=flow-videos&video=${video.id}`}
+                  onClick={() => {
+                    onClose()
+                    onNavigate?.()
+                  }}
+                  data-cy="flow-video-open-in-tab"
+                >
+                  <ExternalLink className="size-4" /> Open in Flow Videos
+                </Link>
+              </Button>
+            </div>
           )}
         </DialogFooter>
       </DialogContent>
+      {/* Opens over this one; closing it returns here. */}
+      <ShareFlowVideoDialog video={sharing && canShare ? video : null} onClose={() => setSharing(false)} />
     </Dialog>
   )
 }

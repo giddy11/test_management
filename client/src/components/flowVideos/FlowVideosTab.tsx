@@ -8,6 +8,7 @@ import {
   Clapperboard,
   Download,
   ExternalLink,
+  Globe,
   Link2,
   Mic,
   MonitorPlay,
@@ -16,8 +17,10 @@ import {
   Plus,
   Save,
   Search,
+  Share2,
   SkipForward,
   Trash2,
+  Users,
   X,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -42,6 +45,7 @@ import { FlowVideoMoveDialog } from "./FlowVideoMoveDialog"
 import { LinkFlowVideoDialog } from "./LinkFlowVideoDialog"
 import { NewFlowVideoDialog } from "./NewFlowVideoDialog"
 import { Poster } from "./Poster"
+import { ShareFlowVideoDialog } from "./ShareFlowVideoDialog"
 import { SPEEDS, clock, initials, longDuration, megabytes, mp4Url, posterUrl } from "./media"
 
 const PAGE_SIZE = 12
@@ -102,6 +106,8 @@ export function FlowVideosTab({
   const [moving, setMoving] = useState<FlowVideo | null>(null)
   // By id, so the dialog reads the video as it is now (a link just made shows at once).
   const [linkingId, setLinkingId] = useState<string | null>(null)
+  // Likewise the video whose Share dialog is open.
+  const [sharingId, setSharingId] = useState<string | null>(null)
   const [unlinking, setUnlinking] = useState<{ video: FlowVideo; link: FlowVideoLink } | null>(null)
   const remove = useDeleteFlowVideo(projectId)
   const removeMany = useDeleteFlowVideos(projectId)
@@ -182,11 +188,13 @@ export function FlowVideosTab({
   const totalSeconds = videos.reduce((n, v) => n + (v.durationSeconds ?? 0), 0)
   const newCount = videos.filter(isNew).length
   const linkingVideo = linkingId ? (videos.find((v) => v.id === linkingId) ?? null) : null
+  const sharingVideo = sharingId ? (videos.find((v) => v.id === sharingId) ?? null) : null
 
   const dialogs = (
     <>
       <NewFlowVideoDialog projectId={projectId} open={creating} onOpenChange={setCreating} onSaved={(v) => watch(v.id)} />
       <EditVideoDialog projectId={projectId} video={editing} onClose={() => setEditing(null)} />
+      <ShareFlowVideoDialog video={sharingVideo} onClose={() => setSharingId(null)} />
       <LinkFlowVideoDialog open={Boolean(linkingVideo)} onOpenChange={(open) => !open && setLinkingId(null)} video={linkingVideo} />
       <ConfirmDialog
         open={Boolean(unlinking)}
@@ -275,6 +283,7 @@ export function FlowVideosTab({
           canMove={canManage}
           canUnlink={canUnlink}
           onEdit={() => setEditing(watching)}
+          onShare={() => setSharingId(watching.id)}
           onMove={() => setMoving(watching)}
           onDelete={() => setDeleting(watching)}
           onLink={() => setLinkingId(watching.id)}
@@ -400,6 +409,13 @@ function VideoCard({
 }
 
 function CardButton({ video, isNew, onOpen, linkCount, selected }: { video: FlowVideo; isNew: boolean; onOpen: () => void; linkCount: number; selected: boolean }) {
+  // Says who outside the organisation can watch it (the card is the only place the gallery shows it).
+  const sharedOutside =
+    video.shareAccess === "anyone"
+      ? "Anyone with the link can watch this video"
+      : video.inviteCount
+        ? `Shared by email with ${video.inviteCount} ${video.inviteCount === 1 ? "person" : "people"}`
+        : null
   return (
     <button type="button" onClick={onOpen} className="group flex w-full flex-col gap-2.5 text-left focus-visible:outline-none" data-cy="flow-video-card">
       <div
@@ -417,14 +433,28 @@ function CardButton({ video, isNew, onOpen, linkCount, selected }: { video: Flow
         {isNew && (
           <span className="absolute left-2 top-2 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground" data-cy="flow-video-new-badge">New</span>
         )}
-        {linkCount > 0 && (
-          <span
-            className="absolute bottom-2 left-2 flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white"
-            title={`Linked to ${linkCount} bug${linkCount === 1 ? "" : "s"}, feature request${linkCount === 1 ? "" : "s"} or ticket${linkCount === 1 ? "" : "s"}`}
-            data-cy="flow-video-link-count"
-          >
-            <Link2 className="size-3" /> {linkCount}
-          </span>
+        {(linkCount > 0 || sharedOutside) && (
+          <div className="absolute bottom-2 left-2 flex items-center gap-1">
+            {linkCount > 0 && (
+              <span
+                className="flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white"
+                title={`Linked to ${linkCount} bug${linkCount === 1 ? "" : "s"}, feature request${linkCount === 1 ? "" : "s"} or ticket${linkCount === 1 ? "" : "s"}`}
+                data-cy="flow-video-link-count"
+              >
+                <Link2 className="size-3" /> {linkCount}
+              </span>
+            )}
+            {sharedOutside && (
+              <span
+                className="flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white"
+                title={sharedOutside}
+                data-cy="flow-video-shared-badge"
+              >
+                {video.shareAccess === "anyone" ? <Globe className="size-3" /> : <Users className="size-3" />}
+                {video.shareAccess === "anyone" ? "Public link" : video.inviteCount}
+              </span>
+            )}
+          </div>
         )}
         {video.durationSeconds !== null && (
           <span className="absolute bottom-2 right-2 rounded-md bg-black/75 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white">{clock(video.durationSeconds)}</span>
@@ -578,6 +608,7 @@ function WatchView({
   canMove,
   canUnlink,
   onEdit,
+  onShare,
   onMove,
   onDelete,
   onLink,
@@ -593,6 +624,8 @@ function WatchView({
   // Whoever made a link, or the team lead, can take it off.
   canUnlink: (link: FlowVideoLink) => boolean
   onEdit: () => void
+  // Opens the Share dialog (people outside the organisation, no account needed).
+  onShare: () => void
   onMove: () => void
   onDelete: () => void
   onLink: () => void
@@ -713,6 +746,9 @@ function WatchView({
               </Button>
               {canChange && (
                 <>
+                  <Button variant="outline" size="sm" onClick={onShare} data-cy="video-share">
+                    <Share2 className="size-4" /> Share
+                  </Button>
                   <Button variant="outline" size="sm" onClick={onEdit}>
                     <Pencil className="size-4" /> Edit
                   </Button>

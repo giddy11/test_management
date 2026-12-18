@@ -2,7 +2,15 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { FlowVideoEndpoints } from "@/endpoints/flowVideo.endpoints"
 import { ApiError } from "@/transport/http"
 import { PROJECTS_KEY } from "@/hooks/useProjects"
-import type { AddFlowVideoLinkPayload, CreateFlowVideoPayload, MoveFlowVideoPayload, UpdateFlowVideoPayload } from "@/types/flowVideo.types"
+import type {
+  AddFlowVideoLinkPayload,
+  CreateFlowVideoPayload,
+  FlowVideoLinkAccess,
+  FlowVideoSharing,
+  InviteToFlowVideoPayload,
+  MoveFlowVideoPayload,
+  UpdateFlowVideoPayload,
+} from "@/types/flowVideo.types"
 import type { TicketType } from "@/types/ticketLink.types"
 
 const KEY = "flowVideos"
@@ -116,6 +124,84 @@ export function useAddFlowVideoLink(projectId: string) {
       return res.data
     },
     onSuccess: () => refresh(qc, projectId),
+  })
+}
+
+// ── Sharing outside the organisation ─────────────────────────────────────────
+
+const sharingKey = (videoId: string) => [KEY, "sharing", videoId]
+
+// Who a video is shared with. Only asked for while the Share dialog is open.
+export function useFlowVideoSharing(videoId: string, enabled = true) {
+  return useQuery({
+    queryKey: sharingKey(videoId),
+    queryFn: async () => {
+      const res = await FlowVideoEndpoints.sharing(videoId)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
+      return res.data
+    },
+    enabled: enabled && Boolean(videoId),
+    // The invited people's "viewed" marks change on their own, so look again each time the dialog opens.
+    staleTime: 0,
+  })
+}
+
+// Every sharing change answers with the new state; keep it, and refresh the list
+// (its cards say whether a video is shared).
+function useSharingMutation<TVars, TResult extends FlowVideoSharing>(
+  projectId: string,
+  videoId: string,
+  run: (vars: TVars) => Promise<TResult>
+) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: run,
+    onSuccess: (state) => {
+      qc.setQueryData<FlowVideoSharing>(sharingKey(videoId), {
+        linkAccess: state.linkAccess,
+        linkUrl: state.linkUrl,
+        invites: state.invites,
+      })
+      void qc.invalidateQueries({ queryKey: [KEY, projectId] })
+    },
+  })
+}
+
+export function useSetFlowVideoLinkAccess(projectId: string, videoId: string) {
+  return useSharingMutation(projectId, videoId, async (access: FlowVideoLinkAccess) => {
+    const res = await FlowVideoEndpoints.setLinkAccess(videoId, access)
+    if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+    return res.data
+  })
+}
+
+// Emails each person their own link. Resolves with the new state and, per address, whether the email went out.
+export function useInviteToFlowVideo(projectId: string, videoId: string) {
+  return useSharingMutation(projectId, videoId, async (payload: InviteToFlowVideoPayload) => {
+    const res = await FlowVideoEndpoints.invite(videoId, payload)
+    if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+    return res.data
+  })
+}
+
+export function useRemoveFlowVideoInvite(projectId: string, videoId: string) {
+  return useSharingMutation(projectId, videoId, async (inviteId: string) => {
+    const res = await FlowVideoEndpoints.removeInvite(videoId, inviteId)
+    if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
+    return res.data
+  })
+}
+
+// Sends one person their link again. Resolves true when the email went out.
+export function useResendFlowVideoInvite(videoId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (inviteId: string) => {
+      const res = await FlowVideoEndpoints.resendInvite(videoId, inviteId)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
+      return res.data.emailed
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: sharingKey(videoId) }),
   })
 }
 

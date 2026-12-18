@@ -21,6 +21,11 @@ const FlowVideo = new EntitySchema({
     mimeType: { name: "mime_type", type: "varchar", length: 100 },
     fileSizeBytes: { name: "file_size_bytes", type: "int" },
     createdById: { name: "created_by_id", type: "uuid", nullable: true },
+    // Sharing outside the organisation (see the AddFlowVideoSharing migration):
+    // 'restricted' = only the people invited by email, 'anyone' = whoever has the
+    // link. shareToken is that link's key, set only while shareAccess is 'anyone'.
+    shareAccess: { name: "share_access", type: "varchar", length: 20, default: "restricted" },
+    shareToken: { name: "share_token", type: "varchar", length: 64, nullable: true },
     createdAt: { name: "created_at", type: "timestamptz", createDate: true },
     updatedAt: { name: "updated_at", type: "timestamptz", updateDate: true },
   },

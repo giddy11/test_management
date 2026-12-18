@@ -269,13 +269,13 @@ class FlowVideoService {
   }
 
   // The video, if the caller may change it: the one who shared it, or whoever
-  // manages its project.
-  async findManageable(actor, id) {
+  // manages its project. `verb` is what they were trying to do, for the refusal.
+  async findManageable(actor, id, verb = "change") {
     const video = await this.videoRepo.findById(id);
     if (!video) throw new AppError("Video not found", 404);
     await this.projectService.getProject(actor, video.projectId); // access check
     if (video.createdById !== actor.id && !(await this.projectService.canManageProject(actor, video.projectId))) {
-      throw new AppError("Only the person who shared this video, or the project's team lead, can change it", 403);
+      throw new AppError(`Only the person who shared this video, or the project's team lead, can ${verb} it`, 403);
     }
     return video;
   }

@@ -537,6 +537,31 @@ async function sendBugAssignedEmail(to, firstName, title, url, organizationId) {
   });
 }
 
+// ── Flow videos shared outside the organisation ───────────────────────────────
+// To someone with no account: the button is their own link and opens the video
+// with no sign-in. `message` is the sender's own note, if they wrote one.
+async function sendFlowVideoSharedEmail(to, sharerName, title, message, url, organizationId) {
+  const safe = (s) => escapeAndLineBreak(s);
+  const sharer = String(sharerName || "Someone").replace(/[\r\n]+/g, " ").trim() || "Someone";
+  const note = message
+    ? `<div style="margin:0 0 16px;padding:12px 14px;border-left:3px solid #1f52d6;background:#f8fafc;border-radius:4px;font-size:14px;color:#374151;line-height:1.6">${safe(message)}</div>`
+    : "";
+  const body = `
+    <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">${safe(sharer)} shared a video with you</h1>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">${safe(sharer)} shared a screen recording with you: <strong>${safe(title)}</strong>.</p>
+    ${note}
+    ${ctaButton(url, "Watch the video")}
+    <p style="margin:0;font-size:13px;color:#9ca3af;line-height:1.6">You don't need an account — the button opens the video straight away. This link was made for you, so please don't forward it.</p>`;
+  return send({
+    to,
+    kind: "flow_video_shared",
+    organizationId,
+    subject: `${sharer} shared a video with you — ServiceDesk4u`,
+    html: emailLayout(body, await resolveFooterEmail(organizationId)),
+    text: `${sharer} shared a screen recording with you: "${title}".${message ? `\n\n${message}\n` : " "}\nWatch it (no account needed): ${url}`,
+  });
+}
+
 module.exports = {
   emailLayout,
   verifyTransport,
@@ -570,4 +595,5 @@ module.exports = {
   sendBugCommentEmail,
   sendBugMentionEmail,
   sendBugAssignedEmail,
+  sendFlowVideoSharedEmail,
 };

@@ -30,6 +30,55 @@ export interface FlowVideo {
   // What it is linked to. On the project's list; a video that was just changed
   // or moved comes back without, so read it as `links ?? []`.
   links?: FlowVideoLink[]
+  // Whether it is shared outside the organisation: "anyone" = whoever has the
+  // link, and how many people were invited by email. On the project's list only.
+  shareAccess?: FlowVideoLinkAccess
+  inviteCount?: number
+}
+
+// Who can open a video through its link, with no account: only the people invited
+// by email ("restricted"), or everyone who has the link ("anyone").
+export type FlowVideoLinkAccess = "restricted" | "anyone"
+
+// One person a video was shared with by email. `url` is their own link.
+export interface FlowVideoInvite {
+  id: string
+  email: string
+  url: string
+  invitedAt: string
+  invitedBy: string | null
+  // When their email was last sent (null: it never went out) and when they last watched.
+  lastSentAt: string | null
+  lastViewedAt: string | null
+  viewCount: number
+}
+
+// The Share dialog's state for one video. `linkUrl` is set while access is "anyone".
+export interface FlowVideoSharing {
+  linkAccess: FlowVideoLinkAccess
+  linkUrl: string | null
+  invites: FlowVideoInvite[]
+}
+
+export interface InviteToFlowVideoPayload {
+  emails: string[]
+  message?: string
+}
+
+// The sharing state, and for each address whether its email went out.
+export interface InviteToFlowVideoResult extends FlowVideoSharing {
+  results: { email: string; emailed: boolean }[]
+}
+
+// What a share link opens, for someone with no account (the public watch page).
+export interface PublicFlowVideo {
+  title: string
+  description: string | null
+  durationSeconds: number | null
+  fileUrl: string
+  mimeType: string
+  sharedBy: string | null
+  createdAt: string
 }
 
 export interface AddFlowVideoLinkPayload {

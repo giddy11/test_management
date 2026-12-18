@@ -38,6 +38,8 @@ export const EMAIL_KINDS = [
   "bug_comment",
   "bug_mention",
   "bug_assigned",
+  // Flow videos
+  "flow_video_shared",
   // Client-company IT support
   "supporter_invite",
   "support_queue_alert",

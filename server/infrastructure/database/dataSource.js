@@ -139,6 +139,7 @@ const { FeatureAssessmentEntity } = require("../../modules/featureAgent/entities
 const { TicketDiagnosisEntity } = require("../../modules/ticketAgent/entities/ticketDiagnosis.entity");
 const { FlowVideo } = require("../../modules/flowVideo/entities/flowVideo.entity");
 const { FlowVideoLink } = require("../../modules/flowVideo/entities/flowVideoLink.entity");
+const { FlowVideoInvite } = require("../../modules/flowVideo/entities/flowVideoInvite.entity");
 
 const AppDataSource = new DataSource({
   type: "postgres",
@@ -231,6 +232,7 @@ const AppDataSource = new DataSource({
     TicketDiagnosisEntity,
     FlowVideo,
     FlowVideoLink,
+    FlowVideoInvite,
   ],
   migrations: ["infrastructure/database/migrations/*.{js,ts}"],
 });

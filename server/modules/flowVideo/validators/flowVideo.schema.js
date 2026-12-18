@@ -65,7 +65,48 @@ const linkedSchema = z.object({
   query: z.object({ type: itemType, id: z.string().uuid() }),
 });
 
+// ── Sharing outside the organisation ─────────────────────────────────────────
+
+const shareParamSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+});
+
+// PUT /flow-videos/:id/sharing/link — who can open the video with its link.
+const setLinkAccessSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({ access: z.enum(["restricted", "anyone"]) }),
+});
+
+// POST /flow-videos/:id/sharing/invites — send these people their link by email.
+const inviteSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({
+    emails: z
+      .array(z.string().trim().toLowerCase().email("Enter a valid email address").max(254))
+      .min(1, "Add at least one email address")
+      .max(20, "Share with at most 20 people at a time"),
+    // The sender's own words, shown in the email.
+    message: z.string().trim().max(500).optional(),
+  }),
+});
+
+const inviteParamSchema = z.object({
+  params: z.object({ id: z.string().uuid(), inviteId: z.string().uuid() }),
+});
+
+// GET /public/flow-videos/:token — the key in a share link. Only the shape is
+// checked here (so junk never reaches the database); whether it opens anything
+// is the service's answer.
+const watchSchema = z.object({
+  params: z.object({ token: z.string().min(20).max(64).regex(/^[A-Za-z0-9_-]+$/) }),
+});
+
 module.exports = {
+  shareParamSchema,
+  setLinkAccessSchema,
+  inviteSchema,
+  inviteParamSchema,
+  watchSchema,
   listSchema,
   idParamSchema,
   createSchema,

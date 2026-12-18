@@ -17,11 +17,14 @@ class FlowVideoRepository {
       .createQueryBuilder("v")
       .leftJoin("users", "u", "u.id = v.created_by_id")
       .addSelect("u.first_name", "first_name")
-      .addSelect("u.last_name", "last_name");
+      .addSelect("u.last_name", "last_name")
+      // How many people it was shared with by email (the list marks shared videos).
+      .addSelect("(SELECT COUNT(*) FROM flow_video_invites i WHERE i.flow_video_id = v.id)", "invite_count");
     const rows = await narrow(query).orderBy("v.createdAt", "DESC").getRawAndEntities();
     return rows.entities.map((video, i) => ({
       ...video,
       createdByName: [rows.raw[i]?.first_name, rows.raw[i]?.last_name].filter(Boolean).join(" ") || null,
+      inviteCount: Number(rows.raw[i]?.invite_count) || 0,
     }));
   }
 
@@ -46,6 +49,22 @@ class FlowVideoRepository {
 
   async findById(id) {
     return this.repo.findOne({ where: { id } });
+  }
+
+  // The video behind an "anyone with the link" address. A video whose link was
+  // turned off has no token, so it is never found here.
+  async findByShareToken(token) {
+    return this.repo.findOne({ where: { shareToken: token, shareAccess: "anyone" } });
+  }
+
+  // The name of whoever shared it, for the page the link opens.
+  async findSharerName(id) {
+    const rows = await this.repo.query(
+      `SELECT NULLIF(TRIM(CONCAT(u.first_name, ' ', COALESCE(u.last_name, ''))), '') AS name
+         FROM flow_videos v LEFT JOIN users u ON u.id = v.created_by_id WHERE v.id = $1`,
+      [id]
+    );
+    return rows[0]?.name ?? null;
   }
 
   // The ones of `ids` that are in this project (a video of another project is left out).

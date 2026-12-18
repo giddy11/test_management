@@ -31,8 +31,44 @@ function toFlowVideoResponse(v) {
     createdById: v.createdById ?? null,
     createdByName: v.createdByName ?? null,
     createdAt: v.createdAt,
+    // Whether it is shared outside the organisation, for the list to mark it. Only
+    // there when the repository counted (the list does; a video just changed does not).
+    ...(v.inviteCount !== undefined ? { shareAccess: v.shareAccess, inviteCount: v.inviteCount } : {}),
     ...(v.links ? { links: v.links.map(toFlowVideoLinkResponse) } : {}),
   };
 }
 
-module.exports = { toFlowVideoResponse, toFlowVideoLinkResponse };
+// Who a video is shared with, for the Share dialog. `urlFor` turns a token into
+// the address it opens: these are the keys, so they go only to whoever may share.
+function toFlowVideoSharingResponse({ video, invites }, urlFor) {
+  return {
+    linkAccess: video.shareAccess,
+    linkUrl: video.shareAccess === "anyone" && video.shareToken ? urlFor(video.shareToken) : null,
+    invites: invites.map((i) => ({
+      id: i.id,
+      email: i.email,
+      url: urlFor(i.token),
+      invitedAt: i.createdAt,
+      invitedBy: i.invitedByName,
+      lastSentAt: i.lastSentAt,
+      lastViewedAt: i.lastViewedAt,
+      viewCount: i.viewCount,
+    })),
+  };
+}
+
+// What someone with a share link may see: the video to play and who shared it.
+// Nothing that says where it lives (project, page, who else it is linked to).
+function toPublicFlowVideoResponse({ video, sharedBy }) {
+  return {
+    title: video.title,
+    description: video.description ?? null,
+    durationSeconds: video.durationSeconds ?? null,
+    fileUrl: video.fileUrl,
+    mimeType: video.mimeType,
+    sharedBy: sharedBy ?? null,
+    createdAt: video.createdAt,
+  };
+}
+
+module.exports = { toFlowVideoResponse, toFlowVideoLinkResponse, toFlowVideoSharingResponse, toPublicFlowVideoResponse };

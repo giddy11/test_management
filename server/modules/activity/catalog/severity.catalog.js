@@ -51,6 +51,8 @@ const WARNING_ACTIONS = new Set([
   "feature_request.moved",
   "feedback.moved",
   "flow_video.moved",
+  // Anyone on the internet who has the link can watch — worth seeing in the log.
+  "flow_video.link_enabled",
   "feedback.escalated",
   "sla.settings_updated",
   // An AI provider key decides whose account pays for AI requests.

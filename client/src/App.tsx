@@ -44,6 +44,7 @@ const PrivacyPage = lazy(() => import("@/pages/public/PrivacyPage"))
 const TermsPage = lazy(() => import("@/pages/public/TermsPage"))
 const PublicFeedbackPage = lazy(() => import("@/pages/public/PublicFeedbackPage"))
 const MyTicketsPage = lazy(() => import("@/pages/public/MyTicketsPage"))
+const PublicFlowVideoPage = lazy(() => import("@/pages/public/PublicFlowVideoPage"))
 const DocsPage = lazy(() => import("@/pages/docs/DocsPage"))
 const AnnouncementsPage = lazy(() => import("@/pages/AnnouncementsPage"))
 const PricingSettingsPage = lazy(() => import("@/pages/PricingSettingsPage"))
@@ -94,6 +95,8 @@ export default function App() {
             <Route path="/feedback/:token" element={<PublicFeedbackPage />} />
             {/* A submitter's own ticket history, no account (email + one-time code) */}
             <Route path="/my-tickets" element={<MyTicketsPage />} />
+            {/* A flow video shared by link or email — no account, token-gated */}
+            <Route path="/watch/:token" element={<PublicFlowVideoPage />} />
             {/* Public product documentation */}
             <Route path="/docs" element={<DocsPage />} />
             <Route path="/doc" element={<Navigate to="/docs" replace />} />

@@ -45,6 +45,7 @@ export const EMAIL_KIND_LABELS: Record<string, string> = {
   bug_comment: "Bug comment",
   bug_mention: "Bug mention",
   bug_assigned: "Bug assigned",
+  flow_video_shared: "Flow video shared",
   supporter_invite: "Supporter account invite",
   support_queue_alert: "Support queue alert",
   support_status: "Support status update",

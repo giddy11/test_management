@@ -64,6 +64,7 @@ const featureAgentRoutes = require("./modules/featureAgent/routes/featureAgent.r
 const ticketAgentRoutes = require("./modules/ticketAgent/routes/ticketAgent.routes");
 const chatAgentRoutes = require("./modules/chatAgent/routes/chatAgent.routes");
 const flowVideoRoutes = require("./modules/flowVideo/routes/flowVideo.routes");
+const publicFlowVideoRoutes = require("./modules/flowVideo/routes/publicFlowVideo.routes");
 
 function createApp() {
   const app = express();
@@ -158,6 +159,7 @@ function createApp() {
   api.use("/public/feedback", publicFeedbackRoutes); // unauthenticated, token-gated
   api.use("/public/live-chat", publicLiveChatRoutes); // unauthenticated, token-gated (widget)
   api.use("/public/pricing", publicPricingRoutes); // unauthenticated, read-only (landing page)
+  api.use("/public/flow-videos", publicFlowVideoRoutes); // unauthenticated, token-gated (a shared video's link)
   api.use("/integrations/companies", integrationClientCompanyRoutes); // server-to-server, unauthenticated
   app.use("/api/v1", api);
 
