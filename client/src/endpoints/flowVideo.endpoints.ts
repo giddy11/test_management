@@ -8,6 +8,7 @@ import type {
   FlowVideo,
   FlowVideoLink,
   FlowVideoLinkAccess,
+  FlowVideoShot,
   FlowVideoSharing,
   FlowVideoTranscript,
   FlowVideoUserFlowResult,
@@ -38,6 +39,12 @@ export const FlowVideoEndpoints = {
   removeUserFlow: (id: string) => wrapCall<null>("DELETE", `/api/v1/flow-videos/${id}/user-flow`),
   updateUserFlow: (id: string, payload: UpdateUserFlowPayload) =>
     wrapCall<FlowVideoUserFlowResult>("PUT", `/api/v1/flow-videos/${id}/user-flow`, payload as unknown as Record<string, unknown>),
+  // The screenshots taken at each click while it was recorded (the extension adds them;
+  // here they can be read, reworded and deleted).
+  shots: (id: string) => wrapCall<FlowVideoShot[]>("GET", `/api/v1/flow-videos/${id}/shots`),
+  updateShot: (id: string, shotId: string, label: string) =>
+    wrapCall<FlowVideoShot>("PATCH", `/api/v1/flow-videos/${id}/shots/${shotId}`, { label }),
+  removeShot: (id: string, shotId: string) => wrapCall<null>("DELETE", `/api/v1/flow-videos/${id}/shots/${shotId}`),
   // The flow as a draft testing guide in the video's project.
   createGuideFromUserFlow: (id: string) => wrapCall<GuideFromUserFlow>("POST", `/api/v1/flow-videos/${id}/testing-guide`),
   create: ({ file, durationSeconds, description, transcript, ...fields }: CreateFlowVideoPayload, onProgress?: (fraction: number) => void) =>

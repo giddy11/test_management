@@ -25,7 +25,7 @@ New in v4:
 - **Run a test case with AI.** In the Runs tab, **🤖 Run with AI** has an AI agent carry out the case on the page in front of you, clicking, typing and choosing like a tester, and say whether it passed. You watch it work, it asks before anything that can't be undone, and you decide whether to save its verdict. See [Running a case with AI](#running-a-case-with-ai).
 - **Responsive layout check.** One click shows the page at 375, 768, 1024 and 1366 px wide, without you resizing the window, and reports which widths have problems: sideways scrolling, elements spilling out of their containers, text cut off or wrapping, buttons that are off-screen, cut off or covered, controls overlapping each other, menus that break and parts of the page that disappear. Each problem is outlined on that width's screenshot and can be filed as a bug like an accessibility rule. See [Responsive layout check](#responsive-layout-check). **It adds the `debugger` permission**, so after updating, Chrome asks people to accept it before it turns the extension back on.
 
-**Status:** v0.3.8, the next upload to both stores. 0.3.4 was published in the Chrome Web Store. It has everything since 0.3.0:
+**Status:** v0.3.9, the next upload to both stores. 0.3.4 was published in the Chrome Web Store. It has everything since 0.3.0:
 - Microsoft Edge (see [Microsoft Edge](#microsoft-edge)).
 - **Run with AI**, which needs the server's `POST /api/v1/ai/browser-test-step` deployed first. It waits up to 3 minutes for each action and shows the wait.
 - The session replay from the moment recording was turned on (surviving page loads, reset when the site is turned off), and response bodies in the browser log.
@@ -39,6 +39,7 @@ New in v4:
 - **New in 0.3.6:** the developer inspector (each request's sent and returned bodies, live, with **Explain this failure**), interaction tracing, and the responsive layout check, which **adds the `debugger` permission**.
 - **New in 0.3.7:** the browser log keeps whole request and response bodies (up to 200,000 characters each, instead of 1,500 to 3,000), so a long list or payload isn't cut to its first few items. Images and other base64 data inside a body are shown as their size, and a response over 5 MB is read from its start instead of skipped. When a tab's log passes about 1 MB of body text, its oldest bodies are cut back to 3,000 characters.
 - **New in 0.3.8:** tickets can be **Paused**. The side panel shows a paused ticket's status as "Paused", and the status list in the extension offers it. Needs the server deployed with migration `1783930000000-AddPausedStatus` first, since an older server rejects the status.
+- **New in 0.3.9:** a flow video can have a **screenshot at every click**, like a step-by-step guide (the **Take a screenshot at every click** box on the *Record a flow video* card). Each click becomes a step beside the video on its Flow Videos page, and on its public link: what was clicked (Click “New project”), a picture of the page with the click marked, and the time in the video. Needs the server deployed with migration `1783970000000-AddFlowVideoShots` first. It asks for access to all sites the first time, since a picture of a page needs it. See [Click screenshots](#click-screenshots-in-a-flow-video).
 
 (Versions 0.4.0–0.4.2 were built while this was in progress but never uploaded; the numbering went back to 0.3.1 so the stores get the next number after 0.3.0.)
 
@@ -214,6 +215,16 @@ People who sign in to ServiceDesk4u with Google have no password to type into th
 
 To lock this to your published extension, set `VITE_CHROME_EXTENSION_IDS` for the web app (its environment variables on Vercel, or `.env` locally; comma-separated ids), then redeploy. The Chrome Web Store and Edge Add-ons give the extension different ids, so list both. The id is the 32 letters shown on `chrome://extensions` or `edge://extensions` with Developer mode on. If it's empty, this button accepts any id, because the extension must have started the flow itself.
 
+## Click screenshots in a flow video
+
+Tick **📸 Take a screenshot at every click** on the *Record a flow video* card before pressing **Start recording**. Chrome asks once for access to all sites (it can't take a picture of a page without it); say no and the video isn't started, so nothing is recorded by surprise. While you record, every click in a page's main frame gets a picture of the tab as it looked when you pressed, a name for what was clicked, and its time in the video. Before saving you see them, and can leave them out; **Save to project** sends them after the video, and they show as numbered steps on the video's page and on its public link, each with the click marked and a time that jumps the video there.
+
+- **What is named.** The words on the button or link, a field's label or placeholder, or the checkbox's label: *Click “New project”*, *Click the “Email” field*, *Tick “Remember me”*. What you type into a field is never read, and is not in the name.
+- **Where it works.** In http and https pages of any tab, in the page's main frame. Not in iframes, in browser pages (`chrome://`, the extension stores) or in other apps, and a click is skipped if its tab isn't the one on screen.
+- **Limits.** Chrome allows two screenshots a second, so clicks closer together than about half a second are thinned (the first few of a burst are kept). A recording keeps 60 and a video 100. Each picture is shrunk to at most 1280 px wide (a few hundred KB).
+- **What leaves the browser.** Pictures stay in this browser until you press **Save to project**, and are then uploaded with the video to everyone on the project (and to anyone with the video's public link, if you share one). They show whatever was on screen at each click, so look through them first. If some fail to upload, the saved card offers to send them again.
+- **Code.** `src/content/clickShot.ts` (on pages only while recording), `src/shared/clickLabel.ts`, `src/background/clickShots.ts` (turns the script on and off by watching the flow video draft, takes and shrinks the pictures one at a time) and `src/shared/clickShotStore.ts` (their own IndexedDB database).
+
 ## What is recorded, and what leaves the browser
 
 Only on sites where you turned recording on (listed under **Settings → Sites being recorded**):
@@ -341,6 +352,7 @@ To publish it:
 | `src/background/logs.ts` | The per-tab log: last 60 console entries, 120 requests, 40 steps, 20 minutes |
 | `src/background/sites.ts` | Sites with recording on; registers the content scripts for them |
 | `src/content/pageHook.ts` | Runs in the page's own world: console, errors, `fetch`/XHR, SPA navigation, the rrweb replay |
+| `src/background/clickShots.ts` | Click screenshots of a flow video: puts `content/clickShot.js` on pages while one records, takes and shrinks a picture per click |
 | `src/content/recorder.ts` | Runs in the isolated world: turns clicks into steps, passes the replay config in and the replay out |
 | `src/report/` | The report page: markup (`annotate.ts`), attachments and replay zip (`attachments.ts`), adding evidence to a reopened bug (`evidence.ts`), the form (`report.ts`) |
 | `src/replay/replay.ts` | `replay.html`: plays a replay from a capture or an attached zip, with what happened alongside |
@@ -436,6 +448,7 @@ Extension pages reach the API from a `chrome-extension://` origin. Hosts in `hos
 - **Notification delay.** Notifications can arrive up to a minute late.
 - **Automated accessibility checks** catch about a third of problems. Keyboard and screen-reader testing are still needed.
 - **The responsive layout check** looks at the page's own document: not inside iframes or shadow DOM, and not at content that only appears after you open, hover or type something. It works by rules of thumb, so some results need a person to judge (wrapping and disappearing parts are often on purpose). Elements are matched across widths by where they sit in the page, so a page that rebuilds itself very differently at each width can show something as disappearing when it only moved. On pages that size things to the screen's height, or load content as you scroll, outlines can be slightly off. It can't run while another tool is debugging the tab, and the browser never lets it check its own pages or the extension stores.
+- **Click screenshots** cover clicks in a page's main frame only (not iframes, keyboard-only steps, or things that happen without a click), at most about two a second.
 - **Flows across sites.** A flow is recorded only on sites with recording on. Steps on another site (a payment page, say) aren't captured.
 - **Sessions and page titles.** Without the "capture any page" permission, the browser hides the address and title of tabs on sites without recording on, so those pages don't appear on the timeline.
 - **"Open bugs on this page"** matches the page address the extension writes into a bug's environment. Bugs filed elsewhere without it aren't found.

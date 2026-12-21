@@ -17,8 +17,22 @@ export interface SiteStatus {
   replaySeconds: number; // how much of it, from the first moment kept to the last (0: none yet)
 }
 
+// A press of the mouse on a page being recorded as a flow video, as
+// content/clickShot.ts reports it. The background takes the picture.
+export interface ClickShotInput {
+  t: number; // when, epoch ms (the clock the video's start is on)
+  x: number; // the pointer in the page's window, CSS pixels
+  y: number;
+  vw: number; // the window's size, so x and y can be told as a fraction of the picture
+  vh: number;
+  label: string; // Click “New project”
+  url: string;
+  title: string;
+}
+
 export type Message =
   | { type: "recorder:event"; event: RecorderEvent }
+  | { type: "clickshot:click"; click: ClickShotInput }
   | { type: "replay:chunk"; chunk: ReplayChunk } // a batch of replay events from the page, to keep for the tab
   | { type: "capture"; tabId?: number; guide?: GuideContext | null; run?: RunContext | null; evidenceFor?: EvidenceTarget | null; fullPage?: boolean }
   | { type: "capture:retake"; captureId: string; fullPage: boolean }
@@ -50,6 +64,7 @@ export type RetakeReply = { ok: true; fullPage: boolean; note?: string } | { ok:
 
 export interface Replies {
   "recorder:event": void;
+  "clickshot:click": { active: boolean }; // false: nothing is being recorded, the page's script can stop
   "replay:chunk": void;
   capture: CaptureReply;
   "capture:retake": RetakeReply;

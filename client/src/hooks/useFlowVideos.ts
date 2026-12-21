@@ -6,6 +6,7 @@ import type {
   AddFlowVideoLinkPayload,
   CreateFlowVideoPayload,
   FlowVideoLinkAccess,
+  FlowVideoShot,
   FlowVideoSharing,
   InviteToFlowVideoPayload,
   MoveFlowVideoPayload,
@@ -71,6 +72,50 @@ export function useFlowVideoUserFlow(id: string | undefined, enabled: boolean) {
       return res.data?.userFlow ?? null
     },
     enabled: Boolean(id) && enabled,
+  })
+}
+
+// The screenshots taken at each click while a video was recorded, in the order they
+// happened (`enabled`: only if the list says it has any).
+export function useFlowVideoShots(id: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: [KEY, "shots", id],
+    queryFn: async () => {
+      const res = await FlowVideoEndpoints.shots(id as string)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      return res.data ?? []
+    },
+    enabled: Boolean(id) && enabled,
+  })
+}
+
+// Rewords what a screenshot's step says.
+export function useUpdateFlowVideoShot() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, shotId, label }: { id: string; shotId: string; label: string }) => {
+      const res = await FlowVideoEndpoints.updateShot(id, shotId, label)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSuccess: (shot, { id }) => {
+      qc.setQueryData<FlowVideoShot[]>([KEY, "shots", id], (list) => list?.map((s) => (s.id === shot.id ? shot : s)))
+    },
+  })
+}
+
+// Deletes one screenshot (the video itself is not touched).
+export function useRemoveFlowVideoShot(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, shotId }: { id: string; shotId: string }) => {
+      const res = await FlowVideoEndpoints.removeShot(id, shotId)
+      if (!res.success) throw new ApiError(res.message, res.statusCode, res.errors)
+    },
+    onSuccess: (_data, { id, shotId }) => {
+      qc.setQueryData<FlowVideoShot[]>([KEY, "shots", id], (list) => list?.filter((s) => s.id !== shotId))
+      return refresh(qc, projectId)
+    },
   })
 }
 

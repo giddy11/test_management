@@ -8,8 +8,11 @@ const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
 const { requireProjectAccess, requirePermission } = require("../../../shared/access/can");
 const { aiRateLimiter } = require("../../../shared/middleware/rateLimiter.middleware");
-const { uploadVideo } = require("../../../shared/middleware/upload.middleware");
+const { uploadVideo, uploadMany } = require("../../../shared/middleware/upload.middleware");
 const {
+  addShotsSchema,
+  shotParamSchema,
+  updateShotSchema,
   listSchema,
   createSchema,
   updateSchema,
@@ -43,6 +46,9 @@ const inviteLimiter = rateLimit({
 
 // The largest video taken, in MB. Cloudinary's free plan stops at 100.
 const MAX_VIDEO_MB = 100;
+// A click screenshot is a JPEG of about 100-300 KB; a few at a time.
+const MAX_SHOT_MB = 2;
+const MAX_SHOTS_PER_REQUEST = 8;
 
 router.get("/", authMiddleware, access, validate(listSchema), FlowVideoController.list);
 // The videos linked to one bug, feature request or ticket (shown on its page).
@@ -74,6 +80,20 @@ router.delete("/:id/user-flow", authMiddleware, access, validate(idParamSchema),
 // The flow as a draft testing guide. Not the sharer's call alone: it adds a guide to the
 // project, so the service asks the guides' own question (can they add to the project?).
 router.post("/:id/testing-guide", authMiddleware, access, validate(idParamSchema), FlowVideoController.createGuideFromUserFlow);
+// The screenshots taken at each click while it was recorded (the browser extension
+// sends them after the video, a few at a time). Anyone on the project reads them;
+// adding, rewording and deleting is the sharer's or the team lead's (the service decides).
+router.get("/:id/shots", authMiddleware, access, validate(idParamSchema), FlowVideoController.shots);
+router.post(
+  "/:id/shots",
+  authMiddleware,
+  access,
+  uploadMany("shots", MAX_SHOTS_PER_REQUEST, MAX_SHOT_MB), // ① parse + validate the pictures
+  validate(addShotsSchema), // ② validate what each shows
+  FlowVideoController.addShots
+);
+router.patch("/:id/shots/:shotId", authMiddleware, access, validate(updateShotSchema), FlowVideoController.updateShot);
+router.delete("/:id/shots/:shotId", authMiddleware, access, validate(shotParamSchema), FlowVideoController.removeShot);
 // Switching a video to another project (it was shared to the wrong one) — needs to
 // manage both projects; the service decides.
 router.post("/:id/move", authMiddleware, access, validate(moveSchema), FlowVideoController.move);

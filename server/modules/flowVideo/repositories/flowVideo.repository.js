@@ -22,7 +22,9 @@ class FlowVideoRepository {
       .addSelect("(SELECT COUNT(*) FROM flow_video_invites i WHERE i.flow_video_id = v.id)", "invite_count")
       // Whether there is a transcript, without sending it with every video.
       .addSelect("(v.transcript IS NOT NULL AND v.transcript <> '')", "has_transcript")
-      .addSelect("(v.user_flow IS NOT NULL)", "has_user_flow");
+      .addSelect("(v.user_flow IS NOT NULL)", "has_user_flow")
+      // How many click screenshots it has (the pictures are fetched when someone opens it).
+      .addSelect("(SELECT COUNT(*) FROM flow_video_shots s WHERE s.flow_video_id = v.id)", "shot_count");
     const rows = await narrow(query).orderBy("v.createdAt", "DESC").getRawAndEntities();
     return rows.entities.map((video, i) => ({
       ...video,
@@ -30,6 +32,7 @@ class FlowVideoRepository {
       inviteCount: Number(rows.raw[i]?.invite_count) || 0,
       hasTranscript: Boolean(rows.raw[i]?.has_transcript),
       hasUserFlow: Boolean(rows.raw[i]?.has_user_flow),
+      shotCount: Number(rows.raw[i]?.shot_count) || 0,
     }));
   }
 

@@ -39,6 +39,8 @@ function toFlowVideoResponse(v) {
     ...(v.hasTranscript !== undefined ? { hasTranscript: v.hasTranscript } : {}),
     // Whether the AI wrote a user flow from it (fetched when someone opens it).
     ...(v.hasUserFlow !== undefined ? { hasUserFlow: v.hasUserFlow } : {}),
+    // How many click screenshots it has (fetched when someone opens it).
+    ...(v.shotCount !== undefined ? { shotCount: v.shotCount } : {}),
     ...(v.links ? { links: v.links.map(toFlowVideoLinkResponse) } : {}),
   };
 }
@@ -62,9 +64,30 @@ function toFlowVideoSharingResponse({ video, invites }, urlFor) {
   };
 }
 
+// One click screenshot, as the video shows it among its steps. x and y are where
+// the pointer was, 0..1 across and down the picture (null when unknown).
+function toFlowVideoShotResponse(s) {
+  return {
+    id: s.id,
+    atMs: s.atMs,
+    url: s.imageUrl,
+    width: s.width,
+    height: s.height,
+    x: s.clickX ?? null,
+    y: s.clickY ?? null,
+    label: s.label ?? "",
+    pageUrl: s.pageUrl ?? null,
+  };
+}
+
+// The same for someone with a share link: not the page it was taken on.
+function toPublicShot(s) {
+  return { id: s.id, atMs: s.atMs, url: s.imageUrl, width: s.width, height: s.height, x: s.clickX ?? null, y: s.clickY ?? null, label: s.label ?? "" };
+}
+
 // What someone with a share link may see: the video to play and who shared it.
 // Nothing that says where it lives (project, page, who else it is linked to).
-function toPublicFlowVideoResponse({ video, sharedBy, transcript, userFlow }) {
+function toPublicFlowVideoResponse({ video, sharedBy, transcript, userFlow, shots }) {
   return {
     title: video.title,
     description: video.description ?? null,
@@ -76,6 +99,8 @@ function toPublicFlowVideoResponse({ video, sharedBy, transcript, userFlow }) {
     // The user flow written from it, if the team made one: the steps, not the notes
     // for the team (see toPublicUserFlow).
     userFlow: toPublicUserFlow(userFlow),
+    // The screenshot taken at each click, if the video was recorded with them.
+    shots: (shots ?? []).map(toPublicShot),
     sharedBy: sharedBy ?? null,
     createdAt: video.createdAt,
   };
@@ -94,6 +119,8 @@ function toFlowVideoUserFlowResponse(userFlow, meta = {}) {
 }
 
 module.exports = {
+  toFlowVideoShotResponse,
+  toPublicShot,
   toFlowVideoUserFlowResponse,
   toFlowVideoResponse,
   toFlowVideoLinkResponse,

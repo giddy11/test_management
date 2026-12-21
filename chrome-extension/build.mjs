@@ -35,6 +35,8 @@ const options = {
     // console and requests), the recorder in the extension's isolated world.
     "content/pageHook": "src/content/pageHook.ts",
     "content/recorder": "src/content/recorder.ts",
+    // On pages only while a flow video is recorded with a screenshot at every click.
+    "content/clickShot": "src/content/clickShot.ts",
   },
   bundle: true,
   format: "iife",

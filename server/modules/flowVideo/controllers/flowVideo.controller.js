@@ -2,7 +2,14 @@
 const { FlowVideoService } = require("../services/flowVideo.service");
 const { ApiResponse } = require("../../../shared/response/apiResponse");
 const { FlowVideoUserFlowService } = require("../services/flowVideoUserFlow.service");
-const { toFlowVideoResponse, toFlowVideoLinkResponse, toFlowVideoTranscriptResponse, toFlowVideoUserFlowResponse } = require("../dto/flowVideo.dto");
+const { FlowVideoShotService } = require("../services/flowVideoShot.service");
+const {
+  toFlowVideoResponse,
+  toFlowVideoLinkResponse,
+  toFlowVideoShotResponse,
+  toFlowVideoTranscriptResponse,
+  toFlowVideoUserFlowResponse,
+} = require("../dto/flowVideo.dto");
 
 class FlowVideoController {
   static async list(req, res, next) {
@@ -78,6 +85,46 @@ class FlowVideoController {
     try {
       const guide = await FlowVideoUserFlowService.Instance.toTestingGuide(req.user, req.validated.params.id);
       res.status(201).json(ApiResponse.ok("Testing guide created", guide));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // The screenshots taken at each click while the video was recorded.
+  static async shots(req, res, next) {
+    try {
+      const shots = await FlowVideoShotService.Instance.list(req.user, req.validated.params.id);
+      res.status(200).json(ApiResponse.ok("Screenshots fetched", shots.map(toFlowVideoShotResponse)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // multipart/form-data: the pictures as "shots" files (req.files, in memory) and what each shows in "meta".
+  static async addShots(req, res, next) {
+    try {
+      const created = await FlowVideoShotService.Instance.add(req.user, req.validated.params.id, req.validated.body.meta, req.files);
+      res.status(201).json(ApiResponse.created("Screenshots added", created.map(toFlowVideoShotResponse)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async updateShot(req, res, next) {
+    try {
+      const { id, shotId } = req.validated.params;
+      const shot = await FlowVideoShotService.Instance.update(req.user, id, shotId, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Screenshot updated", toFlowVideoShotResponse(shot)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async removeShot(req, res, next) {
+    try {
+      const { id, shotId } = req.validated.params;
+      await FlowVideoShotService.Instance.remove(req.user, id, shotId);
+      res.status(200).json(ApiResponse.ok("Screenshot deleted", null));
     } catch (err) {
       next(err);
     }

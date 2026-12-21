@@ -13,6 +13,7 @@
 const crypto = require("crypto");
 const { FlowVideoRepository } = require("../repositories/flowVideo.repository");
 const { FlowVideoInviteRepository } = require("../repositories/flowVideoInvite.repository");
+const { FlowVideoShotRepository } = require("../repositories/flowVideoShot.repository");
 const { FlowVideoService } = require("./flowVideo.service");
 const { AppError } = require("../../../shared/errors/AppError");
 const { ActivityService } = require("../../activity/services/activity.service");
@@ -42,12 +43,14 @@ class FlowVideoShareService {
     videoRepo = FlowVideoRepository.Instance,
     inviteRepo = FlowVideoInviteRepository.Instance,
     videoService = FlowVideoService.Instance,
-    mailer = require("../../../shared/utils/mailer")
+    mailer = require("../../../shared/utils/mailer"),
+    shotRepo = FlowVideoShotRepository.Instance
   ) {
     this.videoRepo = videoRepo;
     this.inviteRepo = inviteRepo;
     this.videoService = videoService;
     this.mailer = mailer;
+    this.shotRepo = shotRepo;
   }
 
   // ── The sharer's side ───────────────────────────────────────────────────────
@@ -165,7 +168,9 @@ class FlowVideoShareService {
     const transcript = await this.videoRepo.findTranscript(video.id);
     // So does the user flow written from it, if there is one (without the team's notes: see the DTO).
     const userFlow = await this.videoRepo.findUserFlow(video.id);
-    return { video, sharedBy, transcript, userFlow };
+    // And the screenshots taken at each click, if it was recorded with them.
+    const shots = await this.shotRepo.findByVideo(video.id);
+    return { video, sharedBy, transcript, userFlow, shots };
   }
 
   // ── Internals ───────────────────────────────────────────────────────────────

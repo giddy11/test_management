@@ -14,6 +14,7 @@ const { FlowVideoLinkRepository } = require("../repositories/flowVideoLink.repos
 const { TicketLinkRepository } = require("../../ticketLink/repositories/ticketLink.repository");
 const { referenceCodeFor } = require("../../ticketLink/dto/ticketLink.dto");
 const { ProjectService } = require("../../project/services/project.service");
+const { FlowVideoShotRepository } = require("../repositories/flowVideoShot.repository");
 const { StorageService } = require("../../../shared/services/storage.service");
 const { AppError } = require("../../../shared/errors/AppError");
 const { PlanLimitsService } = require("../../subscription/services/planLimits.service");
@@ -49,8 +50,12 @@ class FlowVideoService {
     storage = StorageService.Instance,
     planLimits = PlanLimitsService.Instance,
     linkRepo = FlowVideoLinkRepository.Instance,
-    items = TicketLinkRepository.Instance
+    items = TicketLinkRepository.Instance,
+    shotRepo = FlowVideoShotRepository.Instance
   ) {
+    // The click screenshots: their rows go with the video (the foreign key cascades),
+    // so the stored pictures are found here first and deleted after.
+    this.shotRepo = shotRepo;
     this.videoRepo = videoRepo;
     this.projectService = projectService;
     this.storage = storage;
@@ -250,9 +255,21 @@ class FlowVideoService {
 
   async remove(actor, id) {
     const video = await this.findManageable(actor, id);
+    const pictures = await this.shotRepo.publicIdsByVideos([video.id]);
     // Storage first, then the row: a failed delete leaves the video listed to try again.
     await this.storage.deleteVideo(video.filePublicId);
     await this.videoRepo.delete(video.id);
+    await this.deletePictures(pictures);
+  }
+
+  // The click screenshots' stored pictures. After the rows are gone, so a failure
+  // can't leave a video listed without its pictures: it leaves pictures nobody lists.
+  async deletePictures(publicIds) {
+    for (let i = 0; i < publicIds.length; i += STORAGE_BATCH) {
+      const results = await Promise.allSettled(publicIds.slice(i, i + STORAGE_BATCH).map((id) => this.storage.deleteImage(id)));
+      const lost = results.filter((r) => r.status === "rejected").length;
+      if (lost) console.error(`[flow-video] ${lost} click screenshot(s) couldn't be deleted from storage`);
+    }
   }
 
   // Deletes several of one project's videos at once. Each goes by the rule for one:
@@ -273,7 +290,9 @@ class FlowVideoService {
       const results = await Promise.allSettled(batch.map((v) => this.storage.deleteVideo(v.filePublicId)));
       results.forEach((r, n) => r.status === "fulfilled" && gone.push(batch[n]));
     }
+    const pictures = await this.shotRepo.publicIdsByVideos(gone.map((v) => v.id));
     await this.videoRepo.deleteMany(gone.map((v) => v.id));
+    await this.deletePictures(pictures);
 
     if (gone.length) {
       ActivityService.Instance.log(actor, {

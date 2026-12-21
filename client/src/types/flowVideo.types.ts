@@ -40,7 +40,31 @@ export interface FlowVideo {
   // Whether the AI wrote a user flow from the transcript (read with
   // useFlowVideoUserFlow). On the project's list only.
   hasUserFlow?: boolean
+  // How many click screenshots it has (the extension takes one at every click while
+  // recording; read with useFlowVideoShots). On the project's list only.
+  shotCount?: number
 }
+
+// A screenshot taken at one click while the video was recorded: a step of the
+// click-by-click guide beside it. `x`/`y` are where the pointer was, as a fraction of
+// the picture (0..1), or null when unknown.
+export interface FlowVideoShot {
+  id: string
+  // Milliseconds into the video where the click happened.
+  atMs: number
+  url: string
+  width: number
+  height: number
+  x: number | null
+  y: number | null
+  // What was clicked, in words: Click “New project”. A person can reword it.
+  label: string
+  // The page it was taken on (address only, no query string).
+  pageUrl: string | null
+}
+
+// As someone with a share link sees it: without the page address.
+export type PublicFlowVideoShot = Omit<FlowVideoShot, "pageUrl">
 
 // One step of a user flow.
 export interface UserFlowStep {
@@ -138,6 +162,8 @@ export interface PublicFlowVideo {
   transcript: string | null
   // The user flow written from it, when the team made one.
   userFlow: PublicUserFlow | null
+  // The click screenshots, in the order they happened (empty when it has none).
+  shots: PublicFlowVideoShot[]
   sharedBy: string | null
   createdAt: string
 }

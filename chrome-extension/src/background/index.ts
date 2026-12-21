@@ -12,6 +12,8 @@ import { scanAccessibility } from "./a11y";
 import { refreshBadge } from "./badge";
 import { checkLayout, layoutTabActivated, layoutTabClosed, recheckLayout, showAtWidth } from "./layoutCheck";
 import { capture, retake } from "./capture";
+import { clickShotClicked, clickShotsStartup, syncClickShots } from "./clickShots";
+import { onDraftChange } from "../shared/flowVideoDraft";
 import { handleExternal, startWebSignIn } from "./connect";
 import { TIMEBOX_ALARM, addNote, discardSession, endSession, manualShot, sessionPageLoaded, sessionRecorderEvent, sessionWindowClosed, startSession, timeboxReached } from "./explore";
 import { addFlowCheck, discardFlow, flowEvent, flowTabClosed, isRecordingFlow, startFlow, stopFlow } from "./flow";
@@ -58,9 +60,14 @@ async function setUp(): Promise<void> {
   await chrome.alarms.create(BADGE_ALARM, { periodInMinutes: 5 });
   await chrome.alarms.create(NOTIFY_ALARM, { periodInMinutes: 1 });
   await syncContentScripts().catch(() => undefined);
+  await clickShotsStartup().catch(() => undefined);
   await refreshBadge();
   await pollNotifications();
 }
+
+// The flow video being recorded: the page script that takes a screenshot at each
+// click is on only while it is (background/clickShots.ts).
+onDraftChange((draft) => void syncClickShots(draft));
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === BADGE_ALARM) void refreshBadge();
@@ -171,6 +178,8 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
         void sessionRecorderEvent(sender.tab, message.event);
       }
       return;
+    case "clickshot:click":
+      return clickShotClicked(sender, message.click);
     case "replay:chunk":
       // A page still open from before its site was turned off sends these too.
       if (sender.tab?.id !== undefined && (await isRecordingNow(sender.tab.url))) {

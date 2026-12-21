@@ -138,8 +138,46 @@ const updateUserFlowSchema = z.object({
   }),
 });
 
+// What each picture in an upload shows, as a JSON list in the "meta" field (the
+// pictures themselves are the "shots" files, in the same order): when in the video,
+// where the pointer was (0..1 across and down the picture), what was clicked.
+const MAX_SHOTS_PER_REQUEST = 8;
+const shotMeta = z.object({
+  atMs: z.number().int().min(0).max(86_400_000),
+  x: z.number().min(0).max(1).nullable().optional(),
+  y: z.number().min(0).max(1).nullable().optional(),
+  label: z.string().trim().max(200).default(""),
+  pageUrl: z.string().trim().max(2000).optional(),
+});
+const addShotsSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({
+    meta: z
+      .string()
+      .transform((text, ctx) => {
+        try {
+          return JSON.parse(text);
+        } catch {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "meta must be a JSON list" });
+          return z.NEVER;
+        }
+      })
+      .pipe(z.array(shotMeta).min(1).max(MAX_SHOTS_PER_REQUEST)),
+  }),
+});
+const shotParamSchema = z.object({
+  params: z.object({ id: z.string().uuid(), shotId: z.string().uuid() }),
+});
+const updateShotSchema = z.object({
+  params: z.object({ id: z.string().uuid(), shotId: z.string().uuid() }),
+  body: z.object({ label: z.string().trim().max(200) }),
+});
+
 module.exports = {
   TRANSCRIPT_MAX,
+  addShotsSchema,
+  shotParamSchema,
+  updateShotSchema,
   updateUserFlowSchema,
   shareParamSchema,
   setLinkAccessSchema,

@@ -11,6 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Logo } from "@/components/shared/Logo"
 import { SPEEDS, clock, mp4Url, posterUrl } from "@/components/flowVideos/media"
 import { NotesTabs, type NotesTab } from "@/components/flowVideos/NotesTabs"
+import { NOTES_ORDER } from "@/components/flowVideos/notesOrder"
+import { ShotStepsPanel } from "@/components/flowVideos/ShotSteps"
 import { TranscriptPanel } from "@/components/flowVideos/TranscriptPanel"
 import { UserFlowBody } from "@/components/flowVideos/UserFlowBody"
 import { seekTo, useVideoTime } from "@/components/flowVideos/videoClock"
@@ -45,14 +47,20 @@ function useKeepPrivate(title: string) {
   }, [title])
 }
 
-// What the video says and the steps written from it, one at a time behind a switcher
-// when there are both (the steps first), each in a box that scrolls by itself. The
-// notes the team keeps about the steps never reach this page.
+// What the video says, the steps written from it and the screenshots taken at each
+// click, one at a time behind a switcher when there is more than one (the steps first),
+// each in a box that scrolls by itself. The notes the team keeps about the steps never
+// reach this page.
 function PublicNotes({ video, current, onSeek }: { video: PublicFlowVideo; current: number; onSeek: (seconds: number) => void }) {
-  const [tab, setTab] = useState<NotesTab>(video.userFlow ? "flow" : "transcript")
-  const both = Boolean(video.userFlow && video.transcript)
-  const shown: NotesTab = both ? tab : video.userFlow ? "flow" : "transcript"
-  const switcher = both ? <NotesTabs value={shown} onChange={setTab} /> : undefined
+  const has: Record<NotesTab, boolean> = { flow: Boolean(video.userFlow), shots: video.shots.length > 0, transcript: Boolean(video.transcript) }
+  const tabs = NOTES_ORDER.filter((t) => has[t])
+  const [tab, setTab] = useState<NotesTab>(tabs[0] ?? "transcript")
+  const shown: NotesTab = tabs.includes(tab) ? tab : (tabs[0] ?? "transcript")
+  const switcher = tabs.length > 1 ? <NotesTabs tabs={tabs} value={shown} onChange={setTab} /> : undefined
+
+  if (shown === "shots" && video.shots.length) {
+    return <ShotStepsPanel shots={video.shots} current={current} onSeek={onSeek} heading={switcher} className="bg-background" />
+  }
 
   if (shown === "flow" && video.userFlow) {
     return (
@@ -100,7 +108,7 @@ export default function PublicFlowVideoPage() {
   const busy = Boolean(error) && status === 429
   const mp4 = video ? mp4Url(video.fileUrl) : null
   // With a user flow or a transcript, a wide screen puts it beside the video, so following the steps while watching needs no scrolling.
-  const hasNotes = Boolean(video?.userFlow || video?.transcript)
+  const hasNotes = Boolean(video?.userFlow || video?.transcript || video?.shots?.length)
   const width = hasNotes ? "max-w-4xl lg:max-w-6xl" : "max-w-4xl"
 
   const meta = video

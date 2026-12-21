@@ -13,9 +13,11 @@
 // and what's being made is the shared draft (shared/flowVideoDraft.ts), so
 // closing the panel loses nothing: it shows where things are when reopened.
 import { BROWSER } from "../shared/browser";
-import { type Client, MAX_FLOW_VIDEO_MB, errorText } from "../shared/api";
+import { type Client, MAX_FLOW_VIDEO_MB, MAX_SHOTS_PER_UPLOAD, errorText } from "../shared/api";
+import { countShots, deleteShot, deleteShots, listShots } from "../shared/clickShotStore";
 import { clear, h, openTab } from "../shared/dom";
 import { type FlowVideoDraft, getDraft, onDraftChange, recorderOpen, setDraft, updateDraft } from "../shared/flowVideoDraft";
+import { requestScreenshotAccess } from "../shared/recordEverywhere";
 import { endpoints } from "../shared/settings";
 import type { Project } from "../shared/types";
 import { deleteVideo, recordingSeconds, videoFile, videoMeta } from "../shared/videoStore";
@@ -30,6 +32,31 @@ interface Saved {
   title: string;
   projectName: string;
   link: string;
+  // Click screenshots that didn't go up with the video, kept in the browser to try again.
+  shots?: { videoId: string; draftId: string; left: number; error: string };
+}
+
+// Sends the click screenshots of a recording to the video that was saved, a few
+// at a time. Each one that arrives is dropped from the browser, so trying again
+// sends only what is left.
+async function sendShots(client: Client, videoId: string, draftId: string, progress?: (sent: number, total: number) => void): Promise<{ left: number; error: string }> {
+  const shots = await listShots(draftId);
+  let sent = 0;
+  for (let i = 0; i < shots.length; i += MAX_SHOTS_PER_UPLOAD) {
+    const batch = shots.slice(i, i + MAX_SHOTS_PER_UPLOAD);
+    try {
+      await client.uploadFlowVideoShots(
+        videoId,
+        batch.map((s) => ({ blob: s.blob, atMs: s.atMs, x: s.x, y: s.y, label: s.label, pageUrl: s.pageUrl }))
+      );
+    } catch (e) {
+      return { left: shots.length - sent, error: errorText(e) };
+    }
+    await Promise.all(batch.map((s) => deleteShot(s.id).catch(() => undefined)));
+    sent += batch.length;
+    progress?.(sent, shots.length);
+  }
+  return { left: 0, error: "" };
 }
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, "0")}`;
@@ -40,6 +67,7 @@ let saved: Saved | null = null;
 let startTitle = "";
 let wantVoice = true;
 let wantTabSound = false;
+let wantShots = false;
 
 // One repaint at a time, whichever card is mounted; the listeners are added once.
 let repaint: (() => void) | null = null;
@@ -101,6 +129,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
       const meta = await videoMeta(draft.id).catch(() => null);
       const rec = meta?.recordings.find((r) => r.chunks > 0);
       if (rec) return paintReview(draft, rec);
+      await deleteShots(draft.id).catch(() => undefined);
       await setDraft(null); // nothing was recorded (the tab was closed before)
     }
     if (saved) return paintSaved(saved);
@@ -121,6 +150,8 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
     const tabSound = h("input", { type: "checkbox", checked: wantTabSound });
     voice.addEventListener("change", () => (wantVoice = voice.checked));
     tabSound.addEventListener("change", () => (wantTabSound = tabSound.checked));
+    const shots = h("input", { type: "checkbox", checked: wantShots });
+    shots.addEventListener("change", () => (wantShots = shots.checked));
 
     const button: HTMLButtonElement = h("button", { class: "primary block" }, "🔴 Start recording");
     button.addEventListener("click", async () => {
@@ -130,6 +161,12 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
         return void status.append(h("div", { class: "notice warn" }, "First say what the video will show."));
       }
       button.disabled = true;
+      // Pictures of other tabs need access to all sites. Chrome only asks from a
+      // click, so this comes first, before anything else is awaited.
+      if (shots.checked && !(await requestScreenshotAccess())) {
+        button.disabled = false;
+        return void status.append(h("div", { class: "notice warn" }, `Click screenshots need access to all sites, and it wasn't given. Allow it when ${BROWSER} asks, or untick “Take a screenshot at every click”.`));
+      }
       const tab = await activeTab();
       const draft: Draft = {
         id: `${ID_PREFIX}${crypto.randomUUID()}`,
@@ -138,6 +175,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
         pageUrl: /^https?:/.test(tab?.url ?? "") ? tab!.url!.slice(0, 500) : undefined,
         wantVoice: voice.checked,
         wantTabSound: tabSound.checked,
+        wantShots: shots.checked,
         state: "waiting",
         createdAt: Date.now(),
         appTabId: tab?.id,
@@ -181,6 +219,16 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
         h("label", { class: "choice small" }, tabSound, "🔊 Include the tab's sound"),
         h("div", { class: "muted small", style: "margin-left:24px" }, "For apps that play sounds. In the picker, tick “Share tab audio”.")
       ),
+      h(
+        "div",
+        {},
+        h("label", { class: "choice small" }, shots, "📸 Take a screenshot at every click"),
+        h(
+          "div",
+          { class: "muted small", style: "margin-left:24px" },
+          "Like a step-by-step guide: each click becomes a step with a picture of the page, shown beside the video. It needs access to all sites (asked the first time). You can look through the pictures before you save."
+        )
+      ),
       button,
       h("div", { class: "muted small" }, "A recording tab opens next to your app. It records, so you can close this panel while you work."),
       status
@@ -219,7 +267,15 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
 
   function paintRecording(d: Draft, startedAt: number): void {
     const time = h("strong", { style: "font-variant-numeric:tabular-nums" });
-    const update = () => (time.textContent = clock((Date.now() - startedAt) / 1000));
+    const shotsLine = h("div", { class: "muted small" });
+    const update = () => {
+      time.textContent = clock((Date.now() - startedAt) / 1000);
+      if (!d.wantShots) return;
+      void countShots(d.id).then(
+        (n) => (shotsLine.textContent = n ? `📸 ${n} click screenshot${n === 1 ? "" : "s"} so far` : "📸 A screenshot is taken at every click"),
+        () => undefined
+      );
+    };
     update();
     tick = setInterval(update, 1000);
     const stop: HTMLButtonElement = h("button", { class: "primary block", disabled: Boolean(d.stopRequested) }, d.stopRequested ? "Saving…" : "■ Stop recording");
@@ -238,6 +294,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
         `Recording in its own tab. Do the steps in your app${d.voice ? ", saying what you're doing" : ""}. You can close this panel; press Stop here (or in the recording tab) when you're done.`
       ),
       h("div", { class: "muted small" }, d.voice ? "🎙 Your voice is being recorded" : d.tabSound ? "🔊 Recording the tab's sound" : "🔇 No sound is being recorded"),
+      d.wantShots ? shotsLine : null,
       d.note ? h("div", { class: "notice warn" }, d.note) : null,
       stop,
       h("button", { class: "link small", onclick: () => goToRecorder(d) }, "Go to the recording tab")
@@ -278,6 +335,39 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
       }
     });
 
+    // The click screenshots, if it was recorded with them: counted, and the
+    // tester can leave them out.
+    const shotsBox = h("div");
+    let includeShots = true;
+    let shotCount = 0;
+    if (draft.wantShots) {
+      void listShots(draft.id).then(
+        (list) => {
+          shotCount = list.length;
+          if (!list.length) {
+            return shotsBox.replaceChildren(h("div", { class: "muted small" }, "📸 No click screenshots were taken (clicks in other tabs, in frames or too quickly after each other aren't)."));
+          }
+          const include = h("input", { type: "checkbox", checked: true });
+          include.addEventListener("change", () => (includeShots = include.checked));
+          shotsBox.replaceChildren(
+            h("label", { class: "choice small" }, include, `📸 Save the ${list.length} click screenshot${list.length === 1 ? "" : "s"} with it`),
+            h("div", { class: "muted small", style: "margin-left:24px" }, "Each is a step beside the video. They show what was on screen: untick this if any show something private."),
+            h(
+              "div",
+              { class: "row", style: "gap:4px;overflow-x:auto;margin-left:24px" },
+              list.slice(0, 12).map((s) => {
+                const img = h("img", { alt: s.label, title: s.label, style: "height:44px;border-radius:4px;border:1px solid var(--border);flex:none" });
+                img.src = URL.createObjectURL(s.blob);
+                img.addEventListener("load", () => URL.revokeObjectURL(img.src), { once: true });
+                return img;
+              })
+            )
+          );
+        },
+        () => undefined
+      );
+    }
+
     const status = h("div");
     const save: HTMLButtonElement = h("button", { class: "primary block", disabled: tooBig }, tooBig ? "Too large to save" : "✅ Save to project");
     save.addEventListener("click", async () => {
@@ -303,6 +393,16 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
           projectName: projects.find((p) => p.id === projectId)?.name ?? "the project",
           link: `${appUrl}/projects/${projectId}?tab=flow-videos&video=${created.id}`,
         };
+        // The video is saved. Now its click screenshots; if some don't go, they
+        // stay in the browser and the saved card offers to send them again.
+        if (draft.wantShots && shotCount) {
+          if (includeShots) {
+            const result = await sendShots(client, created.id, draft.id, (sent, total) => (save.textContent = `Saving the screenshots… ${sent}/${total}`));
+            if (result.left) saved.shots = { videoId: created.id, draftId: draft.id, ...result };
+          } else {
+            await deleteShots(draft.id).catch(() => undefined);
+          }
+        }
         await deleteVideo(draft.id).catch(() => undefined);
         await setDraft(null);
         void paint();
@@ -322,6 +422,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
     };
     const throwAway = async (andRecordAgain: boolean) => {
       if (andRecordAgain) startTitle = title.value;
+      await deleteShots(draft.id).catch(() => undefined);
       await deleteVideo(draft.id).catch(() => undefined);
       await setDraft(null);
       void paint();
@@ -344,6 +445,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
       tooBig
         ? h("div", { class: "notice warn" }, `This video is ${megabytes(rec.bytes)}; a project takes up to ${MAX_FLOW_VIDEO_MB} MB (about 13 minutes). Record a shorter one, or download it.`)
         : h("div", { class: "muted small" }, "Everyone on the project can watch it. Check it doesn't show anything private."),
+      shotsBox,
       save,
       status,
       h(
@@ -362,6 +464,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
       box,
       h("strong", {}, "🎬 Record a flow video"),
       h("div", { class: "notice ok" }, `✅ “${s.title}” is saved to ${s.projectName}. Your team can watch it in the project's Flow Videos tab.`),
+      s.shots ? unsentShots(s, s.shots) : null,
       h(
         "div",
         { class: "row" },
@@ -371,6 +474,8 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
           {
             class: "grow primary",
             onclick: () => {
+              // Pictures that never went up are let go with the card.
+              if (s.shots) void deleteShots(s.shots.draftId).catch(() => undefined);
               saved = null;
               void paint();
             },
@@ -378,6 +483,32 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
           "🔴 Record another"
         )
       )
+    );
+  }
+
+  // The click screenshots that didn't go up with the video, with a way to send them again.
+  function unsentShots(s: Saved, left: NonNullable<Saved["shots"]>): HTMLElement {
+    const status = h("div");
+    const retry: HTMLButtonElement = h("button", { class: "small" }, "Try the screenshots again");
+    retry.addEventListener("click", async () => {
+      retry.disabled = true;
+      clear(status);
+      const result = await sendShots(client, left.videoId, left.draftId, (sent, total) => (retry.textContent = `Sending… ${sent}/${total}`));
+      if (result.left) {
+        s.shots = { ...left, ...result };
+        retry.disabled = false;
+        retry.textContent = "Try the screenshots again";
+        return void status.append(h("div", { class: "notice bad small" }, `${result.left} still didn't go: ${result.error}`));
+      }
+      delete s.shots;
+      void paint();
+    });
+    return h(
+      "div",
+      { class: "stack" },
+      h("div", { class: "notice warn" }, `The video is saved, but ${left.left} click screenshot${left.left === 1 ? "" : "s"} didn't upload: ${left.error} They're kept in this browser until you record another video.`),
+      retry,
+      status
     );
   }
 

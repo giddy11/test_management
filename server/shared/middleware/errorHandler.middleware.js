@@ -23,6 +23,11 @@ function globalErrorHandler(err, req, res, next) {
     return res.status(413).json(ApiResponse.error("File too large", 413));
   }
 
+  // Too many files, or a file under a field the route doesn't take: the sender's mistake, not ours.
+  if (err && (err.code === "LIMIT_FILE_COUNT" || err.code === "LIMIT_UNEXPECTED_FILE")) {
+    return res.status(422).json(ApiResponse.error("Too many files in one request", 422));
+  }
+
   // Never expose internal error details to the client.
   console.error("[Unhandled Error]", err);
   res.status(500).json(ApiResponse.error("Internal server error", 500));

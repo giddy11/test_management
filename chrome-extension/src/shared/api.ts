@@ -82,6 +82,19 @@ const BROWSER_STEP_TIMEOUT_MS = 180_000;
 // server/modules/flowVideo/routes/flowVideo.routes.js).
 export const MAX_FLOW_VIDEO_MB = 100;
 
+// The most pictures one upload carries (MAX_SHOTS_PER_REQUEST in
+// server/modules/flowVideo/routes/flowVideo.routes.js).
+export const MAX_SHOTS_PER_UPLOAD = 8;
+
+export interface FlowVideoShotUpload {
+  blob: Blob; // a JPEG
+  atMs: number; // from the start of the video
+  x: number | null; // where the pointer was, as a fraction of the picture
+  y: number | null;
+  label: string;
+  pageUrl?: string;
+}
+
 export interface ShareFlowVideoFields {
   projectId: string;
   title: string;
@@ -298,6 +311,28 @@ export class Client {
       }
       if (e instanceof ApiError && e.status === 413) throw new ApiError(`The video is larger than the ${MAX_FLOW_VIDEO_MB} MB ServiceDesk4u takes. Download it instead, or record a shorter one.`, 413);
       if (e instanceof ApiError && e.status === 0 && e.message === TOO_LONG) throw new ApiError("Sending the video took too long. Check your connection and try again.", 0);
+      throw e;
+    }
+  }
+
+  // The screenshots taken at each click of a flow video, added to it once it is
+  // saved. One request takes at most MAX_SHOTS_PER_UPLOAD (the server's limit);
+  // their details travel as one JSON list in the same order as the pictures.
+  async uploadFlowVideoShots(videoId: string, shots: FlowVideoShotUpload[]): Promise<void> {
+    if (!shots.length) return;
+    const form = new FormData();
+    form.append(
+      "meta",
+      JSON.stringify(shots.map((s) => ({ atMs: s.atMs, x: s.x ?? undefined, y: s.y ?? undefined, label: s.label, pageUrl: s.pageUrl })))
+    );
+    shots.forEach((s, i) => form.append("shots", new Blob([s.blob], { type: "image/jpeg" }), `step-${i + 1}.jpg`));
+    try {
+      await this.call("POST", `/api/v1/flow-videos/${videoId}/shots`, form, 5 * 60_000);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404 && e.message.startsWith("Route not found")) {
+        throw new ApiError("This ServiceDesk4u server doesn't take click screenshots yet: update it and run its database migrations.", 404);
+      }
+      if (e instanceof ApiError && e.status === 0 && e.message === TOO_LONG) throw new ApiError("Sending the screenshots took too long. Check your connection and try again.", 0);
       throw e;
     }
   }

@@ -19,6 +19,7 @@ export interface FlowVideoDraft {
   pageUrl?: string;
   wantVoice: boolean;
   wantTabSound: boolean;
+  wantShots?: boolean; // a screenshot at every click (background/clickShots.ts)
   state: "waiting" | "recording" | "done";
   createdAt?: number;
   appTabId?: number; // the tab the tester started from, to go back to

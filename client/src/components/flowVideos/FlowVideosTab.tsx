@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom"
 import {
   ArrowLeft,
   ArrowRightLeft,
+  Camera,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
@@ -417,6 +418,7 @@ function VideoCard({
 }
 
 function CardButton({ video, isNew, onOpen, linkCount, selected }: { video: FlowVideo; isNew: boolean; onOpen: () => void; linkCount: number; selected: boolean }) {
+  const shotCount = video.shotCount ?? 0
   // Says who outside the organisation can watch it (the card is the only place the gallery shows it).
   const sharedOutside =
     video.shareAccess === "anyone"
@@ -441,8 +443,17 @@ function CardButton({ video, isNew, onOpen, linkCount, selected }: { video: Flow
         {isNew && (
           <span className="absolute left-2 top-2 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground" data-cy="flow-video-new-badge">New</span>
         )}
-        {(linkCount > 0 || sharedOutside) && (
+        {(linkCount > 0 || sharedOutside || shotCount > 0) && (
           <div className="absolute bottom-2 left-2 flex items-center gap-1">
+            {shotCount > 0 && (
+              <span
+                className="flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white"
+                title={`${shotCount} click screenshot${shotCount === 1 ? "" : "s"}`}
+                data-cy="flow-video-shot-count"
+              >
+                <Camera className="size-3" /> {shotCount}
+              </span>
+            )}
             {linkCount > 0 && (
               <span
                 className="flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white"

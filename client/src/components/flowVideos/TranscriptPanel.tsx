@@ -6,6 +6,8 @@ import { activeLine, parseTranscript, stamp } from "@/lib/transcript"
 import { cn } from "@/lib/utils"
 import type { FlowVideo } from "@/types/flowVideo.types"
 import { NotesTabs, type NotesTab } from "./NotesTabs"
+import { NOTES_ORDER } from "./notesOrder"
+import { VideoShots } from "./ShotSteps"
 import { useCanChangeVideo } from "./useCanChangeVideo"
 import { GenerateUserFlow, UserFlowPanel } from "./UserFlowPanel"
 import { seekTo, useVideoTime } from "./videoClock"
@@ -95,28 +97,35 @@ export function TranscriptPanel({
   )
 }
 
-// What a video says and the user flow written from it, loaded when it has them:
-// nothing at all when it has neither. `player` is the video they belong to, so a
-// line or a step can seek it. When it has both, a switcher shows ONE of them at a time
-// (each scrolls inside its own box), so the page stays short. Under the transcript, the
-// person who may change the video gets "Generate user flow" until there is one; the
-// flow is then shown first.
+// What a video comes with, loaded when it has it: what is said in it (the transcript),
+// the user flow written from that, and the screenshots taken at each click while it was
+// recorded; nothing at all when it has none of them. `player` is the video they belong
+// to, so a line or a step can seek it. When it has more than one, a switcher shows ONE
+// of them at a time (each scrolls inside its own box), so the page stays short. Under
+// the transcript, the person who may change the video gets "Generate user flow" until
+// there is one; the flow is then shown first.
 export function FlowVideoTranscript({ video, player, className }: { video: FlowVideo; player: RefObject<HTMLVideoElement | null>; className?: string }) {
   const { data: text } = useFlowVideoTranscript(video.id, Boolean(video.hasTranscript))
   const time = useVideoTime(player, video.id)
   const canChange = useCanChangeVideo(video)
-  const hasTranscript = Boolean(video.hasTranscript && text)
-  const hasFlow = Boolean(video.hasUserFlow)
-  const [tab, setTab] = useState<NotesTab>(hasFlow ? "flow" : "transcript")
+  const has: Record<NotesTab, boolean> = {
+    flow: Boolean(video.hasUserFlow),
+    shots: Boolean(video.shotCount),
+    transcript: Boolean(video.hasTranscript && text),
+  }
+  const tabs = NOTES_ORDER.filter((t) => has[t])
+  const hasFlow = has.flow
+  const first: NotesTab = hasFlow ? "flow" : has.shots ? "shots" : "transcript"
+  const [tab, setTab] = useState<NotesTab>(first)
 
   // A flow that has just been written takes the view, and a different video starts over.
   useEffect(() => {
-    setTab(hasFlow ? "flow" : "transcript")
-  }, [video.id, hasFlow])
+    setTab(first)
+  }, [video.id, first])
 
-  if (!hasTranscript && !hasFlow) return null
-  const shown: NotesTab = hasTranscript && hasFlow ? tab : hasFlow ? "flow" : "transcript"
-  const switcher = hasTranscript && hasFlow ? <NotesTabs value={shown} onChange={setTab} /> : undefined
+  if (!tabs.length) return null
+  const shown: NotesTab = tabs.includes(tab) ? tab : (tabs[0] as NotesTab)
+  const switcher = tabs.length > 1 ? <NotesTabs tabs={tabs} value={shown} onChange={setTab} /> : undefined
   const seek = (seconds: number) => seekTo(player, seconds)
   return (
     <div className={className}>
@@ -124,6 +133,7 @@ export function FlowVideoTranscript({ video, player, className }: { video: FlowV
         <TranscriptPanel text={text} current={time} onSeek={seek} heading={switcher} footer={canChange && !hasFlow ? <GenerateUserFlow video={video} /> : null} />
       )}
       {shown === "flow" && <UserFlowPanel key={video.id} video={video} canChange={canChange} current={time} onSeek={seek} heading={switcher} />}
+      {shown === "shots" && <VideoShots key={video.id} video={video} current={time} onSeek={seek} heading={switcher} />}
     </div>
   )
 }
