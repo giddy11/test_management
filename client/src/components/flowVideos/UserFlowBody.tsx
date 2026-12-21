@@ -1,8 +1,14 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Play } from "lucide-react"
+import { shotsByStep } from "@/lib/shots"
 import { stamp } from "@/lib/transcript"
 import { activeStep, type UserFlowContent } from "@/lib/userFlow"
 import { cn } from "@/lib/utils"
+import type { PublicFlowVideoShot } from "@/types/flowVideo.types"
+import { Lightbox, ShotThumb } from "./ShotSteps"
+
+// How many small pictures a step shows before "+N".
+const THUMBS = 3
 
 const HEADING = "mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
 
@@ -11,9 +17,13 @@ const HEADING = "mb-1 text-xs font-semibold uppercase tracking-wide text-muted-f
 // opened from a share link (without). A step with a time can be pressed to jump there
 // (`onSeek`), and the step being shown now (`current`, the player's time) is marked
 // and kept in view inside the scrolling box around it (the nearest `data-scroll-box`).
-export function UserFlowBody({ flow, current = 0, onSeek }: { flow: UserFlowContent; current?: number; onSeek?: (seconds: number) => void }) {
+// `shots`, when the video has click screenshots, put the ones taken during each step under
+// it, small, to be opened full size.
+export function UserFlowBody({ flow, current = 0, onSeek, shots }: { flow: UserFlowContent; current?: number; onSeek?: (seconds: number) => void; shots?: PublicFlowVideoShot[] }) {
   const active = onSeek ? activeStep(flow.steps, current) : -1
   const root = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState<number | null>(null)
+  const pictures = useMemo(() => shotsByStep(flow.steps, shots ?? []), [flow.steps, shots])
 
   useEffect(() => {
     const step = active >= 0 ? root.current?.querySelectorAll("ol > li")[active] : undefined
@@ -61,6 +71,16 @@ export function UserFlowBody({ flow, current = 0, onSeek }: { flow: UserFlowCont
                     <span className="font-medium text-foreground">You should see:</span> {step.expected}
                   </p>
                 )}
+                {shots && pictures[i] && pictures[i].length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1" data-cy="flow-video-step-thumbs">
+                    {pictures[i].slice(0, THUMBS).map((n, k, shown) => {
+                      const hidden = pictures[i]!.length - THUMBS
+                      // The last small picture carries the "+N" for the ones not shown.
+                      const more = k === shown.length - 1 && hidden > 0 ? hidden : undefined
+                      return <ShotThumb key={n} shot={shots[n]!} more={more} onOpen={() => setOpen(n)} />
+                    })}
+                  </div>
+                )}
               </div>
               {at !== null && onSeek && (
                 <button
@@ -98,6 +118,7 @@ export function UserFlowBody({ flow, current = 0, onSeek }: { flow: UserFlowCont
           </ul>
         </div>
       )}
+      {shots && shots.length > 0 && <Lightbox shots={shots} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
     </div>
   )
 }

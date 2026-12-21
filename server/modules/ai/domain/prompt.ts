@@ -77,6 +77,8 @@ export const PROMPT_TAGS = [
   // A user flow from a flow video's transcript
   "video",
   "transcript",
+  // ...and the clicks recorded beside it (the extension's click screenshots)
+  "clicks",
 ] as const;
 
 const TAG_PATTERN = new RegExp(`<\\/?(${PROMPT_TAGS.join("|")})\\b`, "gi");

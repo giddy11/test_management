@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { Camera, Check, ChevronLeft, ChevronRight, Pencil, Play, Trash2, X } from "lucide-react"
+import { Camera, Check, ChevronLeft, ChevronRight, Copy, Loader2, Pencil, Play, Trash2, X } from "lucide-react"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useFlowVideoShots, useRemoveFlowVideoShot, useUpdateFlowVideoShot } from "@/hooks/useFlowVideos"
-import { activeShot } from "@/lib/shots"
+import { copyRich } from "@/lib/clipboard"
+import { activeShot, markedPictures, shotGuideHtml, shotGuideText } from "@/lib/shots"
 import { stamp } from "@/lib/transcript"
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
@@ -15,33 +16,53 @@ import { useCanChangeVideo } from "./useCanChangeVideo"
 
 // Where the click was, drawn over the picture: a ring with a dot, placed by the
 // fractions the extension stored (so it stays right at any size).
-function ClickMarker({ x, y, large }: { x: number; y: number; large?: boolean }) {
+type PictureSize = "sm" | "md" | "lg"
+
+function ClickMarker({ x, y, size }: { x: number; y: number; size: PictureSize }) {
   return (
     <span
       aria-hidden
       className={cn(
-        "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-rose-500 bg-rose-500/25 shadow-[0_0_0_2px_rgba(255,255,255,0.85)]",
-        large ? "size-10" : "size-7"
+        "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-rose-500 bg-rose-500/25 shadow-[0_0_0_2px_rgba(255,255,255,0.85)]",
+        size === "lg" ? "size-10 border-2" : size === "md" ? "size-7 border-2" : "size-3.5 border"
       )}
       style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
       data-cy="flow-video-shot-marker"
     >
-      <span className="absolute inset-0 m-auto size-1.5 rounded-full bg-rose-500" />
+      <span className={cn("absolute inset-0 m-auto rounded-full bg-rose-500", size === "sm" ? "size-1" : "size-1.5")} />
     </span>
   )
 }
 
-function ShotPicture({ shot, large }: { shot: PublicFlowVideoShot; large?: boolean }) {
+function ShotPicture({ shot, size = "md" }: { shot: PublicFlowVideoShot; size?: PictureSize }) {
   return (
     <span className="relative block overflow-hidden rounded-md border bg-muted" style={{ aspectRatio: `${shot.width} / ${shot.height}` }}>
       <img src={shot.url} alt={shot.label || "Screenshot"} width={shot.width} height={shot.height} loading="lazy" decoding="async" className="block size-full object-cover" />
-      {shot.x !== null && shot.y !== null && <ClickMarker x={shot.x} y={shot.y} large={large} />}
+      {shot.x !== null && shot.y !== null && <ClickMarker x={shot.x} y={shot.y} size={size} />}
     </span>
+  )
+}
+
+// A small picture of a screenshot, for under a step of the user flow: pressed, it opens the
+// full-size view. `more` (a number) turns it into a "+N more" tile.
+export function ShotThumb({ shot, onOpen, more }: { shot: PublicFlowVideoShot; onOpen: () => void; more?: number }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      title={more ? `${more} more screenshot${more === 1 ? "" : "s"}` : shot.label}
+      aria-label={more ? `Show ${more} more screenshot${more === 1 ? "" : "s"}` : `Enlarge: ${shot.label || "screenshot"}`}
+      className="relative block w-24 shrink-0 cursor-zoom-in rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      data-cy="flow-video-step-thumb"
+    >
+      <ShotPicture shot={shot} size="sm" />
+      {more ? <span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/55 text-xs font-semibold text-white">+{more}</span> : null}
+    </button>
   )
 }
 
 // A screenshot at full size, with the click marked, and the ones before and after it.
-function Lightbox({ shots, index, onIndex, onClose }: { shots: PublicFlowVideoShot[]; index: number | null; onIndex: (i: number) => void; onClose: () => void }) {
+export function Lightbox({ shots, index, onIndex, onClose }: { shots: PublicFlowVideoShot[]; index: number | null; onIndex: (i: number) => void; onClose: () => void }) {
   const shot = index === null ? undefined : shots[index]
   const step = (by: number) => index !== null && shots[index + by] && onIndex(index + by)
   return (
@@ -64,7 +85,7 @@ function Lightbox({ shots, index, onIndex, onClose }: { shots: PublicFlowVideoSh
                 {stamp(shot.atMs / 1000)} into the video · step {index + 1} of {shots.length}
               </DialogDescription>
             </DialogHeader>
-            <ShotPicture shot={shot} large />
+            <ShotPicture shot={shot} size="lg" />
             <div className="flex justify-between">
               <Button type="button" variant="outline" size="sm" onClick={() => step(-1)} disabled={index === 0}>
                 <ChevronLeft className="size-4" /> Previous
@@ -98,6 +119,7 @@ export function ShotStepsPanel({
   onSeek,
   heading,
   editing,
+  title,
   className,
 }: {
   shots: PublicFlowVideoShot[]
@@ -105,6 +127,8 @@ export function ShotStepsPanel({
   onSeek?: (seconds: number) => void
   heading?: ReactNode
   editing?: ShotEditing
+  // The video's title: the heading of the guide when it is copied.
+  title: string
   className?: string
 }) {
   const active = onSeek ? activeShot(shots, current) : -1
@@ -114,6 +138,28 @@ export function ShotStepsPanel({
   const [label, setLabel] = useState("")
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState<PublicFlowVideoShot | null>(null)
+  const [copy, setCopy] = useState<"idle" | "working" | "done">("idle")
+
+  useEffect(() => {
+    if (copy !== "done") return
+    const t = setTimeout(() => setCopy("idle"), 2500)
+    return () => clearTimeout(t)
+  }, [copy])
+
+  // The guide as a document: the title, then each step with its picture (the click ringed).
+  // The pictures are loaded first, so the copy is handed over as a promise.
+  const copyGuide = async () => {
+    setCopy("working")
+    const ok = await copyRich(
+      markedPictures(shots).then((pictures) => shotGuideHtml(title, shots, pictures)),
+      shotGuideText(title, shots)
+    )
+    if (ok) setCopy("done")
+    else {
+      setCopy("idle")
+      toast.error("Couldn't copy: the browser blocked the clipboard")
+    }
+  }
 
   // Keep the step being shown in view inside the list only (the page doesn't move).
   useEffect(() => {
@@ -145,15 +191,29 @@ export function ShotStepsPanel({
 
   return (
     <section className={cn("rounded-xl border", className)} aria-label="Screenshots" data-cy="flow-video-shots">
-      <header className="flex items-center justify-between gap-2 border-b px-3 py-1.5">
+      <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b px-3 py-1.5">
         {heading ?? (
           <h3 className="flex items-center gap-1.5 text-sm font-semibold">
             <Camera className="size-4 text-primary" /> Screenshots
           </h3>
         )}
-        <span className="text-xs tabular-nums text-muted-foreground">
-          {shots.length} {shots.length === 1 ? "step" : "steps"}
-        </span>
+        <div className="ml-auto flex items-center gap-2">
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {shots.length} {shots.length === 1 ? "step" : "steps"}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => void copyGuide()}
+            disabled={copy === "working"}
+            title="Copy the steps with their pictures, to paste into a document"
+            data-cy="flow-video-shots-copy"
+          >
+            {copy === "done" ? <Check className="size-4" /> : copy === "working" ? <Loader2 className="size-4 animate-spin" /> : <Copy className="size-4" />}
+            {copy === "done" ? "Copied" : "Copy"}
+          </Button>
+        </div>
       </header>
       <ol ref={list} data-scroll-box className="relative max-h-[min(32rem,65dvh)] space-y-2 overflow-y-auto p-2">
         {shots.map((shot, i) => (
@@ -287,5 +347,5 @@ export function VideoShots({ video, current, onSeek, heading, className }: { vid
         },
       }
     : undefined
-  return <ShotStepsPanel shots={shots} current={current} onSeek={onSeek} heading={heading} editing={editing} className={className} />
+  return <ShotStepsPanel shots={shots} title={video.title} current={current} onSeek={onSeek} heading={heading} editing={editing} className={className} />
 }

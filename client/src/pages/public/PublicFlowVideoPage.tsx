@@ -59,7 +59,7 @@ function PublicNotes({ video, current, onSeek }: { video: PublicFlowVideo; curre
   const switcher = tabs.length > 1 ? <NotesTabs tabs={tabs} value={shown} onChange={setTab} /> : undefined
 
   if (shown === "shots" && video.shots.length) {
-    return <ShotStepsPanel shots={video.shots} current={current} onSeek={onSeek} heading={switcher} className="bg-background" />
+    return <ShotStepsPanel shots={video.shots} title={video.title} current={current} onSeek={onSeek} heading={switcher} className="bg-background" />
   }
 
   if (shown === "flow" && video.userFlow) {
@@ -73,7 +73,7 @@ function PublicNotes({ video, current, onSeek }: { video: PublicFlowVideo; curre
           )}
         </header>
         <div data-scroll-box className="max-h-[min(28rem,55dvh)] space-y-3 overflow-y-auto p-3">
-          <UserFlowBody flow={video.userFlow} current={current} onSeek={onSeek} />
+          <UserFlowBody flow={video.userFlow} current={current} onSeek={onSeek} shots={video.shots} />
           <p className="text-xs text-muted-foreground">Written by AI from what is said in the video{video.userFlow.edited ? " and edited by the team" : ""}. Check it against the video.</p>
         </div>
       </section>

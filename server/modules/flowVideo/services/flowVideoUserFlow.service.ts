@@ -30,6 +30,7 @@ import { userFlowToGuideContent } from "../domain/userFlowGuide";
 
 const { FlowVideoRepository } = require("../repositories/flowVideo.repository");
 const { FlowVideoService } = require("./flowVideo.service");
+const { FlowVideoShotRepository } = require("../repositories/flowVideoShot.repository");
 const { ActivityService } = require("../../activity/services/activity.service");
 const { AppError } = require("../../../shared/errors/AppError");
 
@@ -56,7 +57,8 @@ export class FlowVideoUserFlowService {
     private readonly videoService = FlowVideoService.Instance,
     private readonly projects: Pick<ProjectService, "getProject"> = ProjectService.Instance,
     private readonly ai: Pick<AiService, "generateJson"> = AiService.Instance,
-    private readonly guides: Pick<TestGuideService, "create"> = TestGuideService.Instance
+    private readonly guides: Pick<TestGuideService, "create"> = TestGuideService.Instance,
+    private readonly shots: { findByVideo(videoId: string): Promise<{ atMs: number; label: string }[]> } = FlowVideoShotRepository.Instance
   ) {}
 
   // The saved user flow, or null when none was written.
@@ -92,6 +94,8 @@ export class FlowVideoUserFlowService {
         pageUrl: video.pageUrl ?? null,
         durationSeconds: video.durationSeconds ?? null,
         transcript,
+        // What was clicked, as the page named it, when it was recorded with a screenshot at each click.
+        clicks: (await this.shots.findByVideo(video.id)).map((s) => ({ atMs: s.atMs, label: s.label })),
       }),
       schema: userFlowReplySchema,
       schemaName: "user_flow",

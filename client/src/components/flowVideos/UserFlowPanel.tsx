@@ -9,12 +9,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useAiStatus } from "@/hooks/useAi"
 import {
   useCreateGuideFromUserFlow,
+  useFlowVideoShots,
   useFlowVideoUserFlow,
   useGenerateUserFlow,
   useRemoveUserFlow,
   useUpdateUserFlow,
 } from "@/hooks/useFlowVideos"
 import { copyRich } from "@/lib/clipboard"
+import { markedPictures, shotsByStep } from "@/lib/shots"
 import { timeAgo } from "@/lib/timeAgo"
 import { userFlowHtml, userFlowMarkdown, userFlowText } from "@/lib/userFlow"
 import { cn } from "@/lib/utils"
@@ -51,7 +53,9 @@ export function GenerateUserFlow({ video }: { video: FlowVideo }) {
           ? NOT_SET_UP
           : generate.isPending
             ? "This can take up to a minute."
-            : "AI turns what was said into short, ordered steps. The transcript is sent to your AI provider."}
+            : video.shotCount
+              ? "AI turns what was said, and what was clicked, into short, ordered steps. The transcript and the names of the clicks are sent to your AI provider (not the screenshots)."
+              : "AI turns what was said into short, ordered steps. The transcript is sent to your AI provider."}
       </span>
       {error && (
         <p role="alert" className="w-full text-xs text-destructive" data-cy="flow-video-user-flow-error">
@@ -88,6 +92,8 @@ export function UserFlowPanel({
 }) {
   const navigate = useNavigate()
   const { data: flow, isLoading } = useFlowVideoUserFlow(video.id, Boolean(video.hasUserFlow))
+  // The click screenshots, when the video has them: shown small under the step they belong to.
+  const { data: shots } = useFlowVideoShots(video.id, Boolean(video.shotCount && video.hasUserFlow))
   const status = useAiStatus("flow_video_guide", canChange)
   const generate = useGenerateUserFlow(video.projectId)
   const update = useUpdateUserFlow(video.projectId)
@@ -113,9 +119,19 @@ export function UserFlowPanel({
     generate.mutate(video.id, { onError: (e) => setError(failure(e)) })
   }
 
+  // With click screenshots the copy carries them too, each under its step with the click
+  // ringed (they are loaded first, so the copy is handed over as a promise).
   const copyFormatted = async () => {
-    const ok = await copyRich(userFlowHtml(flow, video.title), userFlowText(flow, video.title))
-    if (ok) toast.success("User flow copied")
+    const withPictures = Boolean(shots?.length)
+    const html =
+      withPictures && shots
+        ? markedPictures(shots).then((pictures) => {
+            const byStep = shotsByStep(flow.steps, shots)
+            return userFlowHtml(flow, video.title, (i) => (byStep[i] ?? []).map((n) => ({ src: pictures.get(shots[n]!.id) ?? shots[n]!.url, alt: shots[n]!.label })))
+          })
+        : userFlowHtml(flow, video.title)
+    const ok = await copyRich(html, userFlowText(flow, video.title))
+    if (ok) toast.success(withPictures ? "User flow copied, with its pictures" : "User flow copied")
     else toast.error("Couldn't copy: the browser blocked the clipboard")
   }
 
@@ -234,7 +250,7 @@ export function UserFlowPanel({
           />
         ) : (
           <>
-            <UserFlowBody flow={flow} current={current} onSeek={onSeek} />
+            <UserFlowBody flow={flow} current={current} onSeek={onSeek} shots={shots} />
             <p className="text-xs text-muted-foreground">
               Written by AI {timeAgo(flow.generatedAt)} from the transcript{flow.edited && flow.editedAt ? `, edited ${timeAgo(flow.editedAt)}` : ""}. Check it against the video.
             </p>

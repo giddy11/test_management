@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { Circle, FileText, Mic, MicOff, Square, Upload, Volume2 } from "lucide-react"
+import { Camera, Circle, FileText, Mic, MicOff, Square, Upload, Volume2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -433,6 +433,13 @@ export function NewFlowVideoDialog({
                   </label>
                 </div>
               )}
+              {/* Recording here can only see this tab, so a picture at every click is the extension's job. */}
+              <p className="flex items-start gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground sm:col-span-2" data-cy="flow-video-shots-hint">
+                <Camera className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  <span className="font-medium text-foreground">Want a screenshot at every click?</span> Record from the ServiceDesk4u Chrome extension instead: open it, find &ldquo;Record a flow video&rdquo; on the Explore tab and tick &ldquo;Take a screenshot at every click&rdquo;. Recording here can&rsquo;t see clicks outside this tab, so it doesn&rsquo;t take them. The pictures show up in the video&rsquo;s Screenshots tab once it&rsquo;s saved.
+                </span>
+              </p>
             </div>
           )}
 

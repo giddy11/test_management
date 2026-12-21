@@ -1,5 +1,6 @@
 // lib/userFlow.ts — the user flow the AI writes from a flow video's transcript.
 import { stamp } from "@/lib/transcript"
+import { pictureHtml } from "@/lib/shots"
 import type { FlowVideoUserFlow, UserFlowStep } from "@/types/flowVideo.types"
 
 // What a flow needs to be shown or copied. The public page gets the same without
@@ -80,16 +81,19 @@ const lines = (text: string) => escapeHtml(text).replace(/\n+/g, "<br>")
 // The flow as a formatted document (title, headings, a numbered list, bold): put on
 // the clipboard as HTML so Word, Google Docs and email show it formatted, with
 // none of the Markdown symbols. Plain tags only, which every editor reads.
-export function userFlowHtml(flow: UserFlowContent, videoTitle: string): string {
+// `pictures`, when given, says which pictures go under each step (by its index): the
+// click screenshots taken during it.
+export function userFlowHtml(flow: UserFlowContent, videoTitle: string, pictures?: (step: number) => { src: string; alt: string }[]): string {
   const list = (items: string[]) => `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
   const steps = flow.steps
-    .map((step) => {
+    .map((step, i) => {
       const time = step.at !== null ? ` <em style="color:#666666">(${stamp(step.at)})</em>` : ""
       return [
         "<li>",
         `<p><strong>${escapeHtml(step.title)}</strong>${time}</p>`,
         step.detail ? `<p>${lines(step.detail)}</p>` : "",
         step.expected ? `<p><em>You should see:</em> ${lines(step.expected)}</p>` : "",
+        ...(pictures?.(i) ?? []).map((p) => pictureHtml(p.src, p.alt)),
         "</li>",
       ].join("")
     })

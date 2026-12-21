@@ -102,6 +102,12 @@ You get the transcript of what the presenter said while they recorded their scre
 - no punctuation, and sentences cut across lines at odd places.
 Each line starts with the time it was said, like [1:05].
 
+You may also get the clicks the presenter made, in a <clicks> list. The browser wrote them down as they pressed, with the time and the name of what they clicked, read from the page itself (Click “Create project”, Tick “Remember me”, Click the “Email” field). Those names are exact, so:
+- use them to settle a misheard word: a click on “Create project” near "great project" tells you which it was, and the name goes in quotes as written;
+- use their times to order the steps and to fill in "at" when the transcript's times are missing or vague;
+- they record only clicks: what was typed, chosen with the keyboard or scrolled to is not in them, so keep what the presenter said about it;
+- a click the presenter never talked about is a step only if it plainly belongs to the flow (it opens the form they then fill in); leave out incidental ones (closing a banner, clicking away). Never invent a result or a field from a click alone.
+
 Refine it:
 - Work out what the presenter did, in order, from what they said. Use the title, the description and the rest of the transcript to understand a garbled word.
 - One action per step: a short title in the imperative ("Open the Projects tab") and, in detail, what to do in plain words, including the fields to fill in and what to choose. Merge lines that describe one action. Split a sentence that describes several ("go to the project tab then you see new project click this button" is two steps).
@@ -115,7 +121,13 @@ Refine it:
 - Title: "How to ..." naming what the flow achieves. Summary: one or two sentences.
 - Write in the language the transcript is in. Plain words, no jargon.
 
-${UNTRUSTED_RULE(["transcript", "video", "project"])}`;
+${UNTRUSTED_RULE(["transcript", "clicks", "video", "project"])}`;
+
+// A click recorded while the video was made (the extension's click screenshots).
+export interface PromptClick {
+  atMs: number;
+  label: string;
+}
 
 export interface UserFlowPromptInput {
   projectName: string;
@@ -125,10 +137,21 @@ export interface UserFlowPromptInput {
   pageUrl: string | null;
   durationSeconds: number | null;
   transcript: string;
+  // The clicks recorded beside the video, when it was made with a screenshot at each.
+  clicks?: PromptClick[];
+}
+
+// "[0:07] Click “Checkout”", one a line, in the order they happened.
+export function clicksText(clicks: PromptClick[]): string {
+  return clicks
+    .filter((c) => c.label.trim())
+    .map((c) => `[${stamp(c.atMs / 1000)}] ${inert(fit(c.label.replace(/\s+/g, " ").trim(), 160))}`)
+    .join("\n");
 }
 
 // What is NOT sent: who recorded it, who it is shared with, links to tickets, the
-// video file itself.
+// video file itself, the screenshots, or the addresses of the pages that were clicked.
+// The clicks' names are sent: they are words from the page, like the transcript.
 export function buildUserFlowPrompt(input: UserFlowPromptInput): string {
   return joinSections(
     section(
@@ -147,6 +170,7 @@ export function buildUserFlowPrompt(input: UserFlowPromptInput): string {
         .join("\n")
     ),
     section("transcript", inert(input.transcript)),
+    section("clicks", clicksText(input.clicks ?? [])),
     "Write the user flow as the JSON object."
   );
 }
