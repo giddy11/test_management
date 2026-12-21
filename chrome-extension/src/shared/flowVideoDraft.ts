@@ -20,6 +20,7 @@ export interface FlowVideoDraft {
   wantVoice: boolean;
   wantTabSound: boolean;
   wantShots?: boolean; // a screenshot at every click (background/clickShots.ts)
+  wantTranscript?: boolean; // write down what is said (recorder/recorder.ts, shared/speechTranscript.ts)
   state: "waiting" | "recording" | "done";
   createdAt?: number;
   appTabId?: number; // the tab the tester started from, to go back to
@@ -29,6 +30,9 @@ export interface FlowVideoDraft {
   voice?: boolean; // what the recording actually has
   tabSound?: boolean;
   note?: string; // e.g. why the voice is missing
+  transcribing?: boolean; // a transcript is being written (the recording tab started it)
+  transcript?: string; // what was said, "[m:ss] words" a line; set when the recording stops
+  transcriptNote?: string; // why the transcript stopped early, if it did
   stopRequested?: boolean; // Stop was pressed in the side panel
 }
 

@@ -101,6 +101,8 @@ export interface ShareFlowVideoFields {
   description?: string;
   pageUrl?: string;
   durationSeconds?: number;
+  // What was said, "[m:ss] words" a line (shared/speechTranscript.ts).
+  transcript?: string;
 }
 const tokenKey = (apiUrl: string) => `tokens:${apiUrl}`;
 const emailKey = (apiUrl: string) => `email:${apiUrl}`;

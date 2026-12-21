@@ -19,6 +19,7 @@ import { clear, h, openTab } from "../shared/dom";
 import { type FlowVideoDraft, getDraft, onDraftChange, recorderOpen, setDraft, updateDraft } from "../shared/flowVideoDraft";
 import { requestScreenshotAccess } from "../shared/recordEverywhere";
 import { endpoints } from "../shared/settings";
+import { TRANSCRIPT_MAX, canTranscribe } from "../shared/speechTranscript";
 import type { Project } from "../shared/types";
 import { deleteVideo, recordingSeconds, videoFile, videoMeta } from "../shared/videoStore";
 import { withDuration } from "../shared/webm";
@@ -68,6 +69,7 @@ let startTitle = "";
 let wantVoice = true;
 let wantTabSound = false;
 let wantShots = false;
+let wantTranscript = false;
 
 // One repaint at a time, whichever card is mounted; the listeners are added once.
 let repaint: (() => void) | null = null;
@@ -152,6 +154,23 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
     tabSound.addEventListener("change", () => (wantTabSound = tabSound.checked));
     const shots = h("input", { type: "checkbox", checked: wantShots });
     shots.addEventListener("change", () => (wantShots = shots.checked));
+    // The transcript hears the microphone, so it needs the voice; and only some browsers can write one.
+    const transcript = h("input", { type: "checkbox", checked: wantTranscript });
+    const transcriptHint = h("div", { class: "muted small", style: "margin-left:24px" });
+    const transcriptRow = h("div", {}, h("label", { class: "choice small" }, transcript, "📝 Write a transcript as I talk (optional)"), transcriptHint);
+    const syncTranscript = () => {
+      const can = canTranscribe();
+      transcript.disabled = !can || !voice.checked;
+      transcriptRow.style.opacity = transcript.disabled ? "0.6" : "";
+      transcriptHint.textContent = !can
+        ? `${BROWSER} can't write one while you record. You can still type one in before you save.`
+        : !voice.checked
+          ? "It needs “Record my voice”."
+          : `People can read it and jump to a line. It's done by ${BROWSER}'s speech service, which is online (your voice is sent to Google or Microsoft), so it's off unless you tick this. You can fix it before saving.`;
+    };
+    transcript.addEventListener("change", () => (wantTranscript = transcript.checked));
+    voice.addEventListener("change", syncTranscript);
+    syncTranscript();
 
     const button: HTMLButtonElement = h("button", { class: "primary block" }, "🔴 Start recording");
     button.addEventListener("click", async () => {
@@ -176,6 +195,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
         wantVoice: voice.checked,
         wantTabSound: tabSound.checked,
         wantShots: shots.checked,
+        wantTranscript: transcript.checked && !transcript.disabled,
         state: "waiting",
         createdAt: Date.now(),
         appTabId: tab?.id,
@@ -219,6 +239,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
         h("label", { class: "choice small" }, tabSound, "🔊 Include the tab's sound"),
         h("div", { class: "muted small", style: "margin-left:24px" }, "For apps that play sounds. In the picker, tick “Share tab audio”.")
       ),
+      transcriptRow,
       h(
         "div",
         {},
@@ -294,6 +315,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
         `Recording in its own tab. Do the steps in your app${d.voice ? ", saying what you're doing" : ""}. You can close this panel; press Stop here (or in the recording tab) when you're done.`
       ),
       h("div", { class: "muted small" }, d.voice ? "🎙 Your voice is being recorded" : d.tabSound ? "🔊 Recording the tab's sound" : "🔇 No sound is being recorded"),
+      d.transcribing ? h("div", { class: "muted small" }, "📝 A transcript is being written as you talk. It shows in the recording tab.") : null,
       d.wantShots ? shotsLine : null,
       d.note ? h("div", { class: "notice warn" }, d.note) : null,
       stop,
@@ -317,9 +339,18 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
 
     const title = h("input", { type: "text", maxlength: 200, value: draft.title });
     const description = h("textarea", { rows: 2, maxlength: 2000, placeholder: "Anything to point out (optional)", value: draft.description ?? "" });
-    const remember = () => void setDraft({ ...draft, title: title.value, description: description.value });
+    // The transcript: what was written while recording, to read and fix; or typed or pasted in.
+    const transcript = h("textarea", {
+      rows: 6,
+      maxlength: TRANSCRIPT_MAX,
+      placeholder: "[0:05] First I open the cart.\n[0:12] Then I press checkout.",
+      value: draft.transcript ?? "",
+      style: "font-size:12px;line-height:1.4",
+    });
+    const remember = () => void setDraft({ ...draft, title: title.value, description: description.value, transcript: transcript.value });
     title.addEventListener("change", remember);
     description.addEventListener("change", remember);
+    transcript.addEventListener("change", remember);
     const projectBox = h("div");
     let projectId: string | null = null;
     let projects: Project[] = [];
@@ -383,7 +414,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
         const f = await file();
         if (!f) throw new Error("The video is no longer kept in this browser.");
         const created = await client.shareFlowVideo(
-          { projectId, title: title.value.trim(), description: description.value.trim() || undefined, pageUrl: draft.pageUrl, durationSeconds: Math.round(seconds) },
+          { projectId, title: title.value.trim(), description: description.value.trim() || undefined, pageUrl: draft.pageUrl, durationSeconds: Math.round(seconds), transcript: transcript.value.trim() || undefined },
           f,
           `${title.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "flow-video"}.webm`
         );
@@ -441,6 +472,16 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
       player,
       h("label", { class: "field" }, "Title", title),
       h("label", { class: "field" }, "Description", description),
+      h("label", { class: "field" }, "Transcript (optional)", transcript),
+      h(
+        "div",
+        { class: "muted small" },
+        draft.transcriptNote
+          ? `${draft.transcriptNote} Check it, and add what is missing.`
+          : draft.transcript
+            ? "Written as you talked, one line for each time you spoke. Fix any words it got wrong. People can read it and jump to a line."
+            : "Add what is said, one line each, starting with the time like [0:05] (or leave it empty). People can read it and jump to a line."
+      ),
       projectBox,
       tooBig
         ? h("div", { class: "notice warn" }, `This video is ${megabytes(rec.bytes)}; a project takes up to ${MAX_FLOW_VIDEO_MB} MB (about 13 minutes). Record a shorter one, or download it.`)

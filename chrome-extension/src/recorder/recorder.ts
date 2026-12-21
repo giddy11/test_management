@@ -8,9 +8,12 @@
 //   3. Stop here, in the side panel, or in the browser's "Stop sharing" bar;
 //      then the side panel shows the video to watch back and save
 // It talks to the panel through the shared draft (shared/flowVideoDraft.ts).
+// With "Write a transcript as I talk" ticked, this tab also writes down what is said
+// (shared/speechTranscript.ts) and hands the text over in the draft when it stops.
 import { BROWSER } from "../shared/browser";
 import { $, clear, h } from "../shared/dom";
 import { type FlowVideoDraft, getDraft, onDraftChange, updateDraft } from "../shared/flowVideoDraft";
+import { type Transcriber, type TranscriptState, startTranscribing } from "../shared/speechTranscript";
 import { onVideoChange, pickScreen, startVideo, stopVideo, videoStatus, voiceLevel } from "../sidepanel/video";
 
 const main = $("#main");
@@ -19,6 +22,24 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
 
 let recording = false;
 let tick: ReturnType<typeof setInterval> | undefined;
+// The transcript being written while recording, and the box that shows how it is going.
+let transcriber: Transcriber | null = null;
+let live: TranscriptState | null = null;
+let liveBox: HTMLElement | null = null;
+
+// What the transcriber has so far: how many lines, and the latest words.
+function drawLive(): void {
+  if (!liveBox?.isConnected) return;
+  const lines = live?.lines ?? [];
+  const count = `${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
+  const latest = live?.interim || (lines.length ? lines[lines.length - 1]!.replace(/^\[[\d:]+\]\s*/, "") : "Listening…");
+  liveBox.replaceChildren(
+    h("strong", {}, live?.problem ? `✍ Transcript · ${count} so far` : `✍ Writing a transcript · ${count}`),
+    live?.problem
+      ? h("div", { class: "muted" }, live.problem)
+      : h("div", { class: "muted", style: "white-space:nowrap;overflow:hidden;text-overflow:ellipsis" }, latest)
+  );
+}
 
 const closeThisTab = async () => {
   const me = await chrome.tabs.getCurrent();
@@ -66,12 +87,38 @@ function paintReady(d: FlowVideoDraft): void {
       return void status.append(h("div", { class: "notice bad" }, now.note?.text ?? "The recording couldn't start."));
     }
     recording = true;
-    const note = micError
+    const soundNote = micError
       ? `Recording without your voice: ${micError}. To add it, allow the microphone for the extension (the icon in the address bar) and record again.`
       : d.wantTabSound && !now.tabSound
         ? "Recording without the tab's sound: tick “Share tab audio” in the picker next time."
         : undefined;
-    const next = await updateDraft(d.id, { state: "recording", startedAt: now.startedAt, voice: now.voice, tabSound: now.tabSound, note, stopRequested: false });
+    // The transcript starts with the recording, so its times match the video's. It
+    // hears the microphone, so without the voice there is nothing to write down.
+    let transcriptNote: string | undefined;
+    live = null;
+    if (d.wantTranscript) {
+      if (!now.voice) transcriptNote = "No transcript is being written without your voice.";
+      else {
+        transcriber = startTranscribing({
+          startedAt: now.startedAt,
+          onUpdate: (state) => {
+            live = state;
+            drawLive();
+          },
+        });
+        if (!transcriber) transcriptNote = `No transcript is being written: ${BROWSER} couldn't start speech recognition. You can type one in before saving.`;
+      }
+    }
+    const note = [soundNote, transcriptNote].filter(Boolean).join(" ") || undefined;
+    const next = await updateDraft(d.id, {
+      state: "recording",
+      startedAt: now.startedAt,
+      voice: now.voice,
+      tabSound: now.tabSound,
+      transcribing: Boolean(transcriber),
+      note,
+      stopRequested: false,
+    });
     paintRecording(next ?? d, now.startedAt, note);
     await backToApp(next ?? d); // to the app, to do the steps
   });
@@ -106,6 +153,7 @@ function paintRecording(d: FlowVideoDraft, startedAt: number, note?: string): vo
     level.style.width = `${Math.round(voiceLevel() * 100)}%`;
     requestAnimationFrame(draw);
   };
+  liveBox = transcriber ? h("div", { class: "notice info" }) : null;
   const stop: HTMLButtonElement = h("button", { class: "primary huge" }, "■ Stop recording");
   stop.addEventListener("click", () => {
     stop.disabled = true;
@@ -119,12 +167,14 @@ function paintRecording(d: FlowVideoDraft, startedAt: number, note?: string): vo
     d.voice
       ? h("div", { class: "row", style: "gap:8px;align-items:center" }, "🎙 Your voice", h("div", { class: "meter" }, level))
       : h("div", { class: "muted" }, d.tabSound ? "🔊 Recording the tab's sound" : "🔇 No sound is being recorded"),
+    liveBox,
     note ? h("div", { class: "notice warn" }, note) : null,
     h("p", { class: "muted", style: "margin:0" }, "Go back to your app and do the steps. You can close the side panel; this tab keeps recording."),
     stop,
     h("button", { class: "link small", onclick: () => void backToApp(d) }, "Go back to my app")
   );
   if (d.voice) requestAnimationFrame(draw);
+  drawLive();
 }
 
 function paintDone(d: FlowVideoDraft, seconds: number): void {
@@ -160,7 +210,15 @@ onVideoChange("recorder", () => {
     const startedAt = d?.startedAt ?? Date.now();
     const seconds = (Date.now() - startedAt) / 1000;
     const stoppedInPanel = Boolean(d?.stopRequested);
-    const next = await updateDraft(id, { state: "done", note: videoStatus().note?.text ?? d?.note });
+    // The transcript: the last words are waited for a moment, then it goes in the draft
+    // for the panel to show (and to be fixed before saving).
+    const spoken = transcriber ? await transcriber.finish() : null;
+    transcriber = null;
+    const next = await updateDraft(id, {
+      state: "done",
+      note: videoStatus().note?.text ?? d?.note,
+      ...(spoken ? { transcribing: false, transcript: spoken.text, transcriptNote: spoken.problem ?? undefined } : {}),
+    });
     if (!next) return paintGone();
     if (stoppedInPanel) {
       // The panel is open and shows the video: this tab has done its job.
@@ -175,7 +233,11 @@ onVideoChange("recorder", () => {
 // Stop pressed in the side panel; or the draft thrown away there.
 onDraftChange((d) => {
   if (!recording) return;
-  if (!d || d.id !== id) return void stopVideo();
+  if (!d || d.id !== id) {
+    transcriber?.abort();
+    transcriber = null;
+    return void stopVideo();
+  }
   if (d.stopRequested) void stopVideo();
 });
 
