@@ -15,6 +15,16 @@ const fetchHistorySchema = z.object({
   }),
 });
 
+// GET /whatsapp-messages/contact — one person's number; userId is left out for
+// whoever sent a ticket in.
+const fetchContactSchema = z.object({
+  query: z.object({
+    type: itemType,
+    id: z.string().uuid(),
+    userId: z.string().uuid().optional(),
+  }),
+});
+
 // POST /whatsapp-messages — someone opened WhatsApp with a draft about an item.
 const recordMessageSchema = z.object({
   body: z.object({
@@ -26,4 +36,4 @@ const recordMessageSchema = z.object({
   }),
 });
 
-module.exports = { fetchHistorySchema, recordMessageSchema };
+module.exports = { fetchHistorySchema, fetchContactSchema, recordMessageSchema };

@@ -25,6 +25,17 @@ class WhatsappMessageController {
     }
   }
 
+  // GET /whatsapp-messages/contact?type=&id=&userId= — one person's number.
+  static async contact(req, res, next) {
+    try {
+      const { type, id, userId } = req.validated.query;
+      const data = await WhatsappMessageService.Instance.getContact(req.user, { type, id }, userId);
+      res.status(200).json(ApiResponse.ok("Contact fetched", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   // POST /whatsapp-messages
   static async record(req, res, next) {
     try {

@@ -18,7 +18,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useAuth } from "@/contexts/AuthContext"
-import { useRecordWhatsAppMessage, useWhatsAppRecipients } from "@/hooks/useWhatsAppMessages"
+import {
+  useRecordWhatsAppMessage,
+  useWhatsAppRecipients,
+  useWhatsAppContactNumber,
+} from "@/hooks/useWhatsAppMessages"
 import {
   DRAFT_PURPOSES,
   buildWhatsAppDraft,
@@ -43,7 +47,7 @@ interface PanelProps {
 
 // The draft and its buttons. Mounted fresh each time a popover opens (and per
 // person in the teammate picker), so a draft never carries over to a new message.
-function WhatsAppDraftPanel({ name, phone, role, item, recipientUserId, onOpened }: PanelProps) {
+function WhatsAppDraftPanel({ name, phone: givenPhone, role, item, recipientUserId, onOpened }: PanelProps) {
   const { user } = useAuth()
   const record = useRecordWhatsAppMessage()
   const purposes = DRAFT_PURPOSES[role]
@@ -56,6 +60,18 @@ function WhatsAppDraftPanel({ name, phone, role, item, recipientUserId, onOpened
     [item, purpose, name, user?.name]
   )
   const text = edited ?? generated
+  // The page may have no number: it only knows project members' numbers, and
+  // whoever sent a ticket in may not have typed one. So ask for this person's.
+  // (The teammate picker's numbers already come from the server.)
+  const isSubmitter = role === "reporter" && item.ref.type === "feedback"
+  const account = useWhatsAppContactNumber(
+    item.ref.type,
+    item.ref.id,
+    recipientUserId ?? null,
+    !givenPhone && role !== "teammate" && (isSubmitter || Boolean(recipientUserId))
+  )
+  const phone = givenPhone || account.data
+  const fromAccount = isSubmitter && !givenPhone && Boolean(account.data)
   const url = buildWhatsAppUrl(phone, text)
 
   const copy = async () => {
@@ -85,18 +101,24 @@ function WhatsAppDraftPanel({ name, phone, role, item, recipientUserId, onOpened
       <div>
         <p className="text-sm font-medium">Message {name} on WhatsApp</p>
         <p className="text-xs text-muted-foreground">
-          {url ? `Opens WhatsApp with this draft for ${phone}. You press send.` : "Review the draft, then send it your way."}
+          {url
+            ? `Opens WhatsApp with this draft for ${phone}${fromAccount ? " (from their account)" : ""}. You press send.`
+            : "Review the draft, then send it your way."}
         </p>
       </div>
 
-      {!url && (
+      {!url && !account.isLoading && (
         <p
           className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
           data-cy="whatsapp-no-number"
         >
           {phone
             ? `${name}'s number (${phone}) doesn't look like a WhatsApp number.`
-            : `${name} has no WhatsApp number we can see here (they may not have added one, or may no longer be on this project).`}{" "}
+            : account.isError
+              ? `We couldn't check for ${name}'s WhatsApp number.`
+              : isSubmitter
+                ? `${name} gave no WhatsApp number with this ticket, and we couldn't match it to an account that has one.`
+                : `We have no WhatsApp number for ${name}. They may not have added one to their account.`}{" "}
           You can still copy the message.
         </p>
       )}

@@ -10,6 +10,7 @@
 import { WhatsappMessageRepository } from "../repositories/whatsappMessage.repository";
 import type { WhatsappItemType } from "../entities/whatsappMessage.entity";
 import { TicketLinkRepository } from "../../ticketLink/repositories/ticketLink.repository";
+import { FeedbackRepository } from "../../feedback/repositories/feedback.repository";
 import { ProjectService } from "../../project/services/project.service";
 import type { Actor } from "../../../shared/types/actor";
 
@@ -68,7 +69,8 @@ export class WhatsappMessageService {
     private linkRepo: TicketLinkRepository = TicketLinkRepository.Instance,
     private projectService: ProjectService = ProjectService.Instance,
     private authRepo: any = AuthRepository.Instance,
-    private accessRepo: any = AccessRepository.Instance
+    private accessRepo: any = AccessRepository.Instance,
+    private feedbackRepo: FeedbackRepository = FeedbackRepository.Instance
   ) {}
 
   // The item, 404 if it is gone or not visible (a ticket still in a client
@@ -142,6 +144,34 @@ export class WhatsappMessageService {
         return { id: u.id, name: fullName(u) || u.email, phoneNumber: u.phoneNumber ?? null, role };
       })
       .sort((a, b) => ROLE_RANK[a.role] - ROLE_RANK[b.role] || a.name.localeCompare(b.name));
+  }
+
+  // The WhatsApp number of someone named on an item, for when the page has none:
+  // it only knows project members' numbers, and an administrator often isn't one.
+  // With userId: who raised the item or is assigned to it. Without: whoever sent
+  // a ticket in, matched by the ticket's email (the phone field on the form and
+  // widget is optional). Only ever an account in the project's own organisation.
+  async getContact(
+    actor: Actor,
+    key: WhatsappItemKey,
+    userId?: string | null
+  ): Promise<{ phoneNumber: string | null }> {
+    const { project } = await this.getAccessibleItem(actor, key);
+    const none = { phoneNumber: null };
+    if (!project.organizationId) return none;
+
+    let user = null;
+    if (userId) {
+      // Only the item's own people, so this can't be used to look up anyone's number.
+      if (!(await this.repo.isOnItem(key.type, key.id, userId))) return none;
+      user = await this.authRepo.findUserById(userId);
+    } else if (key.type === "feedback") {
+      const email = (await this.feedbackRepo.findById(key.id))?.submitterEmail?.trim();
+      if (email) user = await this.authRepo.findByEmailInOrg(email, project.organizationId);
+    }
+
+    const usable = user && !user.deletedAt && user.organizationId === project.organizationId;
+    return usable ? { phoneNumber: user.phoneNumber ?? null } : none;
   }
 
   async record(actor: Actor, input: RecordMessageInput): Promise<void> {

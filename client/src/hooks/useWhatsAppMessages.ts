@@ -33,6 +33,26 @@ export function useWhatsAppRecipients(type: DraftItemType, id: string, enabled: 
   })
 }
 
+// One person's number, for when the page has none. No userId = whoever sent a
+// ticket in. Re-read each time it's opened: an admin may have just added it.
+export function useWhatsAppContactNumber(
+  type: DraftItemType,
+  id: string,
+  userId: string | null,
+  enabled: boolean
+) {
+  return useQuery({
+    queryKey: [...WHATSAPP_MESSAGES_KEY, "contact", type, id, userId],
+    queryFn: async () => {
+      const res = await WhatsAppMessageEndpoints.contact(type, id, userId)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode)
+      return res.data.phoneNumber
+    },
+    enabled: enabled && Boolean(id),
+    staleTime: 0,
+  })
+}
+
 // Called as WhatsApp opens, so it must never get in the way: the caller fires it
 // and moves on, and a failure just means that one message isn't counted.
 export function useRecordWhatsAppMessage() {

@@ -31,6 +31,16 @@ class AuthRepository {
     return this.users.findOne({ where: { email } });
   }
 
+  // Ignores case: emails are kept as typed at sign-up, and the one being matched
+  // may have been typed again elsewhere (a public form).
+  async findByEmailInOrg(email, organizationId) {
+    return this.users
+      .createQueryBuilder("user")
+      .where("LOWER(user.email) = LOWER(:email)", { email })
+      .andWhere("user.organizationId = :organizationId", { organizationId })
+      .getOne();
+  }
+
   // Includes the password column (normally select:false) for login verification.
   async findUserByEmailWithPassword(email) {
     return this.users

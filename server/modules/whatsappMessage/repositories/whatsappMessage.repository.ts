@@ -34,6 +34,18 @@ export class WhatsappMessageRepository {
     );
   }
 
+  // Whether this account is one of the people named on the item: who raised it
+  // (bugs and feature requests) or who it is assigned to.
+  async isOnItem(itemType: WhatsappItemType, itemId: string, userId: string): Promise<boolean> {
+    const sql = {
+      bug: `SELECT 1 FROM bugs WHERE id = $1 AND (reported_by_id = $2 OR assigned_to_id = $2)`,
+      feature_request: `SELECT 1 FROM feature_requests WHERE id = $1 AND (submitted_by_id = $2 OR assigned_to_id = $2)`,
+      feedback: `SELECT 1 FROM feedback_assignees WHERE feedback_id = $1 AND user_id = $2`,
+    }[itemType];
+    const rows = await this.ds.query(sql, [itemId, userId]);
+    return rows.length > 0;
+  }
+
   async count(itemType: WhatsappItemType, itemId: string): Promise<number> {
     const [row] = await this.ds.query(
       `SELECT COUNT(*)::int AS count FROM whatsapp_messages WHERE item_type = $1 AND item_id = $2`,
