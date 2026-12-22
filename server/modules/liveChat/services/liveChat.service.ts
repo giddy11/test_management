@@ -155,8 +155,8 @@ export class LiveChatService {
     data: {
       type: string;
       message: string;
-      submitterName: string;
-      submitterEmail: string;
+      submitterName?: string;
+      submitterEmail?: string;
       submitterPhone?: string;
       pageUrl?: string;
     }

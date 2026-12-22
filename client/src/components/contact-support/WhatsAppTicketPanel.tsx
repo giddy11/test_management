@@ -1,11 +1,11 @@
 // components/contact-support/WhatsAppTicketPanel.tsx
 // WhatsAppChatPanel plus a hand-off that also logs a ticket — shared by
 // ServiceDesk4u's own in-app widget (ContactSupportWidget) and the embeddable one
-// (WhatsAppWidgetPage). Collects who's writing (name and email, unless the
-// caller already knows them), an optional phone number, a topic and the full
-// message. On send it logs the ticket first, then opens WhatsApp with the
-// message and the ticket's reference pre-filled; the server emails the
-// person the usual "received" confirmation for that ticket.
+// (WhatsAppWidgetPage). Collects the message first, then a topic and who's
+// writing — name, email and phone, all optional (name and email are skipped
+// when the caller already knows them). On send it logs the ticket first, then
+// opens WhatsApp with the message and the ticket's reference pre-filled; if
+// there's an email, the server sends it the usual "received" confirmation.
 //
 // A failed ticket never blocks the hand-off: WhatsApp still opens, just
 // without a reference — reaching support matters more than the record.
@@ -32,7 +32,7 @@ const MAX_MESSAGE_LEN = 4000
 const MAX_PAGE_URL_LEN = 500
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const E164_REGEX = /^\+[1-9]\d{6,14}$/
-const TOPICS: FeedbackType[] = ["complaint", "bug", "feature_request"]
+const TOPICS: FeedbackType[] = ["complaint", "compliment", "bug", "feature_request"]
 // Remembers an embed visitor's name/email/phone for their next message —
 // a per-browser convenience only, so every read/write tolerates failure.
 const CONTACT_STORAGE_KEY = "tm_whatsapp_widget_contact"
@@ -130,8 +130,8 @@ export function WhatsAppTicketPanel({
   const normalisedPhone = phone.replace(/[\s()-]/g, "")
   const emailInvalid = !knownSender && email.trim() !== "" && !EMAIL_REGEX.test(email.trim())
   const phoneInvalid = normalisedPhone !== "" && !E164_REGEX.test(normalisedPhone)
-  const detailsValid =
-    Boolean(senderName) && EMAIL_REGEX.test(senderEmail) && !phoneInvalid
+  // Nothing about the sender is required, but what's typed must be usable.
+  const detailsValid = !emailInvalid && !phoneInvalid
 
   const handleSend = async () => {
     const trimmed = message.trim()
@@ -152,7 +152,8 @@ export function WhatsAppTicketPanel({
       const result = await createTicket({
         type: topic,
         message: trimmed,
-        ...(knownSender ? {} : { submitterName: sender.name, submitterEmail: sender.email }),
+        ...(!knownSender && sender.name ? { submitterName: sender.name } : {}),
+        ...(!knownSender && sender.email ? { submitterEmail: sender.email } : {}),
         ...(sender.phone ? { submitterPhone: sender.phone } : {}),
         ...(pageUrl ? { pageUrl: pageUrl.slice(0, MAX_PAGE_URL_LEN) } : {}),
       })
@@ -224,17 +225,22 @@ export function WhatsAppTicketPanel({
                 Ticket {sent.ticketCode} logged
               </p>
               <p className="mt-1">
-                We've emailed a confirmation to {sent.email} (not in your inbox? check your spam or junk
-                folder). Your message is ready in WhatsApp with this reference — send it there to carry on the
+                {sent.email
+                  ? `We've emailed a confirmation to ${sent.email} (not in your inbox? check your spam or junk folder).`
+                  : "You didn't leave an email, so we can't send you updates."}{" "}
+                Your message is ready in WhatsApp with this reference — send it there to carry on the
                 conversation.
               </p>
-              <button
-                type="button"
-                onClick={() => setLookingUp(true)}
-                className="mt-1.5 text-xs font-medium text-[#075e54] underline-offset-2 hover:underline"
-              >
-                See replies to your tickets
-              </button>
+              {/* Looking replies up needs the email the ticket was logged with. */}
+              {sent.email && (
+                <button
+                  type="button"
+                  onClick={() => setLookingUp(true)}
+                  className="mt-1.5 text-xs font-medium text-[#075e54] underline-offset-2 hover:underline"
+                >
+                  See replies to your tickets
+                </button>
+              )}
             </>
           ) : (
             <p>
@@ -258,10 +264,31 @@ export function WhatsAppTicketPanel({
       placeholder={placeholder}
       disabled={!detailsValid}
       sending={sending}
-      // Signed-in users go straight to the message; visitors start at their name.
-      autoFocus={Boolean(knownSender)}
+      messageFirst
     >
       <div className="space-y-3 rounded-lg bg-white p-3 text-sm text-neutral-800 shadow-sm">
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium">What's this about?</p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="What's this about?">
+            {TOPICS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTopic(t)}
+                aria-pressed={topic === t}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs transition-colors",
+                  topic === t
+                    ? "border-[#075e54] bg-[#075e54] text-white"
+                    : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-100"
+                )}
+              >
+                {FEEDBACK_TYPE_LABELS[t]}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {knownSender ? (
           <p className="text-xs text-neutral-600">
             Sending as <span className="font-medium text-neutral-800">{knownSender.name}</span> ({knownSender.email})
@@ -270,7 +297,7 @@ export function WhatsAppTicketPanel({
           <>
             <div className="space-y-1">
               <Label htmlFor={`${fieldId}-name`} className="text-xs">
-                Full name
+                Full name <span className="font-normal text-neutral-500">(optional)</span>
               </Label>
               <Input
                 id={`${fieldId}-name`}
@@ -278,13 +305,12 @@ export function WhatsAppTicketPanel({
                 onChange={(e) => setName(e.target.value)}
                 maxLength={120}
                 autoComplete="name"
-                autoFocus
                 className={FIELD_CLASS}
               />
             </div>
             <div className="space-y-1">
               <Label htmlFor={`${fieldId}-email`} className="text-xs">
-                Email
+                Email <span className="font-normal text-neutral-500">(optional)</span>
               </Label>
               <Input
                 id={`${fieldId}-email`}
@@ -321,30 +347,10 @@ export function WhatsAppTicketPanel({
           )}
         </div>
 
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium">What's this about?</p>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="What's this about?">
-            {TOPICS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTopic(t)}
-                aria-pressed={topic === t}
-                className={cn(
-                  "rounded-full border px-3 py-1 text-xs transition-colors",
-                  topic === t
-                    ? "border-[#075e54] bg-[#075e54] text-white"
-                    : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-100"
-                )}
-              >
-                {FEEDBACK_TYPE_LABELS[t]}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <p className="text-[11px] text-neutral-500">
-          Type your full message below. We'll log a ticket and email you its reference before WhatsApp opens.
+          {knownSender
+            ? "We'll log a ticket and email you its reference before WhatsApp opens."
+            : "We'll log a ticket before WhatsApp opens. Add your email to get its reference and updates."}
         </p>
       </div>
 

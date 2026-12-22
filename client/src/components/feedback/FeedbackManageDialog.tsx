@@ -142,6 +142,10 @@ export function FeedbackManageDialog({
     ? FEEDBACK_STATUSES.indexOf(feedbackStage(effectiveStatus, feedback?.pausedFrom)) >= FEEDBACK_STATUSES.indexOf("assigned")
     : false
 
+  // A WhatsApp-widget ticket can come in without an email. Stage emails for an
+  // escalated item go to the IT supporter instead, so that one is still reachable.
+  const noEmail = Boolean(feedback) && !feedback?.submitterEmail && !feedback?.escalatedAt
+
   const save = () => {
     if (!feedback) return
     manage.mutate(
@@ -161,7 +165,9 @@ export function FeedbackManageDialog({
       {
         onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed"),
         onSuccess: () => {
-          toast.success("Ticket updated — the submitter will be emailed if the stage changed")
+          toast.success(
+            noEmail ? "Ticket updated" : "Ticket updated — the submitter will be emailed if the stage changed"
+          )
           onOpenChange(false)
         },
       }
@@ -203,6 +209,13 @@ export function FeedbackManageDialog({
         {feedback && (
           <div className="grid gap-6 md:grid-cols-[1.15fr_1fr]">
           <div className="min-w-0 grid gap-4 overflow-x-hidden md:max-h-[65vh] md:overflow-y-auto md:pr-6">
+            {noEmail && (
+              <p className="rounded-md border-l-3 border-amber-500 bg-amber-500/10 px-3 py-2 text-sm" data-cy="no-email-notice">
+                No email was given, so the submitter gets no updates and can't see replies here.
+                {feedback.submitterPhone ? " Reach them by phone or WhatsApp." : ""}
+              </p>
+            )}
+
             {feedback.escalatedAt && (
               <div className="min-w-0 rounded-md border-l-3 border-primary bg-primary/10 px-3 py-2">
                 <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-primary">
@@ -412,29 +425,31 @@ export function FeedbackManageDialog({
             </div>
             )}
 
-            <div className="grid gap-1.5">
-              <label className="flex cursor-pointer items-center gap-2">
-                <Checkbox
-                  checked={includeNote}
-                  onCheckedChange={(v) => setIncludeNote(Boolean(v))}
-                />
-                <span className="text-sm font-medium">
-                  Include a note to the {feedback.escalatedAt ? "IT supporter" : "submitter"} — it
-                  goes in the update email
-                </span>
-              </label>
-              {includeNote && (
-                <Textarea
-                  id="fb-response"
-                  rows={3}
-                  maxLength={3000}
-                  placeholder="This note is emailed with the status update…"
-                  value={response}
-                  onChange={(e) => setResponse(e.target.value)}
-                  autoFocus
-                />
-              )}
-            </div>
+            {!noEmail && (
+              <div className="grid gap-1.5">
+                <label className="flex cursor-pointer items-center gap-2">
+                  <Checkbox
+                    checked={includeNote}
+                    onCheckedChange={(v) => setIncludeNote(Boolean(v))}
+                  />
+                  <span className="text-sm font-medium">
+                    Include a note to the {feedback.escalatedAt ? "IT supporter" : "submitter"} — it
+                    goes in the update email
+                  </span>
+                </label>
+                {includeNote && (
+                  <Textarea
+                    id="fb-response"
+                    rows={3}
+                    maxLength={3000}
+                    placeholder="This note is emailed with the status update…"
+                    value={response}
+                    onChange={(e) => setResponse(e.target.value)}
+                    autoFocus
+                  />
+                )}
+              </div>
+            )}
           </div>
 
             <div className="min-w-0 overflow-x-hidden border-t pt-4 md:max-h-[65vh] md:overflow-y-auto md:border-l md:border-t-0 md:pl-6 md:pt-0">

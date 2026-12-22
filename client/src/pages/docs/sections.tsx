@@ -449,6 +449,10 @@ const ALL_SECTIONS: DocSection[] = [
             have had no response yet.
           </li>
           <li>
+            <Strong>Compliments are left out</Strong> — a ticket marked Compliment counts in none of
+            these figures and never escalates.
+          </li>
+          <li>
             <Strong>SLA compliance &amp; breaches</Strong> — met vs breached against the target
             for each ticket's severity. Open tickets are judged on a live clock, so breaches
             appear automatically as targets pass.
@@ -1148,13 +1152,18 @@ const ALL_SECTIONS: DocSection[] = [
         <H3>What a visitor does</H3>
         <UL>
           <li>
-            Enters their name and email (phone is optional) and picks what it’s about:{" "}
-            <Strong>Complaint</Strong>, <Strong>Bug</Strong> or <Strong>Feature request</Strong>.
+            Writes the message, in the box at the top, and picks what it’s about:{" "}
+            <Strong>Complaint</Strong>, <Strong>Compliment</Strong>, <Strong>Bug</Strong> or{" "}
+            <Strong>Feature request</Strong>.
           </li>
           <li>
-            Writes the message and sends it. ServiceDesk4u logs the ticket, emails them its
-            reference, and opens WhatsApp with the message and reference filled in. They press send
-            in WhatsApp to deliver it.
+            Can add their name, email and phone number. All three are optional, but without an email
+            they get no reference or updates by email and can’t look up replies.
+          </li>
+          <li>
+            Sends it. ServiceDesk4u logs the ticket, emails them its reference if they gave an
+            address, and opens WhatsApp with the message and reference filled in. They press send in
+            WhatsApp to deliver it.
           </li>
           <li>If the ticket can’t be logged, WhatsApp still opens, without a reference.</li>
         </UL>
@@ -1536,7 +1545,8 @@ const ALL_SECTIONS: DocSection[] = [
                 <td className="whitespace-nowrap px-3 py-2 font-medium">type</td>
                 <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">string</td>
                 <td className="px-3 py-2 text-muted-foreground">
-                  One of <Code>feature_request</Code>, <Code>bug</Code>, <Code>complaint</Code>.
+                  One of <Code>feature_request</Code>, <Code>bug</Code>, <Code>complaint</Code>,{" "}
+                  <Code>compliment</Code>.
                 </td>
               </tr>
               <tr>
@@ -1686,7 +1696,8 @@ const ALL_SECTIONS: DocSection[] = [
                 <td className="whitespace-nowrap px-3 py-2 font-medium">type</td>
                 <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">string, optional</td>
                 <td className="px-3 py-2 text-muted-foreground">
-                  Filter to one of <Code>feature_request</Code>, <Code>bug</Code>, <Code>complaint</Code>.
+                  Filter to one of <Code>feature_request</Code>, <Code>bug</Code>, <Code>complaint</Code>,{" "}
+                  <Code>compliment</Code>.
                 </td>
               </tr>
             </tbody>

@@ -8,6 +8,8 @@ const {
   resolveFooterEmail,
   ctaButton,
   escapeAndLineBreak,
+  escapeHtml,
+  defangLinks,
 } = require("../mailer");
 
 // ── Supporter account created by an org admin ────────────────────────────────
@@ -20,14 +22,15 @@ export async function sendSupporterInviteEmail(
   loginUrl: string,
   organizationId?: string | null
 ) {
+  const name = defangLinks(firstName);
   const body = `
     <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#0f172a">Your support account is ready</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, a ServiceDesk4u support account has been created for you as an IT supporter at <strong>${companyName}</strong>. You'll triage feedback from your users about <strong>${productName}</strong> — resolve what you can locally, and escalate the rest to the product team.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(name)}, a ServiceDesk4u support account has been created for you as an IT supporter at <strong>${escapeHtml(companyName)}</strong>. You'll triage feedback from your users about <strong>${escapeHtml(productName)}</strong> — resolve what you can locally, and escalate the rest to the product team.</p>
     <table role="presentation" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:10px;padding:20px 24px;margin:0 0 24px;width:100%">
       <tr><td style="font-size:13px;color:#6b7280;padding-bottom:6px">Email</td></tr>
-      <tr><td style="font-size:15px;font-weight:600;color:#0f172a;padding-bottom:14px">${to}</td></tr>
+      <tr><td style="font-size:15px;font-weight:600;color:#0f172a;padding-bottom:14px">${escapeHtml(to)}</td></tr>
       <tr><td style="font-size:13px;color:#6b7280;padding-bottom:6px">Temporary password</td></tr>
-      <tr><td style="font-size:15px;font-weight:600;color:#0f172a;font-family:'Courier New',Courier,monospace">${password}</td></tr>
+      <tr><td style="font-size:15px;font-weight:600;color:#0f172a;font-family:'Courier New',Courier,monospace">${escapeHtml(password)}</td></tr>
     </table>
     ${ctaButton(loginUrl, "Sign in to your support queue")}
     <p style="margin:0;font-size:13px;color:#9ca3af">Please change your password after your first sign-in.</p>`;
@@ -37,7 +40,7 @@ export async function sendSupporterInviteEmail(
     to,
     subject: "Your support account is ready — ServiceDesk4u",
     html: emailLayout(body, await resolveFooterEmail(organizationId)),
-    text: `Hi ${firstName}, your ServiceDesk4u support account for ${companyName} (product: ${productName}) has been created.\nEmail: ${to}\nTemporary password: ${password}\nSign in at: ${loginUrl}`,
+    text: `Hi ${name}, your ServiceDesk4u support account for ${companyName} (product: ${productName}) has been created.\nEmail: ${to}\nTemporary password: ${password}\nSign in at: ${loginUrl}`,
   });
 }
 
@@ -54,7 +57,7 @@ export async function sendSupportQueueAlertEmail(
 ) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">New ${typeLabel} in your support queue</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${submitterName} submitted <strong>${title}</strong> about <strong>${productName}</strong>. It's waiting in your company's support queue — resolve it locally or escalate it to the product team.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(submitterName)} submitted <strong>${escapeHtml(title)}</strong> about <strong>${escapeHtml(productName)}</strong>. It's waiting in your company's support queue — resolve it locally or escalate it to the product team.</p>
     ${ctaButton(url, "Open support queue")}`;
   return sendEmail({
     kind: "support_queue_alert",
@@ -69,15 +72,17 @@ export async function sendSupportQueueAlertEmail(
 // ── IT-tier stage update to the end user (acknowledged/investigating/escalated) ─
 export async function sendSupportStatusEmail(
   to: string,
-  name: string,
+  submitterName: string,
   companyName: string,
   productName: string,
-  title: string,
+  rawTitle: string,
   statusLabel: string,
   copy: string,
   note: string | null,
   organizationId?: string | null
 ) {
+  const name = defangLinks(submitterName);
+  const title = defangLinks(rawTitle);
   const noteBlock = note
     ? `<div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 16px">
       <p style="margin:0;font-size:14px;color:#374151"><strong>Note from support:</strong><br>${escapeAndLineBreak(note)}</p>
@@ -85,10 +90,10 @@ export async function sendSupportStatusEmail(
     : "";
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">Update on your feedback</h1>
-    <p style="margin:0 0 8px;font-size:15px;color:#374151;line-height:1.65">Hi ${name}, your feedback <strong>${title}</strong> about <strong>${productName}</strong> is now: <strong>${statusLabel}</strong>.</p>
+    <p style="margin:0 0 8px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(name)}, your feedback <strong>${escapeHtml(title)}</strong> about <strong>${escapeHtml(productName)}</strong> is now: <strong>${escapeHtml(statusLabel)}</strong>.</p>
     <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">${copy}</p>
     ${noteBlock}
-    <p style="margin:0;font-size:13px;color:#9ca3af">This update comes from ${companyName}'s IT support team.</p>`;
+    <p style="margin:0;font-size:13px;color:#9ca3af">This update comes from ${escapeHtml(companyName)}'s IT support team.</p>`;
   return sendEmail({
     kind: "support_status",
     organizationId,
@@ -106,21 +111,23 @@ export async function sendSupportStatusEmail(
 // there's no fresh verdict to collect.
 export async function sendSupportResolutionEmail(
   to: string,
-  name: string,
+  submitterName: string,
   companyName: string,
   productName: string,
-  title: string,
+  rawTitle: string,
   note: string,
   confirmUrl: string | null,
   organizationId?: string | null
 ) {
+  const name = defangLinks(submitterName);
+  const title = defangLinks(rawTitle);
   const confirmButton = confirmUrl ? ctaButton(confirmUrl, "Review and confirm") : "";
   const footerLine = confirmUrl
     ? "Please confirm using the button above — you can also let us know if it isn't fixed yet."
     : "If this doesn't fix things for you, just reach out to your IT support team.";
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">Your feedback has been resolved</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${name}, the IT support team at <strong>${companyName}</strong> has resolved your feedback <strong>${title}</strong> about <strong>${productName}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(name)}, the IT support team at <strong>${escapeHtml(companyName)}</strong> has resolved your feedback <strong>${escapeHtml(title)}</strong> about <strong>${escapeHtml(productName)}</strong>.</p>
     <div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
       <p style="margin:0;font-size:14px;color:#374151"><strong>Note from support:</strong><br>${escapeAndLineBreak(note)}</p>
     </div>
@@ -149,7 +156,7 @@ export async function sendSupportItemAssignedEmail(
 ) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">A ticket has been assigned to you</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${assignedByName} assigned you <strong>${title}</strong> (about <strong>${productName}</strong>) in ${companyName}'s support queue.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(assignedByName)} assigned you <strong>${escapeHtml(title)}</strong> (about <strong>${escapeHtml(productName)}</strong>) in ${escapeHtml(companyName)}'s support queue.</p>
     ${ctaButton(url, "Open support queue")}`;
   return sendEmail({
     kind: "support_item_assigned",
@@ -172,7 +179,7 @@ export async function sendSupportChatOfflineAlertEmail(
 ) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">New support chat message</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${senderName} sent a message in the in-app support chat while no admin was online:</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(senderName)} sent a message in the in-app support chat while no admin was online:</p>
     <div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
       <p style="margin:0;font-size:14px;color:#374151">${escapeAndLineBreak(preview)}</p>
     </div>
@@ -208,7 +215,7 @@ export async function sendFeedbackEscalatedAlertEmail(
     : "";
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">Feedback escalated to your team</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${escalatedByName} (IT support at <strong>${companyName}</strong>) escalated the ${typeLabel} <strong>${title}</strong> on <strong>${productName}</strong> — their team couldn't resolve it locally. Severity: <strong>${severityLabel}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(escalatedByName)} (IT support at <strong>${escapeHtml(companyName)}</strong>) escalated the ${typeLabel} <strong>${escapeHtml(title)}</strong> on <strong>${escapeHtml(productName)}</strong> — their team couldn't resolve it locally. Severity: <strong>${severityLabel}</strong>.</p>
     ${noteBox}
     ${ctaButton(url, "Open project")}`;
   return sendEmail({
@@ -241,7 +248,7 @@ export async function sendFeedbackClosedSupporterEmail(
     : "";
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">Escalated feedback closed</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, the product team closed <strong>${title}</strong> on <strong>${productName}</strong> — the item you escalated from <strong>${companyName}</strong>'s support queue.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, the product team closed <strong>${escapeHtml(title)}</strong> on <strong>${escapeHtml(productName)}</strong> — the item you escalated from <strong>${escapeHtml(companyName)}</strong>'s support queue.</p>
     ${noteBox}
     <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Your end user won't hear about this automatically — let them know it's fixed from your support queue.</p>
     ${ctaButton(url, "Open support queue")}`;

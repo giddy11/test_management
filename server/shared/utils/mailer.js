@@ -6,6 +6,7 @@
 // EMAIL_KINDS in shared/utils/mail/emailKinds.ts — so the log can say what it was.
 // Email failures are fire-and-forget for callers — they must never throw upstream.
 const { env } = require("../../config/env");
+const { ANONYMOUS_SUBMITTER } = require("../../config/constants");
 const { UserRepository } = require("../../modules/user/repositories/user.repository");
 const { sendEmail } = require("./mail/emailSender");
 const { verifyGmailTransport } = require("./mail/emailTransports");
@@ -88,9 +89,11 @@ const send = sendEmail;
 
 // ── Email verification (on registration) ───────────────────────────────────────
 async function sendVerificationEmail(to, code, firstName = "there", organizationId) {
+  // Sent to whatever address was typed at sign-up, before it's proved.
+  const name = defangLinks(firstName);
   const body = `
     <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#0f172a">Verify your email</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, welcome to ServiceDesk4u. Use the code below to verify the email address for your organisation account.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(name)}, welcome to ServiceDesk4u. Use the code below to verify the email address for your organisation account.</p>
     ${otpBox(code)}
     <p style="margin:0 0 0;font-size:13px;color:#9ca3af">This code expires in ${env.otpTtlMinutes} minutes. If you didn't create an account, you can ignore this email.</p>`;
   return send({
@@ -99,15 +102,16 @@ async function sendVerificationEmail(to, code, firstName = "there", organization
     organizationId,
     subject: "Verify your email — ServiceDesk4u",
     html: emailLayout(body, await resolveFooterEmail(organizationId)),
-    text: `Hi ${firstName}, your ServiceDesk4u verification code is ${code}. It expires in ${env.otpTtlMinutes} minutes.`,
+    text: `Hi ${name}, your ServiceDesk4u verification code is ${code}. It expires in ${env.otpTtlMinutes} minutes.`,
   });
 }
 
 // ── Password reset ─────────────────────────────────────────────────────────────
 async function sendPasswordResetEmail(to, code, firstName = "there", organizationId) {
+  const name = defangLinks(firstName);
   const body = `
     <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#0f172a">Reset your password</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, use the code below to reset your ServiceDesk4u password.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(name)}, use the code below to reset your ServiceDesk4u password.</p>
     ${otpBox(code)}
     <p style="margin:0 0 0;font-size:13px;color:#9ca3af">This code expires in ${env.otpTtlMinutes} minutes. If you didn't request a reset, your account is still safe — ignore this email.</p>`;
   return send({
@@ -116,7 +120,7 @@ async function sendPasswordResetEmail(to, code, firstName = "there", organizatio
     organizationId,
     subject: "Reset your password — ServiceDesk4u",
     html: emailLayout(body, await resolveFooterEmail(organizationId)),
-    text: `Hi ${firstName}, your ServiceDesk4u password reset code is ${code}. It expires in ${env.otpTtlMinutes} minutes.`,
+    text: `Hi ${name}, your ServiceDesk4u password reset code is ${code}. It expires in ${env.otpTtlMinutes} minutes.`,
   });
 }
 
@@ -160,6 +164,27 @@ function ctaButton(url, label) {
   </div>`;
 }
 
+// Anything a person typed — a name, a title, a product name — goes through this
+// before it enters an HTML body. Without it, markup in a name or a message title
+// becomes real links and layout inside an email we send.
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+// Escaping isn't enough where the recipient is unverified: mail apps turn a bare
+// web address into a link, in bodies and subjects alike, and a public form or
+// widget lets a visitor enter any address as "theirs" — so their own link could
+// be mailed to a stranger. Bracketing "://" and the dot before a domain ending
+// stops that ("evil[.]com") and leaves the words readable.
+function defangLinks(value) {
+  return String(value ?? "")
+    .replace(/:\/\//g, "[://]")
+    .replace(/([\p{L}\p{N}-])[.\u3002\uFF0E\uFF61](?=\p{L}{2})/gu, "$1[.]");
+}
+
 // Renders free-text user input (e.g. an admin's note) safely: escapes HTML so
 // the text can't break the layout or inject markup, then turns line breaks
 // into <br> so the email keeps the paragraph/line breaks the author typed —
@@ -176,7 +201,7 @@ function escapeAndLineBreak(text) {
 async function sendTestAssignedEmail(to, firstName, caseTitle, assignedByName, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">You've been assigned a test</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${assignedByName} assigned you to the test case <strong>${caseTitle}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(assignedByName)} assigned you to the test case <strong>${escapeHtml(caseTitle)}</strong>.</p>
     ${ctaButton(url, "View test case")}`;
   return send({
     to,
@@ -207,10 +232,17 @@ async function sendTestGuideAssignedEmail(to, firstName, guideTitle, assignedByN
 }
 
 // ── External feedback (public form submitters — not ServiceDesk4u users) ───────────
-async function sendFeedbackReceivedEmail(to, name, projectName, title, organizationId) {
+// A ticket can have no email address (the WhatsApp widgets make it optional), so
+// the three submitter-facing emails below send nothing when `to` is blank.
+const greetingName = (name) => (name === ANONYMOUS_SUBMITTER ? "there" : name);
+
+async function sendFeedbackReceivedEmail(to, submitterName, projectName, rawTitle, organizationId) {
+  if (!to) return undefined;
+  const name = defangLinks(greetingName(submitterName));
+  const title = defangLinks(rawTitle);
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">We've received your feedback</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${name}, thanks for reaching out about <strong>${projectName}</strong>. Your feedback <strong>${title}</strong> has been logged with the team.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(name)}, thanks for reaching out about <strong>${escapeHtml(projectName)}</strong>. Your feedback <strong>${escapeHtml(title)}</strong> has been logged with the team.</p>
     <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">We'll email you as it progresses — from review through to resolution.</p>`;
   return send({
     to,
@@ -232,7 +264,10 @@ const FEEDBACK_STATUS_LABELS = {
   paused: "On hold",
 };
 
-async function sendFeedbackStatusEmail(to, name, projectName, title, status, copy, adminResponse, organizationId) {
+async function sendFeedbackStatusEmail(to, submitterName, projectName, rawTitle, status, copy, adminResponse, organizationId) {
+  if (!to) return undefined;
+  const name = defangLinks(greetingName(submitterName));
+  const title = defangLinks(rawTitle);
   const label = FEEDBACK_STATUS_LABELS[status] ?? status;
   const responseBox = adminResponse
     ? `<div style="background:#f8fafc;border-left:3px solid #1f52d6;border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 24px">
@@ -241,7 +276,7 @@ async function sendFeedbackStatusEmail(to, name, projectName, title, status, cop
     : "";
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">Update on your feedback</h1>
-    <p style="margin:0 0 8px;font-size:15px;color:#374151;line-height:1.65">Hi ${name}, your feedback <strong>${title}</strong> for <strong>${projectName}</strong> is now: <strong>${label}</strong>.</p>
+    <p style="margin:0 0 8px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(name)}, your feedback <strong>${escapeHtml(title)}</strong> for <strong>${escapeHtml(projectName)}</strong> is now: <strong>${escapeHtml(label)}</strong>.</p>
     <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">${copy}</p>
     ${responseBox}`;
   return send({
@@ -257,10 +292,14 @@ async function sendFeedbackStatusEmail(to, name, projectName, title, status, cop
 // New message in a ticket's comment thread — sent to whichever side didn't
 // write it. `name` covers both a staff member's first name and the external
 // submitter's full name (they have no account, so no separate first/last).
-async function sendFeedbackCommentEmail(to, name, title, commenterName, url, organizationId) {
+async function sendFeedbackCommentEmail(to, recipientName, rawTitle, rawCommenterName, url, organizationId) {
+  if (!to) return undefined;
+  const name = defangLinks(greetingName(recipientName));
+  const title = defangLinks(rawTitle);
+  const commenterName = defangLinks(rawCommenterName);
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">New message on your ticket</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${name}, ${commenterName} posted a new message on ticket <strong>${title}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(name)}, ${escapeHtml(commenterName)} posted a new message on ticket <strong>${escapeHtml(title)}</strong>.</p>
     ${ctaButton(url, "View conversation")}`;
   return send({
     to,
@@ -276,7 +315,7 @@ async function sendFeedbackCommentEmail(to, name, title, commenterName, url, org
 async function sendFeedbackMentionEmail(to, firstName, title, mentionerName, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">You were mentioned</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${mentionerName} mentioned you in a comment on ticket <strong>${title}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(mentionerName)} mentioned you in a comment on ticket <strong>${escapeHtml(title)}</strong>.</p>
     ${ctaButton(url, "View comment")}`;
   return send({
     to,
@@ -292,7 +331,7 @@ async function sendFeedbackMentionEmail(to, firstName, title, mentionerName, url
 async function sendNewFeedbackAlertEmail(to, firstName, title, typeLabel, projectName, submitterName, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">New external ${typeLabel}</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${submitterName} submitted <strong>${title}</strong> on <strong>${projectName}</strong> through the public feedback form.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(submitterName)} submitted <strong>${escapeHtml(title)}</strong> on <strong>${escapeHtml(projectName)}</strong> through the public feedback form.</p>
     ${ctaButton(url, "Open project")}`;
   return send({
     to,
@@ -308,7 +347,7 @@ async function sendNewFeedbackAlertEmail(to, firstName, title, typeLabel, projec
 async function sendFeedbackAssignedEmail(to, firstName, title, projectName, assignedByName, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">You've been assigned feedback</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${assignedByName} assigned you to the feedback <strong>${title}</strong> on <strong>${projectName}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(assignedByName)} assigned you to the feedback <strong>${escapeHtml(title)}</strong> on <strong>${escapeHtml(projectName)}</strong>.</p>
     ${ctaButton(url, "View feedback")}`;
   return send({
     to,
@@ -323,7 +362,7 @@ async function sendFeedbackAssignedEmail(to, firstName, title, projectName, assi
 async function sendProjectMemberAddedEmail(to, firstName, projectName, roleLabel, addedByName, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">You've been added to a project</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${addedByName} added you to the project <strong>${projectName}</strong> as a <strong>${roleLabel}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(addedByName)} added you to the project <strong>${escapeHtml(projectName)}</strong> as a <strong>${escapeHtml(roleLabel)}</strong>.</p>
     ${ctaButton(url, "Open project")}`;
   return send({
     to,
@@ -339,7 +378,7 @@ async function sendRunCompletedEmail(to, firstName, runName, summary, url, organ
   const line = `${summary.pass ?? 0} passed · ${summary.fail ?? 0} failed · ${summary.blocked ?? 0} blocked · ${summary.skipped ?? 0} skipped`;
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">Test run completed</h1>
-    <p style="margin:0 0 8px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, the run <strong>${runName}</strong> has been marked completed.</p>
+    <p style="margin:0 0 8px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, the run <strong>${escapeHtml(runName)}</strong> has been marked completed.</p>
     <p style="margin:0 0 16px;font-size:14px;color:#374151">${line}</p>
     ${ctaButton(url, "View run")}`;
   return send({
@@ -354,14 +393,15 @@ async function sendRunCompletedEmail(to, firstName, runName, summary, url, organ
 
 // ── Admin-created account welcome ──────────────────────────────────────────────
 async function sendWelcomeEmail(to, firstName, password, loginUrl, organizationId) {
+  const name = defangLinks(firstName);
   const body = `
     <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#0f172a">Welcome to ServiceDesk4u</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, an admin has created a ServiceDesk4u account for you. Use the credentials below to sign in.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(name)}, an admin has created a ServiceDesk4u account for you. Use the credentials below to sign in.</p>
     <table role="presentation" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:10px;padding:20px 24px;margin:0 0 24px;width:100%">
       <tr><td style="font-size:13px;color:#6b7280;padding-bottom:6px">Email</td></tr>
-      <tr><td style="font-size:15px;font-weight:600;color:#0f172a;padding-bottom:14px">${to}</td></tr>
+      <tr><td style="font-size:15px;font-weight:600;color:#0f172a;padding-bottom:14px">${escapeHtml(to)}</td></tr>
       <tr><td style="font-size:13px;color:#6b7280;padding-bottom:6px">Temporary password</td></tr>
-      <tr><td style="font-size:15px;font-weight:600;color:#0f172a;font-family:'Courier New',Courier,monospace">${password}</td></tr>
+      <tr><td style="font-size:15px;font-weight:600;color:#0f172a;font-family:'Courier New',Courier,monospace">${escapeHtml(password)}</td></tr>
     </table>
     ${ctaButton(loginUrl, "Sign in to ServiceDesk4u")}
     <p style="margin:0;font-size:13px;color:#9ca3af">Please change your password after your first sign-in.</p>`;
@@ -371,7 +411,7 @@ async function sendWelcomeEmail(to, firstName, password, loginUrl, organizationI
     organizationId,
     subject: "Your ServiceDesk4u account is ready",
     html: emailLayout(body, await resolveFooterEmail(organizationId)),
-    text: `Hi ${firstName}, your ServiceDesk4u account has been created.\nEmail: ${to}\nTemporary password: ${password}\nSign in at: ${loginUrl}\nPlease change your password after your first sign-in.`,
+    text: `Hi ${name}, your ServiceDesk4u account has been created.\nEmail: ${to}\nTemporary password: ${password}\nSign in at: ${loginUrl}\nPlease change your password after your first sign-in.`,
   });
 }
 
@@ -379,7 +419,7 @@ async function sendWelcomeEmail(to, firstName, password, loginUrl, organizationI
 async function sendNewFeatureRequestEmail(to, firstName, title, submittedByName, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">New feature request</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${submittedByName} submitted a new feature request: <strong>${title}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(submittedByName)} submitted a new feature request: <strong>${escapeHtml(title)}</strong>.</p>
     ${ctaButton(url, "Review request")}`;
   return send({
     to,
@@ -402,7 +442,7 @@ async function sendFeatureRequestStatusEmail(to, firstName, title, status, admin
   const whose = isOwner ? "your request" : "the request";
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">${heading}</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${whose} <strong>${title}</strong> is now <strong>${label}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${whose} <strong>${escapeHtml(title)}</strong> is now <strong>${escapeHtml(label)}</strong>.</p>
     ${responseBox}
     ${ctaButton(url, "View request")}`;
   return send({
@@ -418,7 +458,7 @@ async function sendFeatureRequestStatusEmail(to, firstName, title, status, admin
 async function sendFeatureRequestAssignedEmail(to, firstName, title, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">You've been assigned a feature request</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, you've been assigned to <strong>${title}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, you've been assigned to <strong>${escapeHtml(title)}</strong>.</p>
     ${ctaButton(url, "View request")}`;
   return send({
     to,
@@ -433,7 +473,7 @@ async function sendFeatureRequestAssignedEmail(to, firstName, title, url, organi
 async function sendFeatureRequestCommentEmail(to, firstName, title, commenterName, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">New comment on your feature request</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${commenterName} commented on your feature request <strong>${title}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(commenterName)} commented on your feature request <strong>${escapeHtml(title)}</strong>.</p>
     ${ctaButton(url, "View comment")}`;
   return send({
     to,
@@ -448,7 +488,7 @@ async function sendFeatureRequestCommentEmail(to, firstName, title, commenterNam
 async function sendFeatureRequestMentionEmail(to, firstName, title, mentionerName, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">You were mentioned</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${mentionerName} mentioned you in a comment on the feature request <strong>${title}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(mentionerName)} mentioned you in a comment on the feature request <strong>${escapeHtml(title)}</strong>.</p>
     ${ctaButton(url, "View comment")}`;
   return send({
     to,
@@ -464,7 +504,7 @@ async function sendFeatureRequestMentionEmail(to, firstName, title, mentionerNam
 async function sendNewBugEmail(to, firstName, title, reportedByName, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">New bug reported</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${reportedByName} reported a new bug: <strong>${title}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(reportedByName)} reported a new bug: <strong>${escapeHtml(title)}</strong>.</p>
     ${ctaButton(url, "Review bug")}`;
   return send({
     to,
@@ -480,7 +520,7 @@ async function sendBugStatusEmail(to, firstName, title, status, url, isOwner = t
   const whose = isOwner ? "your bug report" : "the bug";
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">Bug status updated</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${whose} <strong>${title}</strong> is now <strong>${status}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${whose} <strong>${escapeHtml(title)}</strong> is now <strong>${escapeHtml(status)}</strong>.</p>
     ${ctaButton(url, "View bug")}`;
   return send({
     to,
@@ -495,7 +535,7 @@ async function sendBugStatusEmail(to, firstName, title, status, url, isOwner = t
 async function sendBugCommentEmail(to, firstName, title, commenterName, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">New comment on your bug report</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${commenterName} commented on the bug <strong>${title}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(commenterName)} commented on the bug <strong>${escapeHtml(title)}</strong>.</p>
     ${ctaButton(url, "View comment")}`;
   return send({
     to,
@@ -510,7 +550,7 @@ async function sendBugCommentEmail(to, firstName, title, commenterName, url, org
 async function sendBugMentionEmail(to, firstName, title, mentionerName, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">You were mentioned</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, ${mentionerName} mentioned you in a comment on the bug <strong>${title}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, ${escapeHtml(mentionerName)} mentioned you in a comment on the bug <strong>${escapeHtml(title)}</strong>.</p>
     ${ctaButton(url, "View comment")}`;
   return send({
     to,
@@ -525,7 +565,7 @@ async function sendBugMentionEmail(to, firstName, title, mentionerName, url, org
 async function sendBugAssignedEmail(to, firstName, title, url, organizationId) {
   const body = `
     <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a">You've been assigned a bug</h1>
-    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${firstName}, you've been assigned to fix <strong>${title}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.65">Hi ${escapeHtml(firstName)}, you've been assigned to fix <strong>${escapeHtml(title)}</strong>.</p>
     ${ctaButton(url, "View bug")}`;
   return send({
     to,
@@ -571,6 +611,8 @@ module.exports = {
   resolveFooterEmail,
   ctaButton,
   escapeAndLineBreak,
+  escapeHtml,
+  defangLinks,
   sendVerificationEmail,
   sendPasswordResetEmail,
   sendTicketLookupCodeEmail,

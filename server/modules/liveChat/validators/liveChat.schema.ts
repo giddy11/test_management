@@ -15,8 +15,10 @@ export const whatsAppTicketSchema = z.object({
   body: z.object({
     type: z.enum(enums.feedbackType as [string, ...string[]]),
     message: z.string().trim().min(1).max(4000),
-    submitterName: z.string().trim().min(1).max(120),
-    submitterEmail: z.string().trim().email().max(255),
+    // Both optional: without an email the ticket is still logged, but the
+    // person gets no confirmation or updates.
+    submitterName: z.string().trim().min(1).max(120).optional(),
+    submitterEmail: z.string().trim().email().max(255).optional(),
     submitterPhone: z.string().regex(/^\+[1-9]\d{6,14}$/, "Invalid phone number").optional(),
     pageUrl: z.string().trim().max(500).optional(),
   }),

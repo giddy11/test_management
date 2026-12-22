@@ -36,6 +36,14 @@ interface Props {
   showGreeting?: boolean
   autoFocus?: boolean
   /**
+   * Puts the message box under the greeting, above `children`, with a full-width
+   * send button pinned at the bottom — for starting a new message, where the
+   * message comes first and the details are optional. Enter makes a new line
+   * there, so nothing is sent before the rest of the form has been seen.
+   * Attachments aren't supported in this layout.
+   */
+  messageFirst?: boolean
+  /**
    * Turns on the composer's paperclip. The caller owns the list (and decides
    * what's acceptable — size, count, type); a message may then be just files.
    */
@@ -63,6 +71,7 @@ export function WhatsAppChatPanel({
   footer,
   showGreeting = true,
   autoFocus = true,
+  messageFirst = false,
   attachments,
 }: Props) {
   const hasFiles = Boolean(attachments?.files.length)
@@ -107,6 +116,19 @@ export function WhatsAppChatPanel({
             </div>
           </>
         )}
+        {messageFirst && !footer && (
+          <Textarea
+            ref={textareaRef}
+            value={message}
+            onChange={(e) => onMessageChange(e.target.value)}
+            placeholder={placeholder}
+            aria-label="Your message"
+            rows={4}
+            maxLength={maxLength}
+            disabled={sending}
+            className="max-h-48 resize-none rounded-lg border-none bg-white px-3 py-2.5 text-sm text-neutral-900 shadow-sm focus-visible:ring-1 focus-visible:ring-[#25d366] dark:bg-white"
+          />
+        )}
         {children}
       </div>
 
@@ -132,7 +154,19 @@ export function WhatsAppChatPanel({
         </div>
       )}
 
-      {footer ?? (
+      {footer ?? (messageFirst ? (
+        <div className="shrink-0 bg-[#f0f0f0] p-2">
+          <button
+            type="button"
+            onClick={onSend}
+            disabled={!canSend}
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#25d366] text-sm font-medium text-white transition-colors hover:bg-[#20bd5a] disabled:opacity-40"
+          >
+            {sending ? <Loader2 className="size-4.5 animate-spin" /> : <Send className="size-4.5" />}
+            Send on WhatsApp
+          </button>
+        </div>
+      ) : (
         <div className="flex shrink-0 items-end gap-2 bg-[#f0f0f0] p-2">
           {attachments && (
             <>
@@ -185,7 +219,7 @@ export function WhatsAppChatPanel({
             {sending ? <Loader2 className="size-4.5 animate-spin" /> : <Send className="size-4.5" />}
           </button>
         </div>
-      )}
+      ))}
     </div>
   )
 }

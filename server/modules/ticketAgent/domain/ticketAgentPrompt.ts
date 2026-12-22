@@ -275,7 +275,12 @@ function renderHistory(history: TicketAgentHistoryEntry[]): string {
     .join("\n\n");
 }
 
-const TYPE_LABEL: Record<string, string> = { bug: "a bug", feature_request: "a feature request", complaint: "a complaint" };
+const TYPE_LABEL: Record<string, string> = {
+  bug: "a bug",
+  feature_request: "a feature request",
+  complaint: "a complaint",
+  compliment: "a compliment",
+};
 
 function renderTicket(t: TicketForPrompt): string {
   const lines = [

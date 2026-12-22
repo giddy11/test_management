@@ -1,6 +1,6 @@
 import type { CommentMention } from "@/lib/commentThreads"
 
-export type FeedbackType = "feature_request" | "bug" | "complaint"
+export type FeedbackType = "feature_request" | "bug" | "complaint" | "compliment"
 
 // Where a ticket came in from — the public form, or a WhatsApp widget that
 // logged it just before handing the person off to WhatsApp.
@@ -9,7 +9,8 @@ export type FeedbackChannel = "web_form" | "whatsapp" | "extension"
 
 // Logged by a WhatsApp widget just before its wa.me hand-off (see
 // WhatsAppTicketPanel). ServiceDesk4u's own in-app widget leaves out name and
-// email — the server takes them from the signed-in account.
+// email — the server takes them from the signed-in account. On the embeddable
+// widget both are optional.
 export interface WhatsAppTicketPayload {
   type: FeedbackType
   message: string
@@ -301,6 +302,7 @@ export const FEEDBACK_TYPE_LABELS: Record<FeedbackType, string> = {
   feature_request: "Feature request",
   bug: "Bug",
   complaint: "Complaint",
+  compliment: "Compliment",
 }
 
 export const SUPPORT_STATUSES: SupportStatus[] = [

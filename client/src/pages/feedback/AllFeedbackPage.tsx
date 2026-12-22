@@ -393,7 +393,7 @@ export default function AllFeedbackPage() {
                   <TableCell className="max-w-40 text-sm">
                     <p className="truncate">{fb.submitterName}</p>
                     <p className="truncate text-xs text-muted-foreground" title={fb.submitterEmail}>
-                      {fb.submitterEmail}
+                      {fb.submitterEmail || "No email"}
                     </p>
                   </TableCell>
                   <TableCell className="max-w-36 truncate text-sm text-muted-foreground">

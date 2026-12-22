@@ -445,7 +445,7 @@ export function FeedbackTab({ projectId, canManage }: Props) {
                       className="truncate text-xs text-muted-foreground"
                       title={fb.submitterPhone ? `${fb.submitterEmail} · ${fb.submitterPhone}` : fb.submitterEmail}
                     >
-                      {fb.submitterEmail}
+                      {fb.submitterEmail || "No email"}
                     </p>
                   </TableCell>
                   <TableCell className="max-w-36 truncate text-sm text-muted-foreground">

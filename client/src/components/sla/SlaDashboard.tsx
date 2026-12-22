@@ -361,7 +361,10 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All ticket types</SelectItem>
-              {Object.entries(FEEDBACK_TYPE_LABELS).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
+              {/* No compliments here — the SLA figures leave them out. */}
+              {Object.entries(FEEDBACK_TYPE_LABELS)
+                .filter(([v]) => v !== "compliment")
+                .map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
             </SelectContent>
           </Select>
         )}
@@ -665,7 +668,7 @@ export function SlaDashboard({ projectId: fixedProjectId }: { projectId?: string
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Covers tickets, bugs, and feature requests. Times are measured from issue creation. Open issues
+            Covers tickets, bugs, and feature requests; compliments are left out. Times are measured from issue creation. Open issues
             are judged against their live clock, so breaches appear automatically as targets pass. Date
             range applies to when issues were raised; historical issues stay available for as long as they
             exist.

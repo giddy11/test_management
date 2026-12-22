@@ -157,7 +157,7 @@ submitting IP.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `type` | string | yes | One of `feature_request`, `bug`, `complaint` |
+| `type` | string | yes | One of `feature_request`, `bug`, `complaint`, `compliment` |
 | `title` | string | yes | 1–200 characters |
 | `description` | string | yes | 1–5000 characters |
 | `suiteName` | string | no | Free text, not validated against anything — pick your own categories, or omit it entirely |
@@ -236,7 +236,7 @@ per requesting IP.
 |---|---|---|---|
 | `page` | integer | `1` | 1-indexed |
 | `limit` | integer | `20` | Max `100` |
-| `type` | string | — | Optional filter: `feature_request`, `bug`, or `complaint` |
+| `type` | string | — | Optional filter: `feature_request`, `bug`, `complaint`, or `compliment` |
 
 ```bash
 curl "https://<your-domain>/api/v1/public/feedback/ae4bc9af-7baa-4890-927c-28af7df9ce00/tickets?page=1&limit=20"

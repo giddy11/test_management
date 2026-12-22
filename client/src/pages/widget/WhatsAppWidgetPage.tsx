@@ -145,13 +145,15 @@ export default function WhatsAppWidgetPage() {
           createTicket={createTicket.mutateAsync}
           describeSender={(s) =>
             [
-              `${s.name} (${s.email})`,
+              // Name and email are optional — use whichever was given.
+              s.name && s.email ? `${s.name} (${s.email})` : s.name || s.email,
               hostName ? `Visitor on ${hostName}` : "Website visitor",
               `Product: ${config?.displayName}`,
-            ].join(" — ")
+            ]
+              .filter(Boolean)
+              .join(" — ")
           }
           pageUrl={hostPage}
-          placeholder="How can we help?"
         />
       ) : (
         <Button

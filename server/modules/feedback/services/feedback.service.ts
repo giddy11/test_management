@@ -58,6 +58,7 @@ const {
   FeedbackStatus,
   FeedbackChannel,
   SupportStatus,
+  ANONYMOUS_SUBMITTER,
 } = require("../../../config/constants");
 const { env } = require("../../../config/env");
 
@@ -131,8 +132,8 @@ const STATUS_EMAIL_COPY: Record<string, string> = {
 export interface WhatsAppTicketInput {
   type: string;
   message: string;
-  submitterName: string;
-  submitterEmail: string;
+  submitterName?: string;
+  submitterEmail?: string;
   submitterPhone?: string | null;
   // The page the person was on when they wrote in — appended to the ticket's
   // description as context.
@@ -409,8 +410,8 @@ export class FeedbackService {
         ...extraContext,
         data.pageUrl ? `Sent from: ${data.pageUrl}` : null,
       ]),
-      submitterName: data.submitterName,
-      submitterEmail: data.submitterEmail,
+      submitterName: data.submitterName || ANONYMOUS_SUBMITTER,
+      submitterEmail: data.submitterEmail ?? "",
       submitterPhone: data.submitterPhone ?? null,
     });
 

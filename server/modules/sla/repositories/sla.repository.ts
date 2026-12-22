@@ -182,7 +182,9 @@ export function buildBase(scope: SlaScope, filters: SlaQueryFilters, rules: SlaR
   const branches: string[] = [];
 
   if (includeTicket) {
-    const where: string[] = ["fb.deleted_at IS NULL", "p.deleted_at IS NULL"];
+    // Compliments are praise, not a request anyone owes a response time on, so
+    // they never enter the SLA figures or breach escalations (both read this).
+    const where: string[] = ["fb.deleted_at IS NULL", "p.deleted_at IS NULL", "fb.type <> 'compliment'"];
     if (scope.clientCompanyId) {
       where.push(`fb.client_company_id = ${add(scope.clientCompanyId)}`);
     } else {

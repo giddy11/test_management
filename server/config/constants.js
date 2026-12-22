@@ -58,7 +58,12 @@ const FeedbackType = Object.freeze({
   FEATURE_REQUEST: "feature_request",
   BUG: "bug",
   COMPLAINT: "complaint",
+  COMPLIMENT: "compliment",
 });
+
+// The name stored for someone who left theirs blank — the WhatsApp widgets make
+// name and email optional, and a blank email is stored as "".
+const ANONYMOUS_SUBMITTER = "Anonymous";
 
 // Where a ticket came in from. WHATSAPP = logged by a WhatsApp widget (the
 // embeddable one or ServiceDesk4u's own in-app one) just before it handed the
@@ -238,6 +243,7 @@ module.exports = {
   UserRole,
   ProjectMemberRole,
   FeedbackType,
+  ANONYMOUS_SUBMITTER,
   FeedbackChannel,
   FeedbackStatus,
   SupportStatus,
