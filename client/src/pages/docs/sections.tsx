@@ -1806,7 +1806,7 @@ const ALL_SECTIONS: DocSection[] = [
             <Strong>Add user</Strong> — create an account for a teammate and choose their role. They
             sign in with the credentials you set up and verify their email.
           </li>
-          <li><Strong>Edit</Strong> — update a user’s details or role.</li>
+          <li><Strong>Edit</Strong> — update a user’s details, WhatsApp number or role. You can also add the number when creating the account.</li>
           <li>
             <Strong>Deactivate</Strong> — remove a user’s access without deleting their history.
           </li>

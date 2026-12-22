@@ -100,6 +100,7 @@ export default function TeamPage() {
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead>Email</TableHead>
+              <TableHead>WhatsApp</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Last seen</TableHead>
               <TableHead className="text-right">Actions</TableHead>
@@ -108,21 +109,21 @@ export default function TeamPage() {
           <TableBody>
             {isLoading && (
               <TableRow>
-                <TableCell colSpan={5} className="h-24">
+                <TableCell colSpan={6} className="h-24">
                   <InlineLoader />
                 </TableCell>
               </TableRow>
             )}
             {isError && (
               <TableRow>
-                <TableCell colSpan={5} className="h-24 text-center text-destructive">
+                <TableCell colSpan={6} className="h-24 text-center text-destructive">
                   {error instanceof Error ? error.message : "Failed to load users"}
                 </TableCell>
               </TableRow>
             )}
             {!isLoading && !isError && users.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
                   No users yet. Add your first one.
                 </TableCell>
               </TableRow>
@@ -148,6 +149,9 @@ export default function TeamPage() {
                       </Badge>
                     )}
                   </span>
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-sm text-muted-foreground" data-cy="user-phone">
+                  {u.phoneNumber ?? "Not added"}
                 </TableCell>
                 <TableCell>
                   <span className="inline-flex flex-wrap items-center gap-1.5">

@@ -1,8 +1,13 @@
 // modules/user/validators/user.schema.js
 const { z } = require("zod");
+const { E164 } = require("../../auth/validators/auth.schema");
 
 // Roles an admin is allowed to assign. (superadmin is granted only via seed script.)
 const assignableRoles = ["admin", "user"];
+
+// The WhatsApp number an admin may fill in for a teammate. It can be set or
+// changed but not cleared, the same rule as on the person's own profile.
+const phoneNumber = z.string().regex(E164, "Enter a valid WhatsApp number").optional();
 
 const createUserSchema = z.object({
   body: z.object({
@@ -19,6 +24,7 @@ const createUserSchema = z.object({
     // Roles & access: the roles to grant the new account. Omitted means the
     // built-in role their legacy role maps to (see UserService.createUser).
     roleIds: z.array(z.string().uuid()).max(20).optional(),
+    phoneNumber,
   }),
 });
 
@@ -29,6 +35,7 @@ const updateUserSchema = z.object({
       firstName: z.string().min(1).max(100).optional(),
       lastName: z.string().min(1).max(100).optional(),
       role: z.enum(assignableRoles).optional(),
+      phoneNumber,
     })
     .refine((b) => Object.keys(b).length > 0, {
       message: "At least one field must be provided",

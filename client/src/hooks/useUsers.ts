@@ -65,7 +65,11 @@ export function useUpdateUser() {
       if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
       return res.data
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: [USERS_KEY] }),
+    onSuccess: () => {
+      // The row edited may be the signed-in person's own.
+      qc.invalidateQueries({ queryKey: ["auth", "me"] })
+      return qc.invalidateQueries({ queryKey: [USERS_KEY] })
+    },
   })
 }
 

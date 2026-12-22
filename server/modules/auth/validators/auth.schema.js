@@ -128,6 +128,7 @@ const updateNotificationPreferencesSchema = z.object({
 });
 
 module.exports = {
+  E164,
   registerSchema,
   loginSchema,
   refreshSchema,

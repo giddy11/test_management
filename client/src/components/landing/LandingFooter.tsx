@@ -3,6 +3,7 @@
 import { Link } from "react-router-dom"
 import { Globe, Mail, MapPin, Phone } from "lucide-react"
 import { Wordmark } from "@/components/landing/Wordmark"
+import { COMPANY_NAME } from "@/components/legal/operator"
 import { SectionLink } from "@/components/landing/SectionLink"
 import { cn } from "@/lib/utils"
 import {
@@ -117,10 +118,21 @@ export function LandingFooter() {
           ))}
         </div>
 
-        <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t pt-6 sm:flex-row">
-          <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} ServiceDesk4u. All rights reserved.
-          </p>
+        <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t pt-6 md:flex-row">
+          <div className="flex flex-col items-center gap-2 text-xs text-muted-foreground sm:flex-row sm:gap-3">
+            <p>© {new Date().getFullYear()} ServiceDesk4u. All rights reserved.</p>
+            <p className="sm:border-l sm:pl-3">
+              A product of{" "}
+              <a
+                href="https://thegrowthplug.com/"
+                target="_blank"
+                rel="noreferrer noopener"
+                className={cn(LINK_CLASS, "text-xs font-medium")}
+              >
+                {COMPANY_NAME}
+              </a>
+            </p>
+          </div>
           <nav aria-label="Legal">
             <ul className="flex items-center gap-x-4 text-xs">
               {FOOTER_LEGAL_LINKS.map((link) => (

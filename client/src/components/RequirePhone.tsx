@@ -2,7 +2,7 @@
 //
 // Teammates reach each other on WhatsApp from a bug, feature request or ticket,
 // so everyone needs a number on their profile. Accounts that predate the rule
-// (and Google or admin-created ones, which never ask for one) are stopped here
+// (Google ones, and admin-created ones where the admin left it blank) are stopped here
 // on their next visit and asked for it.
 import { Navigate, Outlet, useLocation } from "react-router-dom"
 import { useAuth } from "@/contexts/AuthContext"

@@ -9,7 +9,7 @@ const { ActivityService } = require("../../activity/services/activity.service");
 const { AccessService } = require("../../access/services/access.service");
 const { AccessRepository } = require("../../access/repositories/access.repository");
 const { roleKeyForLegacyUser } = require("../../access/catalog/permissions.catalog");
-const { hasWildcard } = require("../../../shared/access/can");
+const { can, hasWildcard } = require("../../../shared/access/can");
 const { env } = require("../../../config/env");
 const { PlanLimitsService } = require("../../subscription/services/planLimits.service");
 
@@ -40,6 +40,14 @@ class UserService {
     if (!user?.organizationId) return false;
     const ownerId = await this.userRepo.findOrgOwnerId(user.organizationId);
     return ownerId != null && user.id === ownerId;
+  }
+
+  // Choosing what someone may do takes role.assign, whichever form it arrives
+  // through. user.create and user.update cover the account's details only.
+  assertMayAssignRoles(actor) {
+    if (!can(actor, "role.assign")) {
+      throw new AppError("You do not have permission to assign roles", 403);
+    }
   }
 
   async fetchUsers(actor, params) {
@@ -89,6 +97,12 @@ class UserService {
   async createUser(actor, data) {
     const stored = await this.loadActor(actor.id);
 
+    // Naming roles, or asking for the admin account type, is assigning them. A
+    // plain new member gets the default role without needing that permission.
+    if (data.roleIds?.length || (data.role && data.role !== UserRole.USER)) {
+      this.assertMayAssignRoles(actor);
+    }
+
     const existing = await this.userRepo.findByEmail(data.email);
     if (existing) throw new AppError("An account with this email already exists", 409);
 
@@ -107,6 +121,7 @@ class UserService {
       firstName: data.firstName,
       lastName: data.lastName,
       email: data.email,
+      phoneNumber: data.phoneNumber ?? null,
       password: await hashPassword(data.password),
       role: data.role ?? UserRole.USER,
       companyName: stored.companyName,
@@ -162,10 +177,17 @@ class UserService {
       throw new AppError("You cannot edit the organisation owner", 403);
     }
 
+    // Changing the account type rewrites the person's roles (below), so it is
+    // refused here, before anything is saved.
+    if (data.role !== undefined && data.role !== target.role) {
+      this.assertMayAssignRoles(actor);
+    }
+
     const patch = {};
     if (data.firstName !== undefined) patch.firstName = data.firstName;
     if (data.lastName !== undefined) patch.lastName = data.lastName;
     if (data.role !== undefined) patch.role = data.role;
+    if (data.phoneNumber !== undefined) patch.phoneNumber = data.phoneNumber;
     const updated = await this.userRepo.update(target.id, patch);
 
     // Keep the legacy column and the role assignment in step while both exist,

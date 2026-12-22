@@ -74,6 +74,9 @@ export function PhoneNumberInput({ value, onChange, id, placeholder = "801234567
       <Select
         value={iso}
         onValueChange={(nextIso) => {
+          // Inside a <form>, Radix can report "" when the value is changed from
+          // outside. Taking it would blank the code and save the number without one.
+          if (!nextIso) return
           setIso(nextIso)
           emit(nextIso, local)
         }}

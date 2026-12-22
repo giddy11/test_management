@@ -33,6 +33,9 @@ export const createUserSchema = z.object({
   firstName: z.string().min(1, "First name is required").max(100),
   lastName: z.string().min(1, "Last name is required").max(100),
   email: z.string().email("Enter a valid email"),
+  // Optional for an admin to fill in (the field emits "" when empty). Someone
+  // left without one is asked for it on their next visit.
+  phoneNumber: z.string().regex(/^(\+[1-9]\d{6,14})?$/, "Enter a valid WhatsApp number").optional(),
   password: z
     .string()
     .min(8, "At least 8 characters")

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { useForm } from "react-hook-form"
+import { Controller, useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { toast } from "sonner"
 import {
@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { FormField } from "@/components/shared/FormField"
+import { PhoneNumberInput } from "@/components/shared/PhoneNumberInput"
 import { useCreateUser, useUpdateUser } from "@/hooks/useUsers"
 import { useRoles, useSetUserRoles } from "@/hooks/useAccess"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -52,6 +53,8 @@ export function UserFormDialog({ open, onOpenChange, editing }: Props) {
     register,
     handleSubmit,
     reset,
+    control,
+    setError,
     formState: { errors },
   } = useForm<CreateUserForm>({
     resolver: zodResolver(createUserSchema),
@@ -66,10 +69,11 @@ export function UserFormDialog({ open, onOpenChange, editing }: Props) {
               firstName: editing.firstName,
               lastName: editing.lastName,
               email: editing.email,
+              phoneNumber: editing.phoneNumber ?? "",
               password: "Placeholder1", // unused in edit mode
               role: (editing.role === "admin" ? "admin" : "user") as ManageableRole,
             }
-          : { firstName: "", lastName: "", email: "", password: "", role: "user" }
+          : { firstName: "", lastName: "", email: "", phoneNumber: "", password: "", role: "user" }
       )
     }
     if (open) setRoleIds((editing?.roles ?? []).map((r) => r.id))
@@ -88,13 +92,22 @@ export function UserFormDialog({ open, onOpenChange, editing }: Props) {
       toast.error(err instanceof ApiError ? err.message : "Something went wrong")
 
     if (isEdit && editing) {
+      if (editing.phoneNumber && !values.phoneNumber) {
+        setError("phoneNumber", { message: "A number can be changed but not removed" })
+        return
+      }
       update.mutate(
         {
           id: editing.id,
           payload: {
             firstName: values.firstName,
             lastName: values.lastName,
-            role: derivedLegacyRole,
+            // Without the role list there is nothing to derive it from, and
+            // sending "user" would demote an admin.
+            role: canAssign ? derivedLegacyRole : undefined,
+            // Only when changed, so an untouched number is never rewritten.
+            phoneNumber:
+              values.phoneNumber !== editing.phoneNumber ? values.phoneNumber || undefined : undefined,
           },
         },
         {
@@ -123,7 +136,12 @@ export function UserFormDialog({ open, onOpenChange, editing }: Props) {
       )
     } else {
       create.mutate(
-        { ...values, role: derivedLegacyRole, roleIds: canAssign ? roleIds : undefined },
+        {
+          ...values,
+          phoneNumber: values.phoneNumber || undefined,
+          role: derivedLegacyRole,
+          roleIds: canAssign ? roleIds : undefined,
+        },
         {
           onError,
           onSuccess: () => {
@@ -160,6 +178,25 @@ export function UserFormDialog({ open, onOpenChange, editing }: Props) {
             error={errors.email?.message}
             {...register("email")}
           />
+          <div className="grid gap-1.5">
+            <Label htmlFor="phoneNumber">WhatsApp number</Label>
+            <Controller
+              name="phoneNumber"
+              control={control}
+              render={({ field }) => (
+                <PhoneNumberInput id="phoneNumber" value={field.value ?? ""} onChange={field.onChange} />
+              )}
+            />
+            {errors.phoneNumber ? (
+              <p className="text-xs text-destructive" data-cy="user-phone-error">
+                {errors.phoneNumber.message}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Pick the country code, then type the number without it.
+              </p>
+            )}
+          </div>
           {!isEdit && (
             <FormField
               id="password"

@@ -16,12 +16,15 @@ export interface CreateUserPayload {
   role: ManageableRole
   /** Roles to grant the new account — the real access decision. */
   roleIds?: string[]
+  /** WhatsApp number (E.164), if the admin knows it. */
+  phoneNumber?: string
 }
 
 export interface UpdateUserPayload {
   firstName?: string
   lastName?: string
   role?: ManageableRole
+  phoneNumber?: string
 }
 
 export interface FetchUsersParams {
