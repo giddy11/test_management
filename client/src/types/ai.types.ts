@@ -98,6 +98,13 @@ export const AI_FEATURES = [
       "On a flow video that has a transcript, writes the user flow: it cleans up what the presenter said (filler, misheard words) into short, ordered steps, and lists what it had to guess so you can check it. Saved on the video.",
   },
   {
+    id: "flow_video_narration",
+    label: "AI voices for flow videos",
+    description: "Reads a flow video's transcript aloud, so the video can be played in another voice. Runs on a Google Gemini key, with a speech model the server chooses.",
+    // Not a chat model, so it isn't among the models to choose from (AiFeatureModels leaves it out).
+    speech: true,
+  },
+  {
     id: "browser_test_agent",
     label: "Run test cases with AI (Chrome, Edge)",
     description:

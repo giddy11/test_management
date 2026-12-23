@@ -13,6 +13,7 @@
 import {
   AI_PROVIDER_LABELS,
   AiProviderError,
+  SPEECH_PROVIDERS,
   type AiModelInfo,
   type AiProviderId,
 } from "../../../infrastructure/ai/aiProvider";
@@ -24,7 +25,7 @@ import type { Actor } from "../../../shared/types/actor";
 import type { AiCredential } from "../entities/aiCredential.entity";
 import { AiCredentialRepository, type AiKeyOwner } from "../repositories/aiCredential.repository";
 import { toCredentialDTO, type AiCredentialListDTO } from "../dto/ai.dto";
-import type { AiFeature } from "../domain/features";
+import { isSpeechFeature, type AiFeature } from "../domain/features";
 import type { AiKeySource } from "../domain/aiErrors";
 import { AiUsageRepository, type KeyUsageRow } from "../repositories/aiUsage.repository";
 import type {
@@ -377,6 +378,8 @@ export class AiCredentialService {
   // (secret rotated) is skipped, so the next candidate is tried.
   async resolveFor(actor: Actor, feature?: AiFeature): Promise<ResolvedCredential | null> {
     if (!this.secret.configured || !actor.organizationId) return null;
+    // Reading text aloud needs a vendor that can: any saved key of one, not only the active key.
+    if (isSpeechFeature(feature)) return this.resolveSpeech(actor, feature as AiFeature);
     const owners: { owner: AiKeyOwner; source: AiKeySource }[] = [];
     if (can(actor, "ai.ownkey")) {
       owners.push({ owner: { organizationId: actor.organizationId, userId: actor.id }, source: "user" });
@@ -402,6 +405,37 @@ export class AiCredentialService {
           // A feature pin is the whole choice: the separate chat model doesn't apply.
           model: featureModel ?? row.model,
           chatModel: featureModel ? null : row.chatModel,
+          baseUrl: row.baseUrl,
+          source,
+        };
+      }
+    }
+    return null;
+  }
+
+  // The key a speech feature runs on: for each owner in order (own, then the organisation's), a key
+  // of a vendor that can speak: the one pinned for the feature, else the active one, else any. The
+  // model is the speech model, not the key's chat model (a pin only counts when it is a speech model).
+  private async resolveSpeech(actor: Actor, feature: AiFeature): Promise<ResolvedCredential | null> {
+    const organizationId = actor.organizationId as string;
+    const owners: { owner: AiKeyOwner; source: AiKeySource }[] = [];
+    if (can(actor, "ai.ownkey")) owners.push({ owner: { organizationId, userId: actor.id }, source: "user" });
+    owners.push({ owner: { organizationId, userId: null }, source: "organization" });
+
+    for (const { owner, source } of owners) {
+      const rows = (await this.repo.listFor(owner)).filter((r) => SPEECH_PROVIDERS.includes(r.provider));
+      const pinned = rows.find((r) => r.featureModels?.[feature]);
+      for (const row of [pinned, rows.find((r) => r.isActive), ...rows]) {
+        if (!row) continue;
+        const apiKey = this.decrypt(owner, row);
+        if (apiKey === null) continue;
+        const pin = row.featureModels?.[feature];
+        return {
+          keyId: row.id,
+          apiKey,
+          provider: row.provider,
+          model: pin && /tts/i.test(pin) ? pin : env.ai.speechModel,
+          chatModel: null,
           baseUrl: row.baseUrl,
           source,
         };

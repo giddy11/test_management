@@ -58,8 +58,17 @@ export const AI_FEATURES = [
   // (what the presenter said while recording) turned into a clean, ordered list
   // of steps. Saved on the video.
   "flow_video_guide",
+  // "AI narration" on a flow video: its (cleaned-up) transcript read aloud in another
+  // voice, as an audio track that plays with the video. Needs a key for a vendor that can
+  // speak (SPEECH_PROVIDERS), which is not always the key the other features use.
+  "flow_video_narration",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
+
+// Features that run on a speech model, not a chat one: they pick their key by whether the vendor
+// can speak, and the model is the speech model (env.ai.speechModel), never a chat model's pin.
+export const SPEECH_FEATURES: readonly AiFeature[] = ["flow_video_narration"];
+export const isSpeechFeature = (f: AiFeature | undefined): boolean => f !== undefined && SPEECH_FEATURES.includes(f);
 
 export function isAiFeature(value: unknown): value is AiFeature {
   return typeof value === "string" && (AI_FEATURES as readonly string[]).includes(value);

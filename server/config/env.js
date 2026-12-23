@@ -136,6 +136,9 @@ const env = {
     requestTimeoutMs: Number(process.env.AI_REQUEST_TIMEOUT_MS || 90_000),
     // Only for the very longest generations (planning a whole suite).
     longRequestTimeoutMs: Number(process.env.AI_LONG_REQUEST_TIMEOUT_MS || 20 * 60_000),
+    // The model that reads text aloud (flow video narration), on a Gemini key. Google renames its
+    // preview speech models now and then: set this when the default is retired.
+    speechModel: process.env.AI_SPEECH_MODEL || "gemini-3.1-flash-tts-preview",
   },
 
   // Used to build links in emails (e.g. password reset). Falls back to the API host.

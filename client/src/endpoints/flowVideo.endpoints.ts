@@ -10,6 +10,7 @@ import type {
   FlowVideo,
   FlowVideoLink,
   FlowVideoLinkAccess,
+  FlowVideoNarration,
   FlowVideoShot,
   FlowVideoSharing,
   FlowVideoTranscript,
@@ -18,6 +19,7 @@ import type {
   InviteToFlowVideoPayload,
   InviteToFlowVideoResult,
   MoveFlowVideoPayload,
+  NarrationVoice,
   PublicFlowVideo,
   UpdateFlowVideoPayload,
   UpdateUserFlowPayload,
@@ -41,6 +43,11 @@ export const FlowVideoEndpoints = {
   // "Clean up with AI" on a transcript, saved or not: the tidied text comes back and nothing is stored.
   cleanTranscript: (payload: CleanTranscriptPayload) =>
     wrapCall<CleanedTranscript>("POST", "/api/v1/flow-videos/clean-transcript", payload as unknown as Record<string, unknown>, { timeoutMs: 3 * 60_000 }),
+  // AI voices: the transcript read aloud. Recording one is answered at once and carries on; the list shows how far it is.
+  narrationVoices: () => wrapCall<{ voices: NarrationVoice[] }>("GET", "/api/v1/flow-videos/narration-voices"),
+  narrations: (id: string) => wrapCall<FlowVideoNarration[]>("GET", `/api/v1/flow-videos/${id}/narrations`),
+  recordNarration: (id: string, voice: string) => wrapCall<FlowVideoNarration>("POST", `/api/v1/flow-videos/${id}/narrations`, { voice }),
+  removeNarration: (id: string, narrationId: string) => wrapCall<null>("DELETE", `/api/v1/flow-videos/${id}/narrations/${narrationId}`),
   removeUserFlow: (id: string) => wrapCall<null>("DELETE", `/api/v1/flow-videos/${id}/user-flow`),
   updateUserFlow: (id: string, payload: UpdateUserFlowPayload) =>
     wrapCall<FlowVideoUserFlowResult>("PUT", `/api/v1/flow-videos/${id}/user-flow`, payload as unknown as Record<string, unknown>),

@@ -85,9 +85,40 @@ function toPublicShot(s) {
   return { id: s.id, atMs: s.atMs, url: s.imageUrl, width: s.width, height: s.height, x: s.clickX ?? null, y: s.clickY ?? null, label: s.label ?? "" };
 }
 
+// One AI narration of a video, as the page shows it. The audio and the narrated video's address
+// are there once there is a track to play: from the first time it is ready, and still while it is
+// being recorded again. `stale`: the transcript has changed since it was recorded.
+function toNarrationResponse({ row, stale, narratedUrl }) {
+  const playable = Boolean(row.audioUrl);
+  return {
+    id: row.id,
+    voice: row.voice,
+    status: row.status,
+    error: row.error ?? null,
+    note: row.note ?? null,
+    progress: { done: row.linesDone, total: row.linesTotal },
+    audioUrl: row.audioUrl ?? null,
+    durationSeconds: playable && row.durationMs !== null && row.durationMs !== undefined ? Math.round(row.durationMs / 100) / 10 : null,
+    stale: Boolean(stale),
+    narratedUrl: playable ? (narratedUrl ?? null) : null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+// The same for someone with a share link: the tracks that can be played, nothing about who made them.
+function toPublicNarration(row) {
+  return {
+    id: row.id,
+    voice: row.voice,
+    audioUrl: row.audioUrl,
+    durationSeconds: row.durationMs !== null && row.durationMs !== undefined ? Math.round(row.durationMs / 100) / 10 : null,
+  };
+}
+
 // What someone with a share link may see: the video to play and who shared it.
 // Nothing that says where it lives (project, page, who else it is linked to).
-function toPublicFlowVideoResponse({ video, sharedBy, transcript, userFlow, shots }) {
+function toPublicFlowVideoResponse({ video, sharedBy, transcript, userFlow, shots, narrations }) {
   return {
     title: video.title,
     description: video.description ?? null,
@@ -101,6 +132,8 @@ function toPublicFlowVideoResponse({ video, sharedBy, transcript, userFlow, shot
     userFlow: toPublicUserFlow(userFlow),
     // The screenshot taken at each click, if the video was recorded with them.
     shots: (shots ?? []).map(toPublicShot),
+    // The AI voices it can be heard in, if the team recorded any.
+    narrations: (narrations ?? []).map(toPublicNarration),
     sharedBy: sharedBy ?? null,
     createdAt: video.createdAt,
   };
@@ -119,6 +152,8 @@ function toFlowVideoUserFlowResponse(userFlow, meta = {}) {
 }
 
 module.exports = {
+  toNarrationResponse,
+  toPublicNarration,
   toFlowVideoShotResponse,
   toPublicShot,
   toFlowVideoUserFlowResponse,

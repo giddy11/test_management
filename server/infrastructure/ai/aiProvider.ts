@@ -74,9 +74,32 @@ export interface AiModelInfo {
   tier?: AiModelTier | null;
 }
 
+// Reading text aloud. Only some vendors do it (SPEECH_PROVIDERS); the rest have no `speak`.
+export interface AiSpeechRequest {
+  model: string;
+  timeoutMs?: number;
+  // The vendor's own name for a voice (Gemini: "Kore").
+  voice: string;
+  text: string;
+}
+
+// Mono, signed 16-bit little-endian samples with no header: what the vendor sends,
+// ready to be placed on a timeline and wrapped in a WAV (flowVideo/domain/narrationTrack.ts).
+export interface AiSpeechResult {
+  pcm: Buffer;
+  sampleRate: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+// The vendors that can read text aloud. Anthropic and Ollama have no speech API, and OpenAI's
+// speech models are scheduled to shut down on 6 January 2027, so only Gemini is wired up.
+export const SPEECH_PROVIDERS: readonly AiProviderId[] = ["gemini"];
+
 export interface AiProvider {
   readonly id: AiProviderId;
   generate(apiKey: string, request: AiGenerateRequest): Promise<AiGenerateResult>;
+  speak?(apiKey: string, request: AiSpeechRequest): Promise<AiSpeechResult>;
   stream(apiKey: string, request: AiChatRequest, onText: (delta: string) => void): Promise<AiGenerateResult>;
   // Doubles as the API-key check: a bad key MUST fail with kind "auth".
   listModels(apiKey: string, baseUrl?: string): Promise<AiModelInfo[]>;

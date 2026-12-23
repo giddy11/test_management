@@ -39,7 +39,7 @@ export function AiFeatureModels({ scope }: { scope: AiKeyScope }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="divide-y">
-        {AI_FEATURES.map((feature) => (
+        {AI_FEATURES.filter((feature) => !("speech" in feature)).map((feature) => (
           <FeatureRow key={feature.id} scope={scope} feature={feature.id} label={feature.label} description={feature.description} keys={keys} active={active} />
         ))}
       </CardContent>

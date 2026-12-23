@@ -124,6 +124,56 @@ class StorageService {
     await cloudinary.uploader.destroy(publicId, { resource_type: "video" });
   }
 
+  // An audio track (a WAV: the AI narration of a flow video). Cloudinary files audio under
+  // "video" too, which is what lets a video play with it laid over its own sound
+  // (narratedVideoUrl). options.mp3Copy: also an MP3, made in the background and a good deal
+  // smaller to stream; it is served at the same address with .mp3. Deleted with deleteVideo.
+  async uploadAudio(buffer, options) {
+    const uploadOptions = {
+      folder: options.folder,
+      resource_type: "video",
+      ...(options.mp3Copy ? { eager: [{ format: "mp3" }], eager_async: true } : {}),
+    };
+    return new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream(uploadOptions, (error, result) => {
+        if (error || !result) {
+          reject(new AppError("The audio couldn't be stored. It may be larger than the storage account accepts.", 502));
+          return;
+        }
+        resolve({ url: result.secure_url, publicId: result.public_id, bytes: result.bytes, duration: result.duration, format: result.format });
+      });
+      stream.end(buffer);
+    });
+  }
+
+  // How Cloudinary is told to play a video with other sound: the video's own audio off, and this
+  // stored audio laid over it (a folder in the audio's id is written with colons).
+  narrationTransformation(audioPublicId) {
+    return `ac_none/l_audio:${String(audioPublicId).replace(/\//g, ":")}/fl_layer_apply`;
+  }
+
+  // The address of the video with that audio instead of its own sound, as an MP4 (null when the
+  // video isn't one Cloudinary holds). Made the first time it is opened, or ahead of time by
+  // prepareNarratedVideo; on the free plan a video over 40 MB can't be made on the spot.
+  narratedVideoUrl(videoUrl, audioPublicId) {
+    if (!videoUrl || !audioPublicId || !/\/video\/upload\//.test(videoUrl)) return null;
+    return videoUrl
+      .replace(/\/video\/upload\//, `/video/upload/${this.narrationTransformation(audioPublicId)}/`)
+      .replace(/\.(webm|mov|mkv)(\?|$)/i, ".mp4$2");
+  }
+
+  // Has Cloudinary make that video now, in the background, so the first person to open it isn't
+  // the one who waits (and so a video past the on-the-spot limit still works). Best effort.
+  async prepareNarratedVideo(videoPublicId, audioPublicId) {
+    if (!videoPublicId || !audioPublicId) return;
+    await cloudinary.uploader.explicit(videoPublicId, {
+      type: "upload",
+      resource_type: "video",
+      eager: [{ raw_transformation: this.narrationTransformation(audioPublicId), format: "mp4" }],
+      eager_async: true,
+    });
+  }
+
   // An image or a raw file, whichever this attachment was stored as.
   async uploadFile(buffer, { folder, fileName, mimeType }) {
     return mimeType && mimeType.startsWith("image/") ? this.uploadImage(buffer, { folder }) : this.uploadRaw(buffer, { folder, fileName });

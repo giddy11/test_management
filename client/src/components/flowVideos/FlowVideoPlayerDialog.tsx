@@ -11,6 +11,7 @@ import type { FlowVideo } from "@/types/flowVideo.types"
 import { ShareFlowVideoDialog } from "./ShareFlowVideoDialog"
 import { SPEEDS, clock, megabytes, mp4Url, posterUrl } from "./media"
 import { FlowVideoTranscript } from "./TranscriptPanel"
+import { FlowVideoVoice } from "./FlowVideoVoice"
 
 // Plays a flow video where the person already is (a bug, a feature request, a
 // ticket), so they can watch it without leaving the page. `video` null = closed.
@@ -66,6 +67,8 @@ export function FlowVideoPlayerDialog({ video, onClose, onNavigate }: { video: F
             {mp4 && <source src={mp4} type="video/mp4" />}
           </video>
         )}
+
+        {video && <FlowVideoVoice video={video} player={player} />}
 
         {video?.description && <p className="whitespace-pre-wrap text-sm">{video.description}</p>}
 

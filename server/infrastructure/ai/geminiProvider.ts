@@ -22,6 +22,8 @@ import {
   type AiImage,
   type AiModelInfo,
   type AiProvider,
+  type AiSpeechRequest,
+  type AiSpeechResult,
 } from "./aiProvider";
 
 const { env } = require("../../config/env");
@@ -103,6 +105,40 @@ async function generateOnce(apiKey: string, r: AiGenerateRequest, thinkingConfig
   return { text: response.text ?? "", ...tokensOf(response) };
 }
 
+// The sample rate Gemini's speech models answer in, unless the reply says otherwise.
+const DEFAULT_SPEECH_RATE = 24_000;
+
+// "audio/L16;codec=pcm;rate=24000" → 24000.
+export function sampleRateOf(mimeType: string | undefined): number {
+  const m = /rate=(\d{4,6})/i.exec(mimeType ?? "");
+  return m ? Number(m[1]) : DEFAULT_SPEECH_RATE;
+}
+
+// What goes in front of the words. The model is told how to read them, which it does not say aloud.
+export const SPEECH_STYLE = "Say in a clear, natural, steady voice: ";
+
+async function speakOnce(apiKey: string, r: AiSpeechRequest): Promise<AiSpeechResult> {
+  const response = await clientFor(apiKey, r.timeoutMs).models.generateContent({
+    model: r.model,
+    contents: [{ role: "user", parts: [{ text: SPEECH_STYLE + r.text }] }],
+    config: {
+      responseModalities: ["AUDIO"],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: r.voice } } },
+    },
+  });
+  checkResponse(response);
+  const part = response.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+  if (!part?.inlineData?.data) {
+    // The speech models sometimes answer with text instead of sound; asking again usually works.
+    throw new AiProviderError("unavailable", "no audio in the reply");
+  }
+  return {
+    pcm: Buffer.from(part.inlineData.data, "base64"),
+    sampleRate: sampleRateOf(part.inlineData.mimeType),
+    ...tokensOf(response),
+  };
+}
+
 const NOT_CHAT = /(tts|image|audio|embedding|live|native-audio|robotics|computer-use)/;
 
 export function isChatModel(id: string, supportedActions: string[] | undefined): boolean {
@@ -126,6 +162,14 @@ export const geminiProvider: AiProvider = {
           throw normalise(again);
         }
       }
+      throw normalise(err);
+    }
+  },
+
+  async speak(apiKey: string, r: AiSpeechRequest): Promise<AiSpeechResult> {
+    try {
+      return await speakOnce(apiKey, r);
+    } catch (err) {
       throw normalise(err);
     }
   },

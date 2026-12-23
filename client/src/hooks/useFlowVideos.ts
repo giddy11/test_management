@@ -155,6 +155,58 @@ export function useCleanTranscript() {
   })
 }
 
+// A video's AI voices. While one is being recorded the list is read again every few seconds.
+export function useFlowVideoNarrations(id: string) {
+  return useQuery({
+    queryKey: [KEY, "narrations", id],
+    queryFn: async () => {
+      const res = await FlowVideoEndpoints.narrations(id)
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      return res.data ?? []
+    },
+    enabled: Boolean(id),
+    refetchInterval: (query) => (query.state.data?.some((n) => n.status === "working") ? 3000 : false),
+  })
+}
+
+// The voices one can be recorded in.
+export function useNarrationVoices(enabled: boolean) {
+  return useQuery({
+    queryKey: [KEY, "narration-voices"],
+    queryFn: async () => {
+      const res = await FlowVideoEndpoints.narrationVoices()
+      if (!res.success) throw new ApiError(res.message, res.statusCode)
+      return res.data?.voices ?? []
+    },
+    enabled,
+    staleTime: Infinity,
+  })
+}
+
+// Starts recording a video in a voice (again, when it has that one). Errors are for the caller to show.
+export function useRecordNarration(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (voice: string) => {
+      const res = await FlowVideoEndpoints.recordNarration(id, voice)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: [KEY, "narrations", id] }),
+  })
+}
+
+export function useRemoveNarration(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (narrationId: string) => {
+      const res = await FlowVideoEndpoints.removeNarration(id, narrationId)
+      if (!res.success) throw new ApiError(res.message, res.statusCode, res.errors)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: [KEY, "narrations", id] }),
+  })
+}
+
 // Saves a flow a person edited by hand (the whole flow, replaced).
 export function useUpdateUserFlow(projectId: string) {
   const qc = useQueryClient()
@@ -220,12 +272,13 @@ export function useUpdateFlowVideo(projectId: string) {
       return res.data
     },
     // The transcript is cached on its own, so an edit to it has to drop that copy too.
-    // The user flow is written from it, so it may now be out of date ("stale").
+    // The user flow and the AI voices are made from it, so they may now be out of date ("stale").
     onSuccess: (_video, { id }) =>
       Promise.all([
         refresh(qc, projectId),
         qc.invalidateQueries({ queryKey: [KEY, "transcript", id] }),
         qc.invalidateQueries({ queryKey: [KEY, "user-flow", id] }),
+        qc.invalidateQueries({ queryKey: [KEY, "narrations", id] }),
       ]),
   })
 }

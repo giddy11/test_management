@@ -4,7 +4,9 @@ const { ApiResponse } = require("../../../shared/response/apiResponse");
 const { FlowVideoUserFlowService } = require("../services/flowVideoUserFlow.service");
 const { FlowVideoShotService } = require("../services/flowVideoShot.service");
 const { FlowVideoTranscriptCleanService } = require("../services/flowVideoTranscriptClean.service");
+const { FlowVideoNarrationService } = require("../services/flowVideoNarration.service");
 const {
+  toNarrationResponse,
   toFlowVideoResponse,
   toFlowVideoLinkResponse,
   toFlowVideoShotResponse,
@@ -96,6 +98,45 @@ class FlowVideoController {
     try {
       const guide = await FlowVideoUserFlowService.Instance.toTestingGuide(req.user, req.validated.params.id);
       res.status(201).json(ApiResponse.ok("Testing guide created", guide));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // The voices a video can be narrated in.
+  static async narrationVoices(req, res, next) {
+    try {
+      res.status(200).json(ApiResponse.ok("Voices fetched", FlowVideoNarrationService.Instance.voices()));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // The AI narrations the video has, finished or being recorded.
+  static async narrations(req, res, next) {
+    try {
+      const list = await FlowVideoNarrationService.Instance.list(req.user, req.validated.params.id);
+      res.status(200).json(ApiResponse.ok("Narrations fetched", list.map(toNarrationResponse)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // Starts recording the transcript in a voice: answered at once, the work carries on (list shows how far).
+  static async createNarration(req, res, next) {
+    try {
+      const started = await FlowVideoNarrationService.Instance.create(req.user, req.validated.params.id, req.validated.body);
+      res.status(202).json(ApiResponse.ok("Recording the voice", toNarrationResponse(started)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async removeNarration(req, res, next) {
+    try {
+      const { id, narrationId } = req.validated.params;
+      await FlowVideoNarrationService.Instance.remove(req.user, id, narrationId);
+      res.status(200).json(ApiResponse.ok("Narration deleted", null));
     } catch (err) {
       next(err);
     }

@@ -185,8 +185,19 @@ const updateShotSchema = z.object({
   body: z.object({ label: z.string().trim().max(200) }),
 });
 
+// POST /flow-videos/:id/narrations — record the transcript in one of the AI's voices.
+const createNarrationSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({ voice: z.string().trim().min(1, "Choose a voice").max(40) }),
+});
+const narrationParamSchema = z.object({
+  params: z.object({ id: z.string().uuid(), narrationId: z.string().uuid() }),
+});
+
 module.exports = {
   TRANSCRIPT_MAX,
+  createNarrationSchema,
+  narrationParamSchema,
   addShotsSchema,
   shotParamSchema,
   updateShotSchema,

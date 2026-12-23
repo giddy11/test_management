@@ -10,6 +10,13 @@ export function mp4Url(url: string): string | null {
   return CLOUDINARY_VIDEO.test(url) && /\.(webm|mov)(\?|$)/i.test(url) ? url.replace(/\.(webm|mov)(\?|$)/i, ".mp4$2") : null
 }
 
+// An AI voice's track in the forms it can be played in, best first: a WAV is stored, and Cloudinary
+// hands out a much smaller MP3 at the same address with .mp3 (made at upload, so it may take a
+// moment to be there; the WAV plays until then).
+export function narrationSources(url: string): string[] {
+  return CLOUDINARY_VIDEO.test(url) && /\.wav(\?|$)/i.test(url) ? [url.replace(/\.wav(\?|$)/i, ".mp3$1"), url] : [url]
+}
+
 // The still on the video's card: the frame at 1 s, as made at upload (server:
 // VIDEO_POSTER_TRANSFORMATION in shared/services/storage.service.js; keep alike).
 export function posterUrl(url: string): string | null {

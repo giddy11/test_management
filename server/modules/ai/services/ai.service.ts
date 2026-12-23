@@ -85,6 +85,29 @@ export interface StreamTextRequest {
   timeoutMs?: number;
 }
 
+export interface SpeakRequest {
+  feature: AiFeature;
+  projectId?: string | null;
+  // The vendor's name for the voice (Gemini: "Kore").
+  voice: string;
+  // Each text is read as its own clip, in order.
+  texts: string[];
+  // How many are read at once (speech models have tight rate limits).
+  concurrency?: number;
+  timeoutMs?: number;
+  onProgress?: (done: number, total: number) => void;
+}
+
+export interface SpeakResult {
+  // One per text: mono signed 16-bit little-endian samples at `sampleRate`, no header.
+  clips: Buffer[];
+  sampleRate: number;
+  provider: AiProviderId;
+  model: string;
+  source: AiKeySource;
+  creditsCharged: number;
+}
+
 export interface StreamTextResult {
   text: string;
   provider: AiProviderId;
@@ -97,6 +120,8 @@ interface AttemptOptions {
   feature: AiFeature;
   projectId?: string | null;
   isChat: boolean;
+  // Never move on to the models the owner starred as backups: they are chat models.
+  noBackups?: boolean;
   allowEmptyBalance?: boolean;
   // False once part of an answer has reached the caller: another model can't
   // start over then.
@@ -115,6 +140,28 @@ const DEFAULT_CHAT_TOKENS = 8_000;
 
 // Enough to get past a few exhausted models without outlasting the browser.
 const MAX_BACKUPS = 4;
+// Waits before asking a speech model again after it was busy or didn't answer (then it gives up).
+const SPEECH_RETRY_MS = [4_000, 12_000, 30_000];
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// fn over every item with at most `limit` running at once; the first failure stops the rest from starting.
+async function runLimited<T>(items: T[], limit: number, fn: (item: T, index: number) => Promise<void>): Promise<void> {
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (!failed) {
+      const index = next++;
+      if (index >= items.length) return;
+      try {
+        await fn(items[index] as T, index);
+      } catch (err) {
+        failed = true;
+        throw err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+}
 // How long a model that hit its limit is left until last.
 const COOL_OFF_MS = { account: 10 * 60_000, rate_limit: 60_000 };
 
@@ -137,7 +184,8 @@ export class AiService {
     private readonly credentials: AiCredentialService = AiCredentialService.Instance,
     private readonly usage: AiUsageRepository = AiUsageRepository.Instance,
     private readonly providers: AiProviderResolver = providerFor,
-    private readonly credits: AiCreditCharger = AiCreditService.Instance
+    private readonly credits: AiCreditCharger = AiCreditService.Instance,
+    private readonly sleep: (ms: number) => Promise<void> = wait
   ) {}
 
   async status(actor: Actor, feature?: AiFeature): Promise<AiStatusDTO> {
@@ -246,6 +294,62 @@ export class AiService {
     return { text: outcome.value, ...outcome.meta };
   }
 
+  // Reads texts aloud, one clip each, in one voice. One request to the person's key and one balance
+  // check for the whole batch, whatever the number of clips; a failure of any clip fails the batch
+  // (nothing is charged). The key is the one for speech (AiCredentialService.resolveSpeech).
+  async speak(actor: Actor, req: SpeakRequest): Promise<SpeakResult> {
+    let sampleRate = 24_000;
+    try {
+      const outcome = await this.attempt<Buffer[]>(
+        actor,
+        { feature: req.feature, projectId: req.projectId, isChat: false, noBackups: true },
+        async (provider, apiKey, model) => {
+          const read = provider.speak?.bind(provider);
+          if (!read) throw new AiProviderError("invalid_request", `${provider.id} can't read text aloud`);
+          const clips: Buffer[] = new Array(req.texts.length);
+          let inputTokens = 0;
+          let outputTokens = 0;
+          let done = 0;
+          await runLimited(req.texts, req.concurrency ?? 2, async (text, i) => {
+            const clip = await this.speakWithRetry(() => read(apiKey, { model, voice: req.voice, text, timeoutMs: req.timeoutMs }));
+            clips[i] = clip.pcm;
+            sampleRate = clip.sampleRate;
+            inputTokens += clip.inputTokens;
+            outputTokens += clip.outputTokens;
+            req.onProgress?.(++done, req.texts.length);
+          });
+          return { value: clips, usage: { text: "", inputTokens, outputTokens } };
+        }
+      );
+      return { clips: outcome.value, sampleRate, ...outcome.meta };
+    } catch (err) {
+      // "Choose another model in the AI settings" doesn't help: the speech model isn't one they can pick.
+      if (err instanceof AiRequestError && err.reason === "model_rejected") {
+        throw new AiRequestError(
+          `The speech model "${env.ai.speechModel}" isn't available on this Gemini key. Ask whoever runs ServiceDesk4u to set AI_SPEECH_MODEL to a speech model the key can use.`,
+          502,
+          "model_rejected",
+          err.provider
+        );
+      }
+      throw err;
+    }
+  }
+
+  // A busy or silent speech model is asked again a few times, a little later each time.
+  private async speakWithRetry<T>(run: () => Promise<T>): Promise<T> {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await run();
+      } catch (err) {
+        const pause = SPEECH_RETRY_MS[tries];
+        const worthAsking = err instanceof AiProviderError && (err.kind === "rate_limit" || err.kind === "unavailable");
+        if (pause === undefined || !worthAsking) throw err;
+        await this.sleep(pause);
+      }
+    }
+  }
+
   // ── The shared request lifecycle ────────────────────────────────────────────
 
   private async attempt<R>(actor: Actor, opts: AttemptOptions, call: ProviderCall<R>) {
@@ -264,7 +368,7 @@ export class AiService {
     const loadBackups = async () =>
       (backups ??= (await this.credentials.backupsFor(actor, chosen)).filter((b) => !this.isCooling(b)).slice(0, MAX_BACKUPS));
     // Known to be out: start on a backup and leave the chosen model until last.
-    const queue = this.isCooling(chosen) ? [...(await loadBackups()), chosen] : [chosen];
+    const queue = !opts.noBackups && this.isCooling(chosen) ? [...(await loadBackups()), chosen] : [chosen];
     let chosenError: unknown;
 
     for (let i = 0; ; i++) {
@@ -310,7 +414,7 @@ export class AiService {
         if (isChosen) chosenError = err;
         if (isLimit(err)) this.coolingUntil.set(this.slot(credential), Date.now() + COOL_OFF_MS[err.kind]);
 
-        const mayMoveOn = canTryNext(err, isChosen) && (opts.canStartOver?.() ?? true);
+        const mayMoveOn = !opts.noBackups && canTryNext(err, isChosen) && (opts.canStartOver?.() ?? true);
         if (mayMoveOn && isChosen && backups === null) queue.push(...(await loadBackups()));
         const next = mayMoveOn ? queue[i + 1] : undefined;
 

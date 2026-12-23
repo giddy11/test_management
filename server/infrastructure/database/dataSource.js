@@ -141,6 +141,7 @@ const { FlowVideo } = require("../../modules/flowVideo/entities/flowVideo.entity
 const { FlowVideoLink } = require("../../modules/flowVideo/entities/flowVideoLink.entity");
 const { FlowVideoInvite } = require("../../modules/flowVideo/entities/flowVideoInvite.entity");
 const { FlowVideoShot } = require("../../modules/flowVideo/entities/flowVideoShot.entity");
+const { FlowVideoNarration } = require("../../modules/flowVideo/entities/flowVideoNarration.entity");
 
 const AppDataSource = new DataSource({
   type: "postgres",
@@ -235,6 +236,7 @@ const AppDataSource = new DataSource({
     FlowVideoLink,
     FlowVideoInvite,
     FlowVideoShot,
+    FlowVideoNarration,
   ],
   migrations: ["infrastructure/database/migrations/*.{js,ts}"],
 });

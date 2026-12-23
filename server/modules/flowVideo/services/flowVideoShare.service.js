@@ -14,6 +14,7 @@ const crypto = require("crypto");
 const { FlowVideoRepository } = require("../repositories/flowVideo.repository");
 const { FlowVideoInviteRepository } = require("../repositories/flowVideoInvite.repository");
 const { FlowVideoShotRepository } = require("../repositories/flowVideoShot.repository");
+const { FlowVideoNarrationRepository } = require("../repositories/flowVideoNarration.repository");
 const { FlowVideoService } = require("./flowVideo.service");
 const { AppError } = require("../../../shared/errors/AppError");
 const { ActivityService } = require("../../activity/services/activity.service");
@@ -44,8 +45,10 @@ class FlowVideoShareService {
     inviteRepo = FlowVideoInviteRepository.Instance,
     videoService = FlowVideoService.Instance,
     mailer = require("../../../shared/utils/mailer"),
-    shotRepo = FlowVideoShotRepository.Instance
+    shotRepo = FlowVideoShotRepository.Instance,
+    narrationRepo = FlowVideoNarrationRepository.Instance
   ) {
+    this.narrationRepo = narrationRepo;
     this.videoRepo = videoRepo;
     this.inviteRepo = inviteRepo;
     this.videoService = videoService;
@@ -170,7 +173,9 @@ class FlowVideoShareService {
     const userFlow = await this.videoRepo.findUserFlow(video.id);
     // And the screenshots taken at each click, if it was recorded with them.
     const shots = await this.shotRepo.findByVideo(video.id);
-    return { video, sharedBy, transcript, userFlow, shots };
+    // And the AI voices it can be heard in, if the team recorded any.
+    const narrations = await this.narrationRepo.findPlayableByVideo(video.id);
+    return { video, sharedBy, transcript, userFlow, shots, narrations };
   }
 
   // ── Internals ───────────────────────────────────────────────────────────────

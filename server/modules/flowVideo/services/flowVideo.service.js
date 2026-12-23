@@ -15,6 +15,7 @@ const { TicketLinkRepository } = require("../../ticketLink/repositories/ticketLi
 const { referenceCodeFor } = require("../../ticketLink/dto/ticketLink.dto");
 const { ProjectService } = require("../../project/services/project.service");
 const { FlowVideoShotRepository } = require("../repositories/flowVideoShot.repository");
+const { FlowVideoNarrationRepository } = require("../repositories/flowVideoNarration.repository");
 const { StorageService } = require("../../../shared/services/storage.service");
 const { AppError } = require("../../../shared/errors/AppError");
 const { PlanLimitsService } = require("../../subscription/services/planLimits.service");
@@ -51,8 +52,11 @@ class FlowVideoService {
     planLimits = PlanLimitsService.Instance,
     linkRepo = FlowVideoLinkRepository.Instance,
     items = TicketLinkRepository.Instance,
-    shotRepo = FlowVideoShotRepository.Instance
+    shotRepo = FlowVideoShotRepository.Instance,
+    narrationRepo = FlowVideoNarrationRepository.Instance
   ) {
+    // The AI narrations: their rows go with the video too, and their stored audio is deleted after.
+    this.narrationRepo = narrationRepo;
     // The click screenshots: their rows go with the video (the foreign key cascades),
     // so the stored pictures are found here first and deleted after.
     this.shotRepo = shotRepo;
@@ -256,10 +260,31 @@ class FlowVideoService {
   async remove(actor, id) {
     const video = await this.findManageable(actor, id);
     const pictures = await this.shotRepo.publicIdsByVideos([video.id]);
+    const audio = await this.audioOf([video.id]);
     // Storage first, then the row: a failed delete leaves the video listed to try again.
     await this.storage.deleteVideo(video.filePublicId);
     await this.videoRepo.delete(video.id);
     await this.deletePictures(pictures);
+    await this.deleteAudio(audio);
+  }
+
+  // The stored audio of these videos' AI narrations. A lookup that fails leaves the audio
+  // unreferenced in storage, which is no reason to keep the video.
+  async audioOf(videoIds) {
+    try {
+      return await this.narrationRepo.publicIdsByVideos(videoIds);
+    } catch (err) {
+      console.error("[flow-video] couldn't look up narration audio to delete:", err.message);
+      return [];
+    }
+  }
+
+  async deleteAudio(publicIds) {
+    for (let i = 0; i < publicIds.length; i += STORAGE_BATCH) {
+      const results = await Promise.allSettled(publicIds.slice(i, i + STORAGE_BATCH).map((id) => this.storage.deleteVideo(id)));
+      const lost = results.filter((r) => r.status === "rejected").length;
+      if (lost) console.error(`[flow-video] ${lost} narration track(s) couldn't be deleted from storage`);
+    }
   }
 
   // The click screenshots' stored pictures. After the rows are gone, so a failure
@@ -291,8 +316,10 @@ class FlowVideoService {
       results.forEach((r, n) => r.status === "fulfilled" && gone.push(batch[n]));
     }
     const pictures = await this.shotRepo.publicIdsByVideos(gone.map((v) => v.id));
+    const audio = await this.audioOf(gone.map((v) => v.id));
     await this.videoRepo.deleteMany(gone.map((v) => v.id));
     await this.deletePictures(pictures);
+    await this.deleteAudio(audio);
 
     if (gone.length) {
       ActivityService.Instance.log(actor, {

@@ -171,6 +171,36 @@ export interface InviteToFlowVideoResult extends FlowVideoSharing {
 }
 
 // What a share link opens, for someone with no account (the public watch page).
+// A video's transcript read aloud in one of the AI's voices: an audio track the video can be
+// played with in place of its own sound. Enough of it to play.
+export interface PlayableNarration {
+  id: string
+  voice: string
+  audioUrl: string
+  durationSeconds: number | null
+}
+
+export interface FlowVideoNarration extends Omit<PlayableNarration, "audioUrl"> {
+  // "working" while it is being recorded. One recorded before keeps its track (audioUrl) meanwhile.
+  status: "working" | "ready" | "failed"
+  error: string | null
+  // What to know about how it fits the video (lines that start late, say).
+  note: string | null
+  progress: { done: number; total: number }
+  audioUrl: string | null
+  // The transcript has changed since it was recorded.
+  stale: boolean
+  // The video as a file with this voice in it, when the storage can make one.
+  narratedUrl: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface NarrationVoice {
+  id: string
+  tone: string
+}
+
 export interface PublicFlowVideo {
   title: string
   description: string | null
@@ -183,6 +213,8 @@ export interface PublicFlowVideo {
   userFlow: PublicUserFlow | null
   // The click screenshots, in the order they happened (empty when it has none).
   shots: PublicFlowVideoShot[]
+  // The AI voices it can be heard in (absent from a server that doesn't have them yet).
+  narrations?: PlayableNarration[]
   sharedBy: string | null
   createdAt: string
 }

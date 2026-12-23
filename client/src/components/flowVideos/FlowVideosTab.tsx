@@ -57,6 +57,7 @@ import { ShareFlowVideoDialog } from "./ShareFlowVideoDialog"
 import { SPEEDS, clock, initials, longDuration, megabytes, mp4Url, posterUrl } from "./media"
 import { CleanTranscriptField } from "./CleanTranscript"
 import { FlowVideoTranscript } from "./TranscriptPanel"
+import { FlowVideoVoice } from "./FlowVideoVoice"
 
 const PAGE_SIZE = 12
 // What a linked item is called in a sentence.
@@ -784,6 +785,8 @@ function WatchView({
               )}
             </div>
           </div>
+
+          <FlowVideoVoice video={video} player={player} />
 
           <div className="space-y-3">
             <h2 className="text-xl font-semibold leading-tight tracking-tight">{video.title}</h2>

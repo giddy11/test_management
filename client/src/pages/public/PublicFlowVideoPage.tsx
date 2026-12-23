@@ -15,6 +15,7 @@ import { NOTES_ORDER } from "@/components/flowVideos/notesOrder"
 import { ShotStepsPanel } from "@/components/flowVideos/ShotSteps"
 import { TranscriptPanel } from "@/components/flowVideos/TranscriptPanel"
 import { UserFlowBody } from "@/components/flowVideos/UserFlowBody"
+import { VoiceControl } from "@/components/flowVideos/VoiceControl"
 import { seekTo, useVideoTime } from "@/components/flowVideos/videoClock"
 import { PublicFlowVideoEndpoints } from "@/endpoints/flowVideo.endpoints"
 import { cn } from "@/lib/utils"
@@ -202,6 +203,8 @@ export default function PublicFlowVideoPage() {
                   ))}
                 </div>
               </div>
+
+              <VoiceControl key={token} player={player} narrations={video.narrations ?? []} transcript={video.transcript} />
 
               {video.description && <p className="whitespace-pre-wrap rounded-xl border bg-background p-4 text-sm">{video.description}</p>}
             </div>

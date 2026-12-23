@@ -28,6 +28,8 @@ const {
   inviteParamSchema,
   updateUserFlowSchema,
   cleanTranscriptSchema,
+  createNarrationSchema,
+  narrationParamSchema,
 } = require("../validators/flowVideo.schema");
 const { FlowVideoController } = require("../controllers/flowVideo.controller");
 const { FlowVideoShareController } = require("../controllers/flowVideoShare.controller");
@@ -70,6 +72,9 @@ router.post(
 // the person can open the project.
 router.post("/clean-transcript", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(cleanTranscriptSchema), FlowVideoController.cleanTranscript);
 
+// The AI voices a video can be narrated in.
+router.get("/narration-voices", authMiddleware, FlowVideoController.narrationVoices);
+
 // Several videos of one project at once (ticked in the gallery). Before the "/:id" routes.
 router.post("/bulk-delete", authMiddleware, access, validate(bulkDeleteSchema), FlowVideoController.removeMany);
 
@@ -86,6 +91,12 @@ router.delete("/:id/user-flow", authMiddleware, access, validate(idParamSchema),
 // The flow as a draft testing guide. Not the sharer's call alone: it adds a guide to the
 // project, so the service asks the guides' own question (can they add to the project?).
 router.post("/:id/testing-guide", authMiddleware, access, validate(idParamSchema), FlowVideoController.createGuideFromUserFlow);
+// AI narration: the transcript read aloud in one of the AI's voices, as an audio track the video can
+// play with. Anyone on the project reads the list; recording and deleting one is the sharer's or the
+// team lead's (the service decides), and recording needs ai.use and counts against the AI rate limit.
+router.get("/:id/narrations", authMiddleware, access, validate(idParamSchema), FlowVideoController.narrations);
+router.post("/:id/narrations", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(createNarrationSchema), FlowVideoController.createNarration);
+router.delete("/:id/narrations/:narrationId", authMiddleware, access, validate(narrationParamSchema), FlowVideoController.removeNarration);
 // The screenshots taken at each click while it was recorded (the browser extension
 // sends them after the video, a few at a time). Anyone on the project reads them;
 // adding, rewording and deleting is the sharer's or the team lead's (the service decides).
