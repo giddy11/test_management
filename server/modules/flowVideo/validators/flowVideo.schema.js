@@ -48,6 +48,18 @@ const moveSchema = z.object({
   body: z.object({ projectId: z.string().uuid() }),
 });
 
+// POST /flow-videos/clean-transcript — "Clean up with AI" on a transcript, which may not be
+// saved yet (so it names the project, not a video). The same ceiling as a saved transcript;
+// the service refuses what is too long for the AI to clean at once.
+const cleanTranscriptSchema = z.object({
+  body: z.object({
+    projectId: z.string().uuid(),
+    transcript: z.string().min(1, "There is no transcript to clean up").max(TRANSCRIPT_MAX, `A transcript can be at most ${TRANSCRIPT_MAX.toLocaleString("en-US")} characters`),
+    title: z.string().trim().max(200).optional(),
+    description: z.string().trim().max(2000).optional(),
+  }),
+});
+
 // POST /flow-videos/bulk-delete — several of one project's videos at once. A
 // project keeps at most 100, so that is the most it can hold to delete.
 const bulkDeleteSchema = z.object({
@@ -190,6 +202,7 @@ module.exports = {
   updateSchema,
   moveSchema,
   bulkDeleteSchema,
+  cleanTranscriptSchema,
   addLinkSchema,
   removeLinkSchema,
   linkedSchema,

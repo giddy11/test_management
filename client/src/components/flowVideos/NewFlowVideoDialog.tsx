@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { CleanTranscriptField } from "./CleanTranscript"
 import { Camera, Circle, FileText, Mic, MicOff, Square, Upload, Volume2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -542,6 +543,7 @@ export function NewFlowVideoDialog({
                   onChange={(e) => setTranscript(e.target.value)}
                   data-cy="flow-video-transcript"
                 />
+                <CleanTranscriptField projectId={projectId} title={title} description={description} transcript={transcript} onChange={setTranscript} />
                 <p className="text-xs text-muted-foreground">
                   What is said in the video, a line for each stretch of speech. Start a line with its time, like [0:05], and people can press it to jump there. Leave it empty for none.
                 </p>

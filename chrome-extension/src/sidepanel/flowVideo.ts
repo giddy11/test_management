@@ -60,6 +60,14 @@ async function sendShots(client: Client, videoId: string, draftId: string, progr
   return { left: 0, error: "" };
 }
 
+// What the clean-up did, in a sentence (the same wording as the web app's).
+function cleanSummary(r: { changed: number; dropped: number }): string {
+  if (!r.changed && !r.dropped) return "Nothing needed tidying.";
+  const lines = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
+  const text = [r.changed ? `tidied ${lines(r.changed)}` : "", r.dropped ? `took out ${lines(r.dropped)} with only filler` : ""].filter(Boolean).join(" and ");
+  return text.charAt(0).toUpperCase() + text.slice(1) + ".";
+}
+
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, "0")}`;
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
 
@@ -366,6 +374,57 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
       }
     });
 
+    // "Clean up with AI": the transcript tidied (filler out, punctuation in, misheard words
+    // fixed), put back in the box above. Nothing is kept until Save; the original can be put back.
+    const cleanStatus = h("div", { class: "stack" });
+    const cleanButton: HTMLButtonElement = h("button", { class: "small" }, "✨ Clean up with AI");
+    let beforeClean: string | null = null;
+    cleanButton.addEventListener("click", async () => {
+      clear(cleanStatus);
+      if (!projectId) return void cleanStatus.append(h("div", { class: "notice warn" }, "Choose a project first."));
+      const original = transcript.value;
+      if (original.trim().length < 20) return void cleanStatus.append(h("div", { class: "notice warn" }, "There is too little in the transcript to clean up."));
+      cleanButton.disabled = true;
+      cleanButton.textContent = "Cleaning up… up to a minute";
+      try {
+        const result = await client.cleanFlowVideoTranscript({
+          projectId,
+          transcript: original,
+          title: title.value.trim() || undefined,
+          description: description.value.trim() || undefined,
+        });
+        beforeClean = original;
+        transcript.value = result.transcript;
+        remember();
+        const undo: HTMLButtonElement = h("button", { class: "small" }, "↶ Put the original back");
+        undo.addEventListener("click", () => {
+          if (beforeClean !== null) transcript.value = beforeClean;
+          beforeClean = null;
+          remember();
+          clear(cleanStatus);
+        });
+        clear(
+          cleanStatus,
+          h("div", { class: "muted small" }, `${cleanSummary(result)} Read it through, then save.`),
+          result.notes.length
+            ? h("div", { class: "notice warn small" }, h("strong", {}, "Worth checking"), h("ul", { style: "margin:4px 0 0;padding-left:18px" }, result.notes.map((n) => h("li", {}, n))))
+            : null,
+          undo
+        );
+      } catch (e) {
+        clear(cleanStatus, h("div", { class: "notice bad" }, errorText(e)));
+      } finally {
+        cleanButton.disabled = false;
+        cleanButton.textContent = "✨ Clean up with AI";
+      }
+    });
+    const cleanBox = h(
+      "div",
+      { class: "stack" },
+      h("div", { class: "row", style: "align-items:center;gap:8px" }, cleanButton, h("span", { class: "muted small" }, "Takes out “um” and repeated words, adds punctuation and fixes misheard words. The text is sent to your organisation's AI.")),
+      cleanStatus
+    );
+
     // The click screenshots, if it was recorded with them: counted, and the
     // tester can leave them out.
     const shotsBox = h("div");
@@ -482,6 +541,7 @@ export function mountFlowVideo(box: HTMLElement, client: Client): void {
             ? "Written as you talked, one line for each time you spoke. Fix any words it got wrong. People can read it and jump to a line."
             : "Add what is said, one line each, starting with the time like [0:05] (or leave it empty). People can read it and jump to a line."
       ),
+      cleanBox,
       projectBox,
       tooBig
         ? h("div", { class: "notice warn" }, `This video is ${megabytes(rec.bytes)}; a project takes up to ${MAX_FLOW_VIDEO_MB} MB (about 13 minutes). Record a shorter one, or download it.`)

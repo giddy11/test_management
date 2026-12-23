@@ -4,6 +4,8 @@
 import { BULK_TIMEOUT_MS, uploadWithFields, wrapCall } from "@/transport/http"
 import type {
   AddFlowVideoLinkPayload,
+  CleanedTranscript,
+  CleanTranscriptPayload,
   CreateFlowVideoPayload,
   FlowVideo,
   FlowVideoLink,
@@ -36,6 +38,9 @@ export const FlowVideoEndpoints = {
   userFlow: (id: string) => wrapCall<FlowVideoUserFlowResult>("GET", `/api/v1/flow-videos/${id}/user-flow`),
   generateUserFlow: (id: string) =>
     wrapCall<FlowVideoUserFlowResult>("POST", `/api/v1/flow-videos/${id}/user-flow`, undefined, { timeoutMs: 3 * 60_000 }),
+  // "Clean up with AI" on a transcript, saved or not: the tidied text comes back and nothing is stored.
+  cleanTranscript: (payload: CleanTranscriptPayload) =>
+    wrapCall<CleanedTranscript>("POST", "/api/v1/flow-videos/clean-transcript", payload as unknown as Record<string, unknown>, { timeoutMs: 3 * 60_000 }),
   removeUserFlow: (id: string) => wrapCall<null>("DELETE", `/api/v1/flow-videos/${id}/user-flow`),
   updateUserFlow: (id: string, payload: UpdateUserFlowPayload) =>
     wrapCall<FlowVideoUserFlowResult>("PUT", `/api/v1/flow-videos/${id}/user-flow`, payload as unknown as Record<string, unknown>),

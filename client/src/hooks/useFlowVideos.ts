@@ -4,6 +4,7 @@ import { ApiError } from "@/transport/http"
 import { PROJECTS_KEY } from "@/hooks/useProjects"
 import type {
   AddFlowVideoLinkPayload,
+  CleanTranscriptPayload,
   CreateFlowVideoPayload,
   FlowVideoLinkAccess,
   FlowVideoShot,
@@ -133,6 +134,21 @@ export function useGenerateUserFlow(projectId: string) {
     onSuccess: (data, id) => {
       qc.setQueryData([KEY, "user-flow", id], data.userFlow)
       return refresh(qc, projectId)
+    },
+    // The person's token balance changes (see useAi).
+    onSettled: () => qc.invalidateQueries({ queryKey: ["ai", "status"] }),
+  })
+}
+
+// "Clean up with AI" on a transcript. Nothing is saved: the caller puts the text in the box
+// and the person keeps it by saving. Errors are for the caller to show, as for every AI request.
+export function useCleanTranscript() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: CleanTranscriptPayload) => {
+      const res = await FlowVideoEndpoints.cleanTranscript(payload)
+      if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
+      return res.data
     },
     // The person's token balance changes (see useAi).
     onSettled: () => qc.invalidateQueries({ queryKey: ["ai", "status"] }),

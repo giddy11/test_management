@@ -9,18 +9,22 @@ import { NotesTabs, type NotesTab } from "./NotesTabs"
 import { NOTES_ORDER } from "./notesOrder"
 import { VideoShots } from "./ShotSteps"
 import { useCanChangeVideo } from "./useCanChangeVideo"
+import { useCleanSavedTranscript } from "./useCleanSavedTranscript"
 import { GenerateUserFlow, UserFlowPanel } from "./UserFlowPanel"
 import { seekTo, useVideoTime } from "./videoClock"
 
 // What is said in a video, line by line. A line that starts with a time can be
 // pressed to jump there (`onSeek`), and the line being said now (`current`, the
 // player's time) is marked and kept in view. `footer` is for what goes with it
-// (the "Generate user flow" row).
+// (the "Generate user flow" row); `tools` are buttons next to Copy (for the people who
+// may change the video) and `notice` is what they report, under the header.
 export function TranscriptPanel({
   text,
   current = 0,
   onSeek,
   heading,
+  tools,
+  notice,
   footer,
   className,
 }: {
@@ -29,6 +33,8 @@ export function TranscriptPanel({
   onSeek?: (seconds: number) => void
   // Replaces the title (the switcher between the transcript and the user flow).
   heading?: ReactNode
+  tools?: ReactNode
+  notice?: ReactNode
   footer?: ReactNode
   className?: string
 }) {
@@ -63,13 +69,17 @@ export function TranscriptPanel({
 
   return (
     <section className={cn("rounded-xl border", className)} aria-label="Transcript" data-cy="flow-video-transcript">
-      <header className="flex items-center justify-between gap-2 border-b px-3 py-1.5">
+      <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b px-3 py-1.5">
         {heading ?? <h3 className="text-sm font-semibold">Transcript</h3>}
-        <Button variant="ghost" size="sm" onClick={() => void copy()} data-cy="flow-video-transcript-copy">
-          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-          {copied ? "Copied" : "Copy"}
-        </Button>
+        <div className="ml-auto flex items-center gap-1">
+          {tools}
+          <Button variant="ghost" size="sm" onClick={() => void copy()} data-cy="flow-video-transcript-copy">
+            {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+            {copied ? "Copied" : "Copy"}
+          </Button>
+        </div>
       </header>
+      {notice}
       <ol ref={list} className="relative max-h-[min(28rem,55dvh)] space-y-0.5 overflow-y-auto p-1.5 text-sm">
         {lines.map((line, i) => {
           const body = (
@@ -108,6 +118,9 @@ export function FlowVideoTranscript({ video, player, className }: { video: FlowV
   const { data: text } = useFlowVideoTranscript(video.id, Boolean(video.hasTranscript))
   const time = useVideoTime(player, video.id)
   const canChange = useCanChangeVideo(video)
+  // "Clean up": for a video recorded before the AI could tidy a transcript, or any whose words
+  // still have the "um"s in. It cleans and saves; the original can be put back.
+  const clean = useCleanSavedTranscript(video, text, canChange)
   const has: Record<NotesTab, boolean> = {
     flow: Boolean(video.hasUserFlow),
     shots: Boolean(video.shotCount),
@@ -130,7 +143,15 @@ export function FlowVideoTranscript({ video, player, className }: { video: FlowV
   return (
     <div className={className}>
       {shown === "transcript" && text && (
-        <TranscriptPanel text={text} current={time} onSeek={seek} heading={switcher} footer={canChange && !hasFlow ? <GenerateUserFlow video={video} /> : null} />
+        <TranscriptPanel
+          text={text}
+          current={time}
+          onSeek={seek}
+          heading={switcher}
+          tools={clean.tool}
+          notice={clean.notice}
+          footer={canChange && !hasFlow ? <GenerateUserFlow video={video} /> : null}
+        />
       )}
       {shown === "flow" && <UserFlowPanel key={video.id} video={video} canChange={canChange} current={time} onSeek={seek} heading={switcher} />}
       {shown === "shots" && <VideoShots key={video.id} video={video} current={time} onSeek={seek} heading={switcher} />}

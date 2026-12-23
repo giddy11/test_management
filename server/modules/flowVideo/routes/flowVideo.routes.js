@@ -27,6 +27,7 @@ const {
   inviteSchema,
   inviteParamSchema,
   updateUserFlowSchema,
+  cleanTranscriptSchema,
 } = require("../validators/flowVideo.schema");
 const { FlowVideoController } = require("../controllers/flowVideo.controller");
 const { FlowVideoShareController } = require("../controllers/flowVideoShare.controller");
@@ -63,6 +64,11 @@ router.post(
   validate(createSchema), // ② validate the fields next to it
   FlowVideoController.create
 );
+
+// "Clean up with AI" on a transcript (not saved yet, or being edited): tidied text comes back
+// and nothing is stored. Needs ai.use and counts against the AI rate limit; the service checks
+// the person can open the project.
+router.post("/clean-transcript", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(cleanTranscriptSchema), FlowVideoController.cleanTranscript);
 
 // Several videos of one project at once (ticked in the gallery). Before the "/:id" routes.
 router.post("/bulk-delete", authMiddleware, access, validate(bulkDeleteSchema), FlowVideoController.removeMany);

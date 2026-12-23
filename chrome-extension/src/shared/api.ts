@@ -95,6 +95,17 @@ export interface FlowVideoShotUpload {
   pageUrl?: string;
 }
 
+// "Clean up with AI" on a transcript: the same words tidied (filler out, punctuation in),
+// each line keeping its time. Nothing is saved by asking.
+export interface CleanedTranscript {
+  transcript: string;
+  // Where the AI corrected a word or couldn't tell what was meant, for the person to check.
+  notes: string[];
+  changed: number; // lines whose words were changed
+  dropped: number; // lines taken out because they were only filler
+  kept: number; // lines left as they were said
+}
+
 export interface ShareFlowVideoFields {
   projectId: string;
   title: string;
@@ -313,6 +324,20 @@ export class Client {
       }
       if (e instanceof ApiError && e.status === 413) throw new ApiError(`The video is larger than the ${MAX_FLOW_VIDEO_MB} MB ServiceDesk4u takes. Download it instead, or record a shorter one.`, 413);
       if (e instanceof ApiError && e.status === 0 && e.message === TOO_LONG) throw new ApiError("Sending the video took too long. Check your connection and try again.", 0);
+      throw e;
+    }
+  }
+
+  // The transcript tidied by the AI (the web app's "Clean up with AI"). Nothing is saved: the
+  // person reads the result in the review step and keeps it by pressing Save to project.
+  async cleanFlowVideoTranscript(body: { projectId: string; transcript: string; title?: string; description?: string }): Promise<CleanedTranscript> {
+    try {
+      return await this.call<CleanedTranscript>("POST", "/api/v1/flow-videos/clean-transcript", body, 3 * 60_000);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404 && e.message.startsWith("Route not found")) {
+        throw new ApiError("This ServiceDesk4u server can't clean up transcripts yet: it runs an older version than this extension. Update the server.", 404);
+      }
+      if (e instanceof ApiError && e.status === 0 && e.message === TOO_LONG) throw new ApiError("The AI took too long. Try again.", 0);
       throw e;
     }
   }

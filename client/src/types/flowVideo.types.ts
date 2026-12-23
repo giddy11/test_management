@@ -95,6 +95,25 @@ export interface FlowVideoUserFlow {
   editedAt: string | null
 }
 
+// "Clean up with AI" on a transcript: the same words tidied (filler out, punctuation in),
+// each line keeping its time. Nothing is saved by asking; the person keeps it by saving.
+export interface CleanTranscriptPayload {
+  projectId: string
+  transcript: string
+  title?: string
+  description?: string
+}
+
+export interface CleanedTranscript {
+  transcript: string
+  // Where the AI corrected a word or couldn't tell what was meant: for the person to check.
+  notes: string[]
+  // Lines whose words were changed, lines taken out (only filler), lines left as said.
+  changed: number
+  dropped: number
+  kept: number
+}
+
 // What a person saves when they edit a flow by hand: the whole flow, replaced.
 export type UpdateUserFlowPayload = Pick<FlowVideoUserFlow, "title" | "summary" | "before" | "steps" | "tips" | "toCheck">
 

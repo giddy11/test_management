@@ -55,6 +55,7 @@ import { NewFlowVideoDialog } from "./NewFlowVideoDialog"
 import { Poster } from "./Poster"
 import { ShareFlowVideoDialog } from "./ShareFlowVideoDialog"
 import { SPEEDS, clock, initials, longDuration, megabytes, mp4Url, posterUrl } from "./media"
+import { CleanTranscriptField } from "./CleanTranscript"
 import { FlowVideoTranscript } from "./TranscriptPanel"
 
 const PAGE_SIZE = 12
@@ -956,6 +957,7 @@ function EditVideoDialog({ projectId, video, onClose }: { projectId: string; vid
               onChange={(e) => setTranscript(e.target.value)}
               data-cy="flow-video-transcript-edit"
             />
+            {video && !loadingTranscript && <CleanTranscriptField projectId={video.projectId} title={title} description={description} transcript={transcript} onChange={setTranscript} />}
             <p className="text-xs text-muted-foreground">
               What is said in the video, a line for each stretch of speech. Start a line with its time, like [0:05], and people can press it to jump there. Empty means no transcript.
             </p>

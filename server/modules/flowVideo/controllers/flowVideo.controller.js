@@ -3,6 +3,7 @@ const { FlowVideoService } = require("../services/flowVideo.service");
 const { ApiResponse } = require("../../../shared/response/apiResponse");
 const { FlowVideoUserFlowService } = require("../services/flowVideoUserFlow.service");
 const { FlowVideoShotService } = require("../services/flowVideoShot.service");
+const { FlowVideoTranscriptCleanService } = require("../services/flowVideoTranscriptClean.service");
 const {
   toFlowVideoResponse,
   toFlowVideoLinkResponse,
@@ -45,6 +46,16 @@ class FlowVideoController {
     try {
       const text = await FlowVideoService.Instance.getTranscript(req.user, req.validated.params.id);
       res.status(200).json(ApiResponse.ok("Transcript fetched", toFlowVideoTranscriptResponse(text)));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // "Clean up with AI": the transcript tidied (nothing is saved; the person keeps it by saving).
+  static async cleanTranscript(req, res, next) {
+    try {
+      const { provider, model, creditsCharged, ...cleaned } = await FlowVideoTranscriptCleanService.Instance.clean(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Transcript cleaned up", { ...cleaned, provider, model, creditsCharged }));
     } catch (err) {
       next(err);
     }
