@@ -83,7 +83,9 @@ export function WhatsAppChatPanel({
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (autoFocus) textareaRef.current?.focus()
+    // Without scrolling: the embed is still growing from its launcher size when
+    // this runs, so scrolling to the box would leave the panel opened part-way down.
+    if (autoFocus) textareaRef.current?.focus({ preventScroll: true })
   }, [autoFocus])
 
   const fileInput = attachments && (
