@@ -29,7 +29,8 @@ export class LiveChatController {
     try {
       const result = await LiveChatService.Instance.createWhatsAppTicket(
         req.validated.params.token,
-        req.validated.body
+        req.validated.body,
+        req.files ?? []
       );
       res.status(201).json(ApiResponse.created("Ticket logged", result));
     } catch (err) {

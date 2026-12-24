@@ -1157,6 +1157,11 @@ const ALL_SECTIONS: DocSection[] = [
             <Strong>Feature request</Strong>.
           </li>
           <li>
+            Can <Strong>attach files</Strong>: up to 5 images, PDF, Word or Excel files, 10&nbsp;MB
+            each. They’re saved on the ticket, where your team opens them; WhatsApp only gets a note
+            of how many there are.
+          </li>
+          <li>
             Can add their name, email and phone number. All three are optional, but without an email
             they get no reference or updates by email and can’t look up replies.
           </li>
@@ -1720,7 +1725,7 @@ const ALL_SECTIONS: DocSection[] = [
       "submitterPhone": "+2348012345678",
       "status": "in_progress",
       "attachments": [
-        { "id": "att-1", "url": "https://res.cloudinary.com/.../screenshot-1.png" }
+        { "id": "att-1", "url": "https://res.cloudinary.com/.../screenshot-1.png", "fileName": null, "mimeType": null }
       ],
       "rating": null,
       "createdAt": "2026-09-15T09:12:00.000Z",

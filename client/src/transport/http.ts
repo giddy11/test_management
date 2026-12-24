@@ -150,7 +150,8 @@ export async function uploadFilesWithFields<T>(
   path: string,
   files: File[],
   fields: Record<string, string> = {},
-  fileField = "images"
+  fileField = "images",
+  options: CallOptions = {}
 ): Promise<ApiResponse<T>> {
   const form = new FormData()
   Object.entries(fields).forEach(([k, v]) => form.append(k, v))
@@ -158,6 +159,7 @@ export async function uploadFilesWithFields<T>(
   try {
     const response = await http.post<ApiResponse<T>>(path, form, {
       headers: { "Content-Type": "multipart/form-data" },
+      ...(options.timeoutMs ? { timeout: options.timeoutMs } : {}),
     })
     return response.data
   } catch (err) {

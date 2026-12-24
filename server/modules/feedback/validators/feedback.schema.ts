@@ -179,6 +179,10 @@ export const feedbackIdParamSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
 });
 
+export const ticketAttachmentFileSchema = z.object({
+  params: z.object({ id: z.string().uuid(), attachmentId: z.string().uuid() }),
+});
+
 export const feedbackLinkSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
   body: z

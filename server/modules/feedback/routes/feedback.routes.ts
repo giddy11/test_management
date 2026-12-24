@@ -11,6 +11,7 @@ import {
   feedbackLinkSchema,
   fetchFeedbackCommentsSchema,
   commentAttachmentFileSchema,
+  ticketAttachmentFileSchema,
   addFeedbackCommentSchema,
   serviceDesk4uSupportTicketSchema,
 } from "../validators/feedback.schema";
@@ -19,7 +20,7 @@ const router = require("express").Router();
 const { validate } = require("../../../shared/middleware/validate.middleware");
 const { authMiddleware } = require("../../../shared/middleware/auth.middleware");
 const { requireProjectAccess, requireAuthenticatedOnly } = require("../../../shared/access/can");
-const { uploadTicketFiles } = require("../../../shared/middleware/upload.middleware");
+const { uploadTicketFiles, uploadCommentAttachments } = require("../../../shared/middleware/upload.middleware");
 
 // projectId omitted => cross-project view (role-scoped in the service).
 router.get(
@@ -111,13 +112,24 @@ router.post(
   FeedbackCommentController.create
 );
 
+// One of the files the ticket was raised with (a message's files have their own
+// route above), read by the server for the same reason.
+router.get(
+  "/:id/attachments/:attachmentId/file",
+  authMiddleware,
+  requireProjectAccess("Customer tickets — decided by role in the project"),
+  validate(ticketAttachmentFileSchema),
+  FeedbackController.downloadAttachment
+);
+
 // ServiceDesk4u's own in-app WhatsApp widget — any signed-in user (including
 // external IT supporters) can contact ServiceDesk4u support, so no permission
-// beyond being authenticated.
+// beyond being authenticated. Files are optional; without any it's plain JSON.
 router.post(
   "/testmate-support",
   authMiddleware,
   requireAuthenticatedOnly("Contact ServiceDesk4u support — own ticket, details from own account"),
+  uploadCommentAttachments("attachments", 5, 10),
   validate(serviceDesk4uSupportTicketSchema),
   FeedbackController.serviceDesk4uSupport
 );

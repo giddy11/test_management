@@ -35,6 +35,7 @@ import { WhatsAppCount } from "@/components/shared/WhatsAppCount"
 import { ProjectBadge } from "@/components/shared/ProjectBadge"
 import { FeedbackMoveDialog } from "@/components/feedback/FeedbackMoveDialog"
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline"
+import { TicketAttachments } from "@/components/feedback/TicketAttachments"
 import { TicketCommentThread } from "@/components/feedback/TicketCommentThread"
 import { RelatedTickets } from "@/components/tickets/RelatedTickets"
 import { LinkedFlowVideos } from "@/components/flowVideos/LinkedFlowVideos"
@@ -241,19 +242,7 @@ export function FeedbackManageDialog({
               <LinkedText text={feedback.description} />
             </p>
 
-            {feedback.attachments.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {feedback.attachments.map((a) => (
-                  <a key={a.id} href={a.url} target="_blank" rel="noreferrer">
-                    <img
-                      src={a.url}
-                      alt="Attachment"
-                      className="size-20 rounded-md border object-cover transition-opacity hover:opacity-80"
-                    />
-                  </a>
-                ))}
-              </div>
-            )}
+            <TicketAttachments feedback={feedback} />
 
             {feedback.reopenReason && (
               <div className="min-w-0 rounded-md border-l-3 border-amber-500 bg-amber-500/10 px-3 py-2">

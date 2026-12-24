@@ -84,7 +84,14 @@ export interface Feedback {
   assignedSupporter?: { id: string; firstName: string; lastName: string | null; email: string; deletedAt?: Date | null } | null;
   // A feedback item can be assigned to several project members at once.
   assignees?: { id: string; firstName: string; lastName: string | null; email: string; deletedAt?: Date | null }[];
-  attachments?: { id: string; url: string; publicId: string }[];
+  attachments?: {
+    id: string;
+    url: string;
+    publicId: string;
+    fileName?: string | null;
+    mimeType?: string | null;
+    fileSizeBytes?: number | null;
+  }[];
   // Transient, never persisted: whether the viewer requesting this list is an
   // admin/superadmin or this item's project's team lead. Only set by
   // FeedbackService.fetchFeedback's cross-project (global) mode, where a

@@ -11,7 +11,8 @@ import type {
   LiveChatSettings,
   LiveChatStatus,
 } from "@/types/liveChat.types"
-import type { WhatsAppTicketPayload, WhatsAppTicketResult } from "@/types/feedback.types"
+import { postWhatsAppTicket } from "@/endpoints/feedback.endpoints"
+import type { WhatsAppTicketPayload } from "@/types/feedback.types"
 
 const obj = (p: unknown) => p as Record<string, unknown>
 
@@ -20,7 +21,7 @@ export const LiveChatWidgetEndpoints = {
 
   // The WhatsApp embed widget, just before its wa.me hand-off.
   createWhatsAppTicket: (token: string, payload: WhatsAppTicketPayload) =>
-    wrapCall<WhatsAppTicketResult>("POST", `/api/v1/public/live-chat/${token}/whatsapp-ticket`, obj(payload)),
+    postWhatsAppTicket(`/api/v1/public/live-chat/${token}/whatsapp-ticket`, payload),
 
   startVisitor: (
     token: string,

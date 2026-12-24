@@ -204,11 +204,24 @@ export class FeedbackRepository {
 
   async addAttachments(
     feedbackId: string,
-    files: { url: string; publicId: string }[]
+    files: {
+      url: string;
+      publicId: string;
+      fileName?: string;
+      mimeType?: string;
+      fileSizeBytes?: number;
+    }[]
   ): Promise<void> {
     if (files.length === 0) return;
     await this.attachmentRepo.save(
-      files.map((f) => ({ feedbackId, url: f.url, publicId: f.publicId }))
+      files.map((f) => ({
+        feedbackId,
+        url: f.url,
+        publicId: f.publicId,
+        fileName: f.fileName ?? null,
+        mimeType: f.mimeType ?? null,
+        fileSizeBytes: f.fileSizeBytes ?? null,
+      }))
     );
   }
 

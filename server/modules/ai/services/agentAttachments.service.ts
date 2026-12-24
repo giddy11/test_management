@@ -106,29 +106,39 @@ export class AgentAttachmentService {
     return number(this.fromRows(await this.repos.requests.findByFeatureRequest(featureRequestId), "on the feature request"));
   }
 
-  // The ticket's screenshots, then files from its conversation, oldest first.
+  // The files the ticket was raised with, then those from its conversation, oldest first.
   // File names are masked with `mask` (they can hold a customer's email).
-  async forTicket(fb: { id: string; attachments?: { id: string; url: string; publicId?: string | null; createdAt?: Date | string }[] }, mask: (s: string) => string = (s) => s): Promise<AgentAttachment[]> {
-    const shots: Omit<AgentAttachment, "ref">[] = [...(fb.attachments ?? [])].sort(byTime).map((a, i) => ({
-      name: `screenshot-${i + 1}${/\.\w{3,4}$/.exec(baseName(a.url))?.[0] ?? ".png"}`,
-      kind: "image",
-      mimeType: null,
-      bytes: null,
-      url: a.url,
-      publicId: a.publicId ?? null,
-      resourceType: "image",
-      source: "with the ticket",
-    }));
+  async forTicket(fb: { id: string; attachments?: { id: string; url: string; publicId?: string | null; fileName?: string | null; mimeType?: string | null; fileSizeBytes?: number | null; createdAt?: Date | string }[] }, mask: (s: string) => string = (s) => s): Promise<AgentAttachment[]> {
+    // Mask a name but keep its extension, which says what the file is.
+    const maskName = (raw: string) => {
+      const ext = /\.[a-z0-9]{1,5}$/i.exec(raw)?.[0] ?? "";
+      return mask(raw.slice(0, raw.length - ext.length)) + ext;
+    };
+    // No recorded type means a screenshot from the public form.
+    const isDocument = (a: { mimeType?: string | null }) => Boolean(a.mimeType && !a.mimeType.startsWith("image/"));
+    const own: Omit<AgentAttachment, "ref">[] = [...(fb.attachments ?? [])].sort(byTime).map((a, i) => {
+      const name = isDocument(a)
+        ? maskName(a.fileName ?? baseName(a.url))
+        : `screenshot-${i + 1}${/\.\w{3,4}$/.exec(baseName(a.url))?.[0] ?? ".png"}`;
+      const kind = isDocument(a) ? kindOf(name, a.mimeType) : "image";
+      return {
+        name,
+        kind,
+        mimeType: a.mimeType ?? null,
+        bytes: a.fileSizeBytes ?? null,
+        url: a.url,
+        publicId: a.publicId ?? null,
+        resourceType: kind === "image" ? "image" : "raw",
+        source: "with the ticket",
+      };
+    });
     // The conversation lives in Firestore; if it's unreachable the agent still gets the screenshots.
     const comments: any[] = await this.repos.comments.findByFeedback(fb.id).catch(() => []);
     const files: Omit<AgentAttachment, "ref">[] = [];
     for (const c of comments) {
       const who = c.authorType === "staff" ? (c.authorRole === "it_support" ? "IT support" : "the team") : "the customer";
       for (const a of c.attachments ?? []) {
-        // Mask the name but keep its extension, which says what the file is.
-        const raw = String(a.name || baseName(a.url));
-        const ext = /.[a-z0-9]{1,5}$/i.exec(raw)?.[0] ?? "";
-        const name = mask(raw.slice(0, raw.length - ext.length)) + ext;
+        const name = maskName(String(a.name || baseName(a.url)));
         const kind = kindOf(name, a.mimeType);
         files.push({
           name,
@@ -142,7 +152,7 @@ export class AgentAttachmentService {
         });
       }
     }
-    return number([...shots, ...files]);
+    return number([...own, ...files]);
   }
 
   // ── Downloading ────────────────────────────────────────────────────────────

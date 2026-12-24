@@ -18,11 +18,15 @@ export interface WhatsAppTicketPayload {
   submitterEmail?: string
   submitterPhone?: string
   pageUrl?: string
+  files?: File[]
 }
 
 export interface WhatsAppTicketResult {
   id: string
   ticketCode: string
+  // How many of the files sent are now on the ticket — can be fewer than were
+  // sent, since one that fails to store doesn't stop the ticket.
+  savedFiles: number
 }
 
 // No submitter-confirmation gate — the ticket's comment thread is how they
@@ -92,7 +96,8 @@ export interface Feedback {
   assignees: { id: string; name: string }[]
   adminResponse: string | null
   reopenReason: string | null
-  attachments: { id: string; url: string }[]
+  // fileName and mimeType are null on public-form screenshots, always images.
+  attachments: { id: string; url: string; fileName: string | null; mimeType: string | null }[]
   // Denormalized — comments live in their own thread, see FeedbackComment below.
   commentCount: number
   statusUpdatedAt: string | null

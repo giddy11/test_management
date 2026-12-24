@@ -73,7 +73,7 @@ router.post(
 router.post("/clean-transcript", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(cleanTranscriptSchema), FlowVideoController.cleanTranscript);
 
 // The AI voices a video can be narrated in.
-router.get("/narration-voices", authMiddleware, FlowVideoController.narrationVoices);
+router.get("/narration-voices", authMiddleware, access, FlowVideoController.narrationVoices);
 
 // Several videos of one project at once (ticked in the gallery). Before the "/:id" routes.
 router.post("/bulk-delete", authMiddleware, access, validate(bulkDeleteSchema), FlowVideoController.removeMany);

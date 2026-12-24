@@ -15,6 +15,7 @@ import { ArrowLeft, Check, FileText, Mail } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { WhatsAppChatPanel, WHATSAPP_FIELD_CLASS } from "@/components/contact-support/WhatsAppChatPanel"
+import { ATTACHMENT_ACCEPT, addPickedFiles } from "@/components/contact-support/whatsAppAttachments"
 import { FeedbackEndpoints } from "@/endpoints/feedback.endpoints"
 import { ApiError } from "@/transport/http"
 import { useFeedbackCommentThread } from "@/hooks/useFeedbackComments"
@@ -24,14 +25,6 @@ import { LinkedText } from "@/components/shared/LinkedText"
 
 // Matches the server's publicAddCommentSchema.
 const MAX_REPLY_LEN = 3000
-// Match the server's comment attachment rules (uploadCommentAttachments /
-// commentAttachmentFileFilter) — checked here too so the visitor hears about
-// a bad file straight away instead of after a failed upload.
-const MAX_FILES = 5
-const MAX_FILE_MB = 10
-const ATTACHMENT_ACCEPT =
-  "image/png,image/jpeg,image/webp,application/pdf,.doc,.docx,.xls,.xlsx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-const ALLOWED_FILE_NAME = /\.(pdf|docx?|xlsx?|png|jpe?g|webp)$/i
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const SESSION_STORAGE_KEY = "tm_whatsapp_widget_ticket_session"
 
@@ -204,20 +197,9 @@ export function WhatsAppTicketLookup({ title, onClose, onBack, initialEmail }: P
   }
 
   const addFiles = (picked: File[]) => {
-    setError(null)
-    const wrongType = picked.find((f) => !ALLOWED_FILE_NAME.test(f.name))
-    if (wrongType) {
-      setError(`"${wrongType.name}" can't be attached — only images, PDF, Word or Excel files.`)
-      return
-    }
-    const tooBig = picked.find((f) => f.size > MAX_FILE_MB * 1024 * 1024)
-    if (tooBig) {
-      setError(`"${tooBig.name}" is over ${MAX_FILE_MB} MB.`)
-      return
-    }
-    const combined = [...files, ...picked]
-    if (combined.length > MAX_FILES) setError(`Up to ${MAX_FILES} files per message — the extras were left out.`)
-    setFiles(combined.slice(0, MAX_FILES))
+    const next = addPickedFiles(files, picked)
+    setError(next.error)
+    setFiles(next.files)
   }
 
   const handleReply = async () => {

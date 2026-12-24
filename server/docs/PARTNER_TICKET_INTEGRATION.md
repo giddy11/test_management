@@ -262,7 +262,7 @@ curl "https://<your-domain>/api/v1/public/feedback/ae4bc9af-7baa-4890-927c-28af7
       "submitterPhone": "+2348012345678",
       "status": "in_progress",
       "attachments": [
-        { "id": "att-1", "url": "https://res.cloudinary.com/.../screenshot-1.png" }
+        { "id": "att-1", "url": "https://res.cloudinary.com/.../screenshot-1.png", "fileName": null, "mimeType": null }
       ],
       "rating": null,
       "createdAt": "2026-09-15T09:12:00.000Z",
@@ -280,7 +280,7 @@ curl "https://<your-domain>/api/v1/public/feedback/ae4bc9af-7baa-4890-927c-28af7
 |---|---|
 | `status` | Collapsed to three values: `received`, `in_progress`, `resolved`. ServiceDesk4u's internal triage stages (acknowledged/assigned/investigating/escalated/etc.) are deliberately hidden — same simplified view your end users get on ServiceDesk4u's own "My tickets" page |
 | `id` | Internal row id — not the same as `ticketCode` |
-| `attachments` | Screenshots submitted with the ticket, if any |
+| `attachments` | Files submitted with the ticket, if any. `fileName` and `mimeType` are `null` on screenshots sent through this API or the hosted form (always images); a ticket from the WhatsApp widget can also carry PDF, Word or Excel files, which have both |
 
 ### Error responses
 

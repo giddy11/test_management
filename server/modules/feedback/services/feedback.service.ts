@@ -36,6 +36,7 @@ const { AuthRepository } = require("../../auth/repositories/auth.repository");
 const { NotificationService } = require("../../notification/services/notification.service");
 const { ActivityService } = require("../../activity/services/activity.service");
 const { StorageService } = require("../../../shared/services/storage.service");
+const { normaliseMimeType } = require("../../../shared/middleware/upload.middleware");
 const {
   TestSuiteRepository,
 } = require("../../testSuite/repositories/testSuite.repository");
@@ -138,6 +139,29 @@ export interface WhatsAppTicketInput {
   // The page the person was on when they wrote in — appended to the ticket's
   // description as context.
   pageUrl?: string | null;
+}
+
+// A multer upload (memory storage).
+export type UploadedTicketFile = { buffer: Buffer; originalname: string; mimetype: string; size: number };
+
+const TICKET_FILES_FOLDER = "testmate/feedback";
+
+// The name to show for an uploaded file. multer reads names as latin1, which
+// garbles anything beyond plain ASCII, so it's read back as the UTF-8 it was.
+function displayFileName(originalName: string): string {
+  const utf8 = Buffer.from(originalName, "latin1").toString("utf8");
+  const name = (utf8.includes("\uFFFD") ? originalName : utf8).trim() || "file";
+  if (name.length <= 255) return name;
+  const ext = /\.[a-z0-9]{1,5}$/i.exec(name)?.[0] ?? "";
+  return name.slice(0, 255 - ext.length) + ext;
+}
+
+// A short, plain version of the name for the storage address, which has a
+// length limit of its own. Keeps the extension, so a download opens properly.
+function storageFileName(fileName: string): string {
+  const ext = /\.[a-z0-9]{1,5}$/i.exec(fileName)?.[0] ?? "";
+  const base = fileName.slice(0, fileName.length - ext.length).replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "");
+  return `${base.slice(0, 60) || "file"}${ext}`;
 }
 
 // How many "My Tickets" lookup codes one email can have live at once. More
@@ -400,8 +424,9 @@ export class FeedbackService {
   async submitViaWhatsApp(
     project: Project,
     data: WhatsAppTicketInput,
-    extraContext: string[] = []
-  ): Promise<{ id: string; ticketCode: string }> {
+    extraContext: string[] = [],
+    files: UploadedTicketFile[] = []
+  ): Promise<{ id: string; ticketCode: string; savedFiles: number }> {
     const fb = await this.createFeedbackCore(project, {
       type: data.type,
       channel: FeedbackChannel.WHATSAPP,
@@ -415,6 +440,9 @@ export class FeedbackService {
       submitterPhone: data.submitterPhone ?? null,
     });
 
+    // Before the reply, so the widget can say what was really saved.
+    const savedFiles = await this.saveTicketFiles(fb.id, files);
+
     sendFeedbackReceivedEmail(
       fb.submitterEmail,
       fb.submitterName,
@@ -425,7 +453,53 @@ export class FeedbackService {
 
     this.notifyProjectTeamOfNewFeedback(project, fb);
 
-    return { id: fb.id, ticketCode: ticketCode(fb) };
+    return { id: fb.id, ticketCode: ticketCode(fb), savedFiles };
+  }
+
+  // Stores the files sent with a WhatsApp-widget ticket and returns how many
+  // made it. A file that can't be stored never costs the person their ticket:
+  // the widget tells them to send that one in WhatsApp instead.
+  private async saveTicketFiles(feedbackId: string, files: UploadedTicketFile[]): Promise<number> {
+    if (files.length === 0) return 0;
+    const results = await Promise.allSettled(
+      files.map(async (file) => {
+        const fileName = displayFileName(file.originalname);
+        const mimeType: string = normaliseMimeType(file.originalname, file.mimetype);
+        const stored = await StorageService.Instance.uploadFile(file.buffer, {
+          folder: TICKET_FILES_FOLDER,
+          fileName: storageFileName(fileName),
+          mimeType,
+        });
+        return { url: stored.url, publicId: stored.publicId, fileName, mimeType, fileSizeBytes: file.size };
+      })
+    );
+    const saved = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    for (const r of results) {
+      if (r.status === "rejected") console.error("[feedback] ticket file upload failed:", r.reason?.message);
+    }
+    try {
+      await this.feedbackRepo.addAttachments(feedbackId, saved);
+      return saved.length;
+    } catch (e) {
+      console.error("[feedback] saving ticket files failed:", (e as Error).message);
+      return 0;
+    }
+  }
+
+  // The bytes of one of a ticket's own files, for staff to open in the web app:
+  // the storage account can block public links to PDFs, so the server reads the
+  // file (StorageService.readFile). Same access as seeing the ticket.
+  async readAttachment(actor: Actor, id: string, attachmentId: string) {
+    const fb = await this.getVisible(actor, id);
+    const file = (fb.attachments ?? []).find((a) => a.id === attachmentId);
+    if (!file) throw new AppError("Attachment not found", 404);
+    const { buffer, mimeType } = await StorageService.Instance.readFile({
+      url: file.url,
+      publicId: file.publicId,
+      // No recorded type means a public-form screenshot.
+      mimeType: file.mimeType ?? "image/png",
+    });
+    return { buffer, mimeType, fileName: file.fileName ?? "screenshot.png" };
   }
 
   // ServiceDesk4u's own in-app widget: a signed-in user contacting ServiceDesk4u itself
@@ -434,8 +508,9 @@ export class FeedbackService {
   // from the account, never the request.
   async submitServiceDesk4uSupport(
     actor: Actor,
-    data: { type: string; message: string; submitterPhone?: string; pageUrl?: string }
-  ): Promise<{ id: string; ticketCode: string }> {
+    data: { type: string; message: string; submitterPhone?: string; pageUrl?: string },
+    files: UploadedTicketFile[] = []
+  ): Promise<{ id: string; ticketCode: string; savedFiles: number }> {
     const project = await this.resolveServiceDesk4uSupportProject();
     const user = await this.authRepo.findUserById(actor.id);
     if (!user) throw new AppError("User not found", 404);
@@ -450,7 +525,8 @@ export class FeedbackService {
         submitterPhone: data.submitterPhone ?? user.phoneNumber ?? null,
         pageUrl: data.pageUrl,
       },
-      user.companyName ? [`Company: ${user.companyName}`] : []
+      user.companyName ? [`Company: ${user.companyName}`] : [],
+      files
     );
   }
 

@@ -3,6 +3,7 @@ import { FeedbackService } from "../services/feedback.service";
 import { toFeedbackResponse, toFeedbackTimelineResponse } from "../dto/feedback.dto";
 
 const { ApiResponse } = require("../../../shared/response/apiResponse");
+const { sendStoredFile } = require("../../../shared/response/fileResponse");
 
 export class FeedbackController {
   // ── Public (unauthenticated) ────────────────────────────────────────────────
@@ -172,8 +173,22 @@ export class FeedbackController {
   // ServiceDesk4u's own in-app WhatsApp widget, just before its wa.me hand-off.
   static async serviceDesk4uSupport(req: any, res: any, next: any) {
     try {
-      const result = await FeedbackService.Instance.submitServiceDesk4uSupport(req.user, req.validated.body);
+      const result = await FeedbackService.Instance.submitServiceDesk4uSupport(
+        req.user,
+        req.validated.body,
+        req.files ?? []
+      );
       res.status(201).json(ApiResponse.created("Ticket logged", result));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // The file itself, not an ApiResponse (see FeedbackService.readAttachment).
+  static async downloadAttachment(req: any, res: any, next: any) {
+    try {
+      const { id, attachmentId } = req.validated.params;
+      sendStoredFile(res, await FeedbackService.Instance.readAttachment(req.user, id, attachmentId));
     } catch (err) {
       next(err);
     }

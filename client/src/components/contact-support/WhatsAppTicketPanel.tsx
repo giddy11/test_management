@@ -1,11 +1,14 @@
 // components/contact-support/WhatsAppTicketPanel.tsx
 // WhatsAppChatPanel plus a hand-off that also logs a ticket — shared by
 // ServiceDesk4u's own in-app widget (ContactSupportWidget) and the embeddable one
-// (WhatsAppWidgetPage). Collects the message first, then a topic and who's
-// writing — name, email and phone, all optional (name and email are skipped
+// (WhatsAppWidgetPage). Collects the message (and any files) first, then a
+// topic and who's writing — name, email and phone, all optional (name and email are skipped
 // when the caller already knows them). On send it logs the ticket first, then
 // opens WhatsApp with the message and the ticket's reference pre-filled; if
 // there's an email, the server sends it the usual "received" confirmation.
+//
+// Files are stored on the ticket: a wa.me link carries text only, so the
+// WhatsApp message just says how many there are.
 //
 // A failed ticket never blocks the hand-off: WhatsApp still opens, just
 // without a reference — reaching support matters more than the record.
@@ -13,11 +16,12 @@
 // "Already have a ticket?" switches to WhatsAppTicketLookup, where someone
 // who's already written in can read and reply to their ticket's conversation.
 import { useEffect, useId, useState } from "react"
-import { CheckCircle2, ExternalLink } from "lucide-react"
+import { CheckCircle2, ExternalLink, Paperclip } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { WhatsAppChatPanel, WHATSAPP_FIELD_CLASS } from "@/components/contact-support/WhatsAppChatPanel"
 import { WhatsAppTicketLookup } from "@/components/contact-support/WhatsAppTicketLookup"
+import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT, addPickedFiles } from "@/components/contact-support/whatsAppAttachments"
 import { cn } from "@/lib/utils"
 import {
   FEEDBACK_TYPE_LABELS,
@@ -72,6 +76,8 @@ function buildWhatsAppUrl(phoneNumber: string, message: string) {
   return `https://wa.me/${digits}?text=${text}`
 }
 
+const countFiles = (n: number) => `${n} file${n === 1 ? "" : "s"}`
+
 function loadSavedContact(): Partial<SenderDetails> {
   try {
     const raw = localStorage.getItem(CONTACT_STORAGE_KEY)
@@ -107,9 +113,14 @@ export function WhatsAppTicketPanel({
   const [phone, setPhone] = useState(knownSender?.phone ?? "")
   const [topic, setTopic] = useState<FeedbackType>("complaint")
   const [message, setMessage] = useState("")
+  const [files, setFiles] = useState<File[]>([])
+  const [fileError, setFileError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<{
     message: string
+    fileNames: string[]
+    /** How many of those files are now on the ticket. */
+    savedFiles: number
     email: string
     ticketCode: string | null
     url: string
@@ -145,9 +156,19 @@ export function WhatsAppTicketPanel({
     // window.open return null, leaving nothing to point anywhere later).
     const waWindow = window.open("", "_blank")
     if (waWindow) waWindow.opener = null
+    // An upload can take a while, and the new tab is in front — don't leave it blank.
+    if (waWindow && files.length > 0) {
+      try {
+        waWindow.document.title = "Uploading…"
+        waWindow.document.body.textContent = "Uploading your files. WhatsApp opens next…"
+      } catch {
+        // Only a courtesy — the hand-off works without it.
+      }
+    }
 
     setSending(true)
     let ticketCode: string | null = null
+    let savedFiles = 0
     try {
       const result = await createTicket({
         type: topic,
@@ -156,20 +177,33 @@ export function WhatsAppTicketPanel({
         ...(!knownSender && sender.email ? { submitterEmail: sender.email } : {}),
         ...(sender.phone ? { submitterPhone: sender.phone } : {}),
         ...(pageUrl ? { pageUrl: pageUrl.slice(0, MAX_PAGE_URL_LEN) } : {}),
+        files,
       })
       ticketCode = result.ticketCode
+      savedFiles = result.savedFiles
     } catch {
       // Non-fatal — see the header comment. WhatsApp still opens below.
     }
 
     const header = [ticketCode ? `Ticket ${ticketCode}` : null, describeSender(sender)].filter(Boolean).join(" — ")
-    const url = buildWhatsAppUrl(phoneNumber, `${header}:\n${trimmed}`)
+    const filesNote = savedFiles > 0 ? `\n\n(${countFiles(savedFiles)} attached to the ticket)` : ""
+    const url = buildWhatsAppUrl(phoneNumber, `${header}:\n${trimmed}${filesNote}`)
     if (waWindow) waWindow.location.href = url
     if (!knownSender) saveContact(sender)
 
     setSending(false)
     setMessage("")
-    setSent({ message: trimmed, email: sender.email, ticketCode, url, opened: Boolean(waWindow) })
+    setFiles([])
+    setFileError(null)
+    setSent({
+      message: trimmed,
+      fileNames: files.map((f) => f.name),
+      savedFiles,
+      email: sender.email,
+      ticketCode,
+      url,
+      opened: Boolean(waWindow),
+    })
   }
 
   if (lookingUp) {
@@ -184,6 +218,7 @@ export function WhatsAppTicketPanel({
   }
 
   if (sent) {
+    const unsavedFiles = sent.fileNames.length - sent.savedFiles
     return (
       <WhatsAppChatPanel
         title={title}
@@ -216,6 +251,12 @@ export function WhatsAppTicketPanel({
       >
         <div className="ml-auto max-w-[80%] rounded-lg rounded-tr-sm bg-[#dcf8c6] px-3 py-2 text-sm whitespace-pre-wrap break-words text-neutral-800 shadow-sm">
           <LinkedText text={sent.message} />
+          {sent.fileNames.map((name, i) => (
+            <span key={`${name}-${i}`} className="mt-1 flex items-center gap-1 text-xs text-neutral-600">
+              <Paperclip className="size-3 shrink-0" />
+              <span className="truncate">{name}</span>
+            </span>
+          ))}
         </div>
         <div className="max-w-[85%] rounded-lg rounded-tl-sm bg-white px-3 py-2 text-sm text-neutral-800 shadow-sm">
           {sent.ticketCode ? (
@@ -231,6 +272,18 @@ export function WhatsAppTicketPanel({
                 Your message is ready in WhatsApp with this reference — send it there to carry on the
                 conversation.
               </p>
+              {sent.savedFiles > 0 && (
+                <p className="mt-1">
+                  {countFiles(sent.savedFiles)} saved on the ticket, so there's no need to send{" "}
+                  {sent.savedFiles === 1 ? "it" : "them"} again in WhatsApp.
+                </p>
+              )}
+              {unsavedFiles > 0 && (
+                <p className="mt-1 text-red-600">
+                  {countFiles(unsavedFiles)} couldn't be uploaded — please attach{" "}
+                  {unsavedFiles === 1 ? "it" : "them"} in WhatsApp instead.
+                </p>
+              )}
               {/* Looking replies up needs the email the ticket was logged with. */}
               {sent.email && (
                 <button
@@ -246,6 +299,7 @@ export function WhatsAppTicketPanel({
             <p>
               We couldn't log a ticket just now, but your message is ready in WhatsApp — send it there and
               we'll pick it up.
+              {unsavedFiles > 0 && " Your files weren't uploaded, so please attach them there too."}
             </p>
           )}
         </div>
@@ -262,9 +316,25 @@ export function WhatsAppTicketPanel({
       onClose={onClose}
       maxLength={MAX_MESSAGE_LEN}
       placeholder={placeholder}
-      disabled={!detailsValid}
+      // Files alone aren't enough — the ticket's title comes from the message.
+      disabled={!detailsValid || !message.trim()}
       sending={sending}
       messageFirst
+      attachments={{
+        files,
+        accept: ATTACHMENT_ACCEPT,
+        hint: ATTACHMENT_HINT,
+        error: fileError,
+        onAdd: (picked) => {
+          const next = addPickedFiles(files, picked)
+          setFiles(next.files)
+          setFileError(next.error)
+        },
+        onRemove: (i) => {
+          setFiles((prev) => prev.filter((_, j) => j !== i))
+          setFileError(null)
+        },
+      }}
     >
       <div className="space-y-3 rounded-lg bg-white p-3 text-sm text-neutral-800 shadow-sm">
         <div className="space-y-1.5">

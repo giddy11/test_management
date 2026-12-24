@@ -20,6 +20,11 @@ export function ticketLabel(fb: { ticketNumber: number; title: string; createdAt
   return `${ticketCode(fb)} — ${fb.title}`;
 }
 
+// fileName and mimeType are null on public-form screenshots, always images.
+function toTicketAttachment(a: { id: string; url: string; fileName?: string | null; mimeType?: string | null }) {
+  return { id: a.id, url: a.url, fileName: a.fileName ?? null, mimeType: a.mimeType ?? null };
+}
+
 export function toFeedbackResponse(fb: Feedback | null) {
   if (!fb) return null;
   const project = fb.project as { name?: string } | undefined;
@@ -66,7 +71,7 @@ export function toFeedbackResponse(fb: Feedback | null) {
     })),
     adminResponse: fb.adminResponse ?? null,
     reopenReason: fb.reopenReason ?? null,
-    attachments: (fb.attachments ?? []).map((a) => ({ id: a.id, url: a.url })),
+    attachments: (fb.attachments ?? []).map(toTicketAttachment),
     commentCount: fb.commentCount ?? 0,
     statusUpdatedAt: fb.statusUpdatedAt ?? null,
     // Where a Paused ticket was paused from; the earliest stage it can resume at.
@@ -96,7 +101,7 @@ export function toCompanyTicketResponse(fb: Feedback) {
     submitterEmail: fb.submitterEmail,
     submitterPhone: fb.submitterPhone ?? null,
     status: toSubmitterStatus(fb),
-    attachments: (fb.attachments ?? []).map((a) => ({ id: a.id, url: a.url })),
+    attachments: (fb.attachments ?? []).map(toTicketAttachment),
     rating: fb.rating ?? null,
     createdAt: fb.createdAt,
     updatedAt: fb.statusUpdatedAt ?? fb.createdAt,

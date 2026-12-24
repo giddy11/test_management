@@ -40,16 +40,19 @@ interface Props {
    * send button pinned at the bottom — for starting a new message, where the
    * message comes first and the details are optional. Enter makes a new line
    * there, so nothing is sent before the rest of the form has been seen.
-   * Attachments aren't supported in this layout.
    */
   messageFirst?: boolean
   /**
    * Turns on the composer's paperclip. The caller owns the list (and decides
-   * what's acceptable — size, count, type); a message may then be just files.
+   * what's acceptable — size, count, type); a message may then be just files,
+   * unless the caller keeps `disabled` on until there's text.
    */
   attachments?: {
     files: File[]
     accept: string
+    /** Under the button, in the messageFirst layout: the rules, or what went wrong. */
+    hint?: string
+    error?: string | null
     onAdd: (files: File[]) => void
     onRemove: (index: number) => void
   }
@@ -82,6 +85,38 @@ export function WhatsAppChatPanel({
   useEffect(() => {
     if (autoFocus) textareaRef.current?.focus()
   }, [autoFocus])
+
+  const fileInput = attachments && (
+    <input
+      ref={fileInputRef}
+      type="file"
+      accept={attachments.accept}
+      multiple
+      hidden
+      onChange={(e) => {
+        attachments.onAdd(Array.from(e.target.files ?? []))
+        e.target.value = "" // lets the same file be picked again after removing it
+      }}
+    />
+  )
+
+  const fileChips = attachments?.files.map((f, i) => (
+    <span
+      key={`${f.name}-${i}`}
+      className="flex max-w-full items-center gap-1 rounded-full border border-neutral-200 bg-white px-2.5 py-1 text-xs text-neutral-700 shadow-sm"
+    >
+      <span className="max-w-40 truncate">{f.name}</span>
+      <button
+        type="button"
+        onClick={() => attachments.onRemove(i)}
+        disabled={sending}
+        aria-label={`Remove ${f.name}`}
+        className="shrink-0 rounded-full text-neutral-500 hover:text-neutral-800"
+      >
+        <X className="size-3" />
+      </button>
+    </span>
+  ))
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
@@ -117,40 +152,48 @@ export function WhatsAppChatPanel({
           </>
         )}
         {messageFirst && !footer && (
-          <Textarea
-            ref={textareaRef}
-            value={message}
-            onChange={(e) => onMessageChange(e.target.value)}
-            placeholder={placeholder}
-            aria-label="Your message"
-            rows={4}
-            maxLength={maxLength}
-            disabled={sending}
-            className="max-h-48 resize-none rounded-lg border-none bg-white px-3 py-2.5 text-sm text-neutral-900 shadow-sm focus-visible:ring-1 focus-visible:ring-[#25d366] dark:bg-white"
-          />
+          <div className="rounded-lg bg-white shadow-sm has-[textarea:focus-visible]:ring-1 has-[textarea:focus-visible]:ring-[#25d366]">
+            <Textarea
+              ref={textareaRef}
+              value={message}
+              onChange={(e) => onMessageChange(e.target.value)}
+              placeholder={placeholder}
+              aria-label="Your message"
+              rows={4}
+              maxLength={maxLength}
+              disabled={sending}
+              className="max-h-48 resize-none rounded-lg border-none bg-transparent px-3 py-2.5 text-sm text-neutral-900 shadow-none focus-visible:ring-0 dark:bg-transparent"
+            />
+            {attachments && (
+              <div className="space-y-1.5 border-t border-neutral-100 px-2 py-1.5">
+                {fileInput}
+                {hasFiles && <div className="flex flex-wrap gap-1.5 pt-0.5">{fileChips}</div>}
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={sending}
+                  className="flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium text-[#075e54] transition-colors hover:bg-neutral-100 disabled:opacity-40"
+                >
+                  <Paperclip className="size-3.5" /> Attach files
+                </button>
+                {(attachments.error || attachments.hint) && (
+                  <p
+                    className={`px-2 text-[11px] ${attachments.error ? "text-red-600" : "text-neutral-500"}`}
+                    role={attachments.error ? "alert" : undefined}
+                  >
+                    {attachments.error ?? attachments.hint}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         )}
         {children}
       </div>
 
-      {!footer && attachments && hasFiles && (
+      {!footer && !messageFirst && hasFiles && (
         <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-neutral-200 bg-[#f0f0f0] px-2 pt-2">
-          {attachments.files.map((f, i) => (
-            <span
-              key={`${f.name}-${i}`}
-              className="flex max-w-full items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs text-neutral-700 shadow-sm"
-            >
-              <span className="max-w-40 truncate">{f.name}</span>
-              <button
-                type="button"
-                onClick={() => attachments.onRemove(i)}
-                disabled={sending}
-                aria-label={`Remove ${f.name}`}
-                className="shrink-0 rounded-full text-neutral-500 hover:text-neutral-800"
-              >
-                <X className="size-3" />
-              </button>
-            </span>
-          ))}
+          {fileChips}
         </div>
       )}
 
@@ -170,17 +213,7 @@ export function WhatsAppChatPanel({
         <div className="flex shrink-0 items-end gap-2 bg-[#f0f0f0] p-2">
           {attachments && (
             <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={attachments.accept}
-                multiple
-                hidden
-                onChange={(e) => {
-                  attachments.onAdd(Array.from(e.target.files ?? []))
-                  e.target.value = "" // lets the same file be picked again after removing it
-                }}
-              />
+              {fileInput}
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}

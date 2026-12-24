@@ -29,17 +29,26 @@ function commentFields(body: string, parentId?: string, mentionedUserIds?: strin
   return fields
 }
 
+// Files over a phone connection can outlast the default 20 s.
+const TICKET_UPLOAD_TIMEOUT_MS = 120_000
+
+// Logs a WhatsApp-widget ticket (either widget): plain JSON, or multipart when
+// there are files to go with it.
+export function postWhatsAppTicket(path: string, { files = [], ...fields }: WhatsAppTicketPayload) {
+  return files.length > 0
+    ? uploadFilesWithFields<WhatsAppTicketResult>(path, files, { ...fields }, "attachments", {
+        timeoutMs: TICKET_UPLOAD_TIMEOUT_MS,
+      })
+    : wrapCall<WhatsAppTicketResult>("POST", path, fields)
+}
+
 export const FeedbackEndpoints = {
   fetchAll: (params: FetchFeedbackParams) =>
     wrapCall<Feedback[]>("GET", "/api/v1/feedback", params as unknown as Record<string, unknown>),
 
   // ServiceDesk4u's own in-app WhatsApp widget, just before its wa.me hand-off.
   createServiceDesk4uSupportTicket: (payload: WhatsAppTicketPayload) =>
-    wrapCall<WhatsAppTicketResult>(
-      "POST",
-      "/api/v1/feedback/testmate-support",
-      payload as unknown as Record<string, unknown>
-    ),
+    postWhatsAppTicket("/api/v1/feedback/testmate-support", payload),
 
   manage: (id: string, payload: ManageFeedbackPayload) =>
     wrapCall<Feedback>("PATCH", `/api/v1/feedback/${id}`, payload as unknown as Record<string, unknown>),
@@ -146,6 +155,9 @@ export const FeedbackEndpoints = {
   // from 0), read by the API: storage can block public links to zips and PDFs.
   commentFilePath: (id: string, commentId: string, index: number, support = false) =>
     `/api/v1/${support ? "support/feedback" : "feedback"}/${id}/comments/${encodeURIComponent(commentId)}/attachments/${index}/file`,
+
+  // One of the files the ticket was raised with, read by the API likewise.
+  ticketFilePath: (id: string, attachmentId: string) => `/api/v1/feedback/${id}/attachments/${attachmentId}/file`,
 
   // Public (unauthenticated)
   publicForm: (token: string) =>

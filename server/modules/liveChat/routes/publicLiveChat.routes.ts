@@ -20,7 +20,7 @@ const router = require("express").Router();
 const { publicRoute } = require("../../../shared/access/can");
 const rateLimit = require("express-rate-limit");
 const { validate } = require("../../../shared/middleware/validate.middleware");
-const { uploadMany } = require("../../../shared/middleware/upload.middleware");
+const { uploadMany, uploadCommentAttachments } = require("../../../shared/middleware/upload.middleware");
 
 // This is on the open internet — a back-and-forth conversation needs a looser
 // limit than a one-shot form submission, but still well below anything a
@@ -66,9 +66,12 @@ const whatsAppTicketLimiter = rateLimit({
 
 router.get("/:token", publicRoute("Token-gated embeddable widget"), sessionLimiter, validate(widgetTokenParamSchema), LiveChatController.widgetConfig);
 
+// Files are optional: with some it's multipart, without any it's plain JSON.
+// The file middleware runs before validate() so the fields exist on req.body.
 router.post(
   "/:token/whatsapp-ticket", publicRoute("Token-gated embeddable widget"),
   whatsAppTicketLimiter,
+  uploadCommentAttachments("attachments", 5, 10),
   validate(whatsAppTicketSchema),
   LiveChatController.createWhatsAppTicket
 );
