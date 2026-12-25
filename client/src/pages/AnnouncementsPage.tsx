@@ -26,8 +26,10 @@ import {
 } from "@/components/ui/card"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { AudiencePicker, type BroadcastAudience } from "@/components/announcements/AudiencePicker"
+import { RecentChanges } from "@/components/announcements/RecentChanges"
 import {
   emptyDraft,
+  fromSuggestion,
   hasText,
   isStarted,
   withAiUpdates,
@@ -44,7 +46,7 @@ import { SiteBannerEndpoints } from "@/endpoints/siteBanner.endpoints"
 import { useAiStatus, useAnnouncementDraft, useBannerDraft } from "@/hooks/useAi"
 import { SITE_BANNER_KEY } from "@/hooks/useSiteBanner"
 import { useRecipientNames } from "@/hooks/useUsers"
-import { formatTokens, type AssistantDraftExtras, type FollowUpAnswer } from "@/types/ai.types"
+import { formatTokens, type AssistantDraftExtras, type FollowUpAnswer, type SuggestedUpdate } from "@/types/ai.types"
 import type { SiteBanner } from "@/types/siteBanner.types"
 
 // The labels beside what the AI wrote, and beside the choices it suggests.
@@ -390,6 +392,8 @@ export default function AnnouncementsPage() {
   // Goes up with each publish, so the AI assistant starts afresh for the next updates.
   const [publishes, setPublishes] = useState(0)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  // What the confirm dialog is about: one update, or everything ticked.
+  const [toDelete, setToDelete] = useState<AppUpdate[]>([])
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
   const { data: updates = [], isLoading } = useQuery({
@@ -413,22 +417,25 @@ export default function AnnouncementsPage() {
       return next
     })
 
-  const allSelected = updates.length > 0 && selectedIds.size === updates.length
+  const selected = updates.filter((u) => selectedIds.has(u.id))
+  const allSelected = updates.length > 0 && selected.length === updates.length
   const toggleSelectAll = () =>
     setSelectedIds(allSelected ? new Set() : new Set(updates.map((u) => u.id)))
 
-  const deleteSelected = useMutation({
-    mutationFn: async () => {
-      const res = await wrapCall<null>("DELETE", "/api/v1/app-updates/bulk", {
-        ids: Array.from(selectedIds),
-      })
+  const askToDelete = (chosen: AppUpdate[]) => {
+    setToDelete(chosen)
+    setConfirmDeleteOpen(true)
+  }
+
+  const deleteUpdates = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const res = await wrapCall<null>("DELETE", "/api/v1/app-updates/bulk", { ids })
       if (!res.success) throw new ApiError(res.message, res.statusCode, res.errors)
     },
-    onSuccess: () => {
-      toast.success(
-        selectedIds.size > 1 ? `Deleted ${selectedIds.size} updates` : "Update deleted"
-      )
-      setSelectedIds(new Set())
+    onSuccess: (_data, ids) => {
+      toast.success(ids.length > 1 ? `Deleted ${ids.length} updates` : "Update deleted")
+      // Deleting one with its own button leaves the others ticked.
+      setSelectedIds((prev) => new Set([...prev].filter((id) => !ids.includes(id))))
       setConfirmDeleteOpen(false)
       qc.invalidateQueries({ queryKey: LIST_KEY })
     },
@@ -486,6 +493,13 @@ export default function AnnouncementsPage() {
     return { ...reply, drafts: withAiUpdates(sent, reply.updates), evidenceSuggestion: "", needsConfirmation: [] }
   }
 
+  // ── Suggestions from what changed in the last 24 hours ──
+  const addSuggestions = (picked: SuggestedUpdate[]) => {
+    const added = picked.map(fromSuggestion)
+    // After what's already written, in place of the blank update the form starts with.
+    setDrafts((prev) => [...prev.filter(isStarted), ...added])
+  }
+
   const updateDraft = (key: number, patch: Partial<DraftUpdate>) =>
     setDrafts((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)))
 
@@ -533,6 +547,8 @@ export default function AnnouncementsPage() {
               publishAll.mutate()
             }}
           >
+            <RecentChanges onAdd={addSuggestions} busy={updatesDraft.isPending || publishAll.isPending} />
+
             <AiAssistantPanel<DraftUpdate[], AiUpdates>
               feature="announcement_draft"
               resetKey={publishes}
@@ -644,28 +660,32 @@ export default function AnnouncementsPage() {
       </Card>
 
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-medium text-muted-foreground">
-            Published ({updates.length})
-          </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            {updates.length > 0 && (
-              <Button type="button" variant="outline" size="sm" onClick={toggleSelectAll}>
-                {allSelected ? "Deselect all" : "Select all"}
-              </Button>
-            )}
-            {selectedIds.size > 0 && (
+        <h2 className="text-sm font-medium text-muted-foreground">
+          Published ({updates.length})
+        </h2>
+        {/* Lines up with the tick boxes on the cards; as tall with the delete button as without. */}
+        {updates.length > 0 && (
+          <div className="flex min-h-12.5 flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-6 py-2">
+            <label className="flex cursor-pointer items-center gap-3 text-sm text-muted-foreground">
+              <Checkbox
+                checked={allSelected}
+                onCheckedChange={toggleSelectAll}
+                aria-label="Select all published updates"
+              />
+              Select all
+            </label>
+            {selected.length > 0 && (
               <Button
                 type="button"
                 variant="destructive"
                 size="sm"
-                onClick={() => setConfirmDeleteOpen(true)}
+                onClick={() => askToDelete(selected)}
               >
-                <Trash2 className="size-3.5" /> Delete selected ({selectedIds.size})
+                <Trash2 className="size-3.5" /> Delete selected ({selected.length})
               </Button>
             )}
           </div>
-        </div>
+        )}
         {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
         {!isLoading && updates.length === 0 && (
           <Card className="border-dashed">
@@ -690,9 +710,21 @@ export default function AnnouncementsPage() {
                     {audienceLabel(u, usersById)}
                   </Badge>
                 </div>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {new Date(u.createdAt).toLocaleString()}
-                </span>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-xs text-muted-foreground">
+                    {new Date(u.createdAt).toLocaleString()}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                    aria-label={`Delete ${u.title}`}
+                    onClick={() => askToDelete([u])}
+                  >
+                    <Trash2 className="size-3.5" /> Delete
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
@@ -705,15 +737,15 @@ export default function AnnouncementsPage() {
       <ConfirmDialog
         open={confirmDeleteOpen}
         onOpenChange={setConfirmDeleteOpen}
-        title="Delete published updates"
+        title={toDelete.length > 1 ? "Delete published updates" : "Delete this update"}
         description={
-          selectedIds.size > 1
-            ? `This will permanently remove ${selectedIds.size} announcements. This cannot be undone.`
-            : "This will permanently remove this announcement. This cannot be undone."
+          toDelete.length > 1
+            ? `This will permanently remove ${toDelete.length === updates.length ? "all " : ""}${toDelete.length} announcements. This cannot be undone.`
+            : `This will permanently remove "${toDelete[0]?.title ?? ""}". This cannot be undone.`
         }
         confirmLabel="Delete"
-        loading={deleteSelected.isPending}
-        onConfirm={() => deleteSelected.mutate()}
+        loading={deleteUpdates.isPending}
+        onConfirm={() => deleteUpdates.mutate(toDelete.map((u) => u.id))}
       />
     </div>
   )

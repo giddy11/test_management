@@ -79,6 +79,9 @@ export const PROMPT_TAGS = [
   "transcript",
   // ...and the clicks recorded beside it (the extension's click screenshots)
   "clicks",
+  // What's-new updates suggested from the app's latest changes
+  "recent_changes",
+  "already_announced",
 ] as const;
 
 const TAG_PATTERN = new RegExp(`<\\/?(${PROMPT_TAGS.join("|")})\\b`, "gi");

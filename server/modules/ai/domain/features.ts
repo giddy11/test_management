@@ -63,7 +63,8 @@ export const AI_FEATURES = [
   // speak (SPEECH_PROVIDERS), which is not always the key the other features use.
   "flow_video_narration",
   // The platform owner's Announcements page: the site-wide banner finished from
-  // a few words, and "what's new" updates written from rough notes.
+  // a few words, and "what's new" updates written from rough notes or suggested
+  // from what changed in the app in the last 24 hours.
   "announcement_draft",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];

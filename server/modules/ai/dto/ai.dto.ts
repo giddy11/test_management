@@ -8,7 +8,7 @@ import type { BugReportDraft } from "../domain/bugReportDraft";
 import type { FeatureRequestDraft } from "../domain/featureRequestDraft";
 import type { TestCaseDraft } from "../domain/testCaseDraft";
 import type { FailureExplanation } from "../domain/failureExplain";
-import type { AnnouncementDraft, BannerDraft } from "../domain/announcementDraft";
+import type { AnnouncementAudience, AnnouncementDraft, BannerDraft } from "../domain/announcementDraft";
 
 export interface AiCredentialDTO {
   id: string;
@@ -61,6 +61,20 @@ export type TestCaseDraftDTO = TestCaseDraft & AiDraftMeta;
 export type FailureExplanationDTO = FailureExplanation & AiDraftMeta;
 export type BannerDraftDTO = BannerDraft & AiDraftMeta;
 export type AnnouncementDraftDTO = AnnouncementDraft & AiDraftMeta;
+
+export interface UpdateSuggestionsDTO extends AiDraftMeta {
+  updates: {
+    title: string;
+    body: string;
+    audience: AnnouncementAudience;
+    // The changes it is about, as they're called on GitHub.
+    from: { title: string; url: string }[];
+  }[];
+  // What the AI didn't suggest anything for, with the reason.
+  leftOut: string[];
+  // The newest change it read (its sha), so the page can tell when there are newer ones.
+  upTo: string;
+}
 
 export interface AiDraftMeta {
   provider: AiProviderId;

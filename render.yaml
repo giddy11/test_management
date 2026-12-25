@@ -132,6 +132,15 @@ services:
       - key: AI_LONG_REQUEST_TIMEOUT_MS
         value: "1200000"
 
+      # ── GitHub (optional) ───────────────────────────────────────────────
+      # Lets the platform owner's Announcements page list what changed in the
+      # app in the last 24 hours. The token is a fine-grained one for this
+      # repository only, with "Contents" set to read-only.
+      - key: GITHUB_REPO
+        value: giddy11/test_management
+      - key: GITHUB_TOKEN
+        sync: false
+
   # The practice page for the developer-feature test guides (docs/test-guides/
   # dev-inspect). A tiny dependency-free Node server that serves one page of
   # buttons that fail on purpose and answers its three fake API calls. It holds

@@ -29,6 +29,7 @@ import type {
   GrantAiCreditsPayload,
   ListAiModelsPayload,
   SaveAiKeyPayload,
+  UpdateSuggestions,
 } from "@/types/ai.types"
 
 const base = (scope: AiKeyScope) => `/api/v1/ai/${scope === "org" ? "org" : "me"}`
@@ -65,6 +66,10 @@ export const AiEndpoints = {
     wrapCall<AnnouncementDraft>("POST", "/api/v1/ai/announcement-draft", payload as unknown as Record<string, unknown>, {
       timeoutMs: DRAFT_TIMEOUT,
     }),
+
+  // The server reads the changes itself, so there is nothing to send.
+  updateSuggestions: () =>
+    wrapCall<UpdateSuggestions>("POST", "/api/v1/ai/update-suggestions", undefined, { timeoutMs: DRAFT_TIMEOUT }),
 
   explainFailure: (payload: FailureExplainPayload) =>
     wrapCall<FailureExplanation>("POST", "/api/v1/ai/explain-failure", payload as unknown as Record<string, unknown>, {

@@ -141,6 +141,19 @@ const env = {
     speechModel: process.env.AI_SPEECH_MODEL || "gemini-3.1-flash-tts-preview",
   },
 
+  // The app's own repository on GitHub, read by the platform owner's Announcements
+  // page to list what changed in the last 24 hours. Optional: without it the page
+  // works as usual and says how to turn the list on.
+  github: {
+    // "owner/name". The address copied from the browser works too.
+    repo: (process.env.GITHUB_REPO || "")
+      .trim()
+      .replace(/^https?:\/\/github\.com\//i, "")
+      .replace(/(\.git)?\/*$/i, ""),
+    // Only needed for a private repository.
+    token: (process.env.GITHUB_TOKEN || "").trim(),
+  },
+
   // Used to build links in emails (e.g. password reset). Falls back to the API host.
   appBaseUrl: process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 4000}`,
   // Frontend URL — used for email links that open the UI (e.g. login button).

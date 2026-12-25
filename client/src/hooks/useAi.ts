@@ -79,6 +79,27 @@ export function useAnnouncementDraft() {
   })
 }
 
+// Updates suggested from what changed in the last 24 hours. Runs only when asked to
+// (refetch), because it spends tokens. It's a query so that the answer is still there
+// after the admin leaves the page to look at one of the changes in the app.
+export function useUpdateSuggestions() {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: ["update-suggestions"],
+    queryFn: async () => {
+      try {
+        return unwrap(await AiEndpoints.updateSuggestions())
+      } finally {
+        void qc.invalidateQueries({ queryKey: [AI_KEY] })
+      }
+    },
+    enabled: false,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  })
+}
+
 export function useExplainFailure() {
   const qc = useQueryClient()
   return useMutation({

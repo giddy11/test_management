@@ -1,5 +1,6 @@
 // modules/appUpdate/controllers/appUpdate.controller.ts
 import { AppUpdateService } from "../services/appUpdate.service";
+import { RecentChangesService } from "../services/recentChanges.service";
 
 const { ApiResponse } = require("../../../shared/response/apiResponse");
 
@@ -26,6 +27,15 @@ export class AppUpdateController {
     try {
       const updates = await AppUpdateService.Instance.fetchAll();
       res.status(200).json(ApiResponse.ok("Updates fetched", updates));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async recentChanges(req: any, res: any, next: any) {
+    try {
+      const changes = await RecentChangesService.Instance.list();
+      res.status(200).json(ApiResponse.ok("Recent changes fetched", changes));
     } catch (err) {
       next(err);
     }

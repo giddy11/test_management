@@ -36,6 +36,13 @@ router.delete(
   validate(deleteBulkAppUpdateSchema),
   AppUpdateController.deleteBulk
 );
+// What changed in the app in the last 24 hours, for updates that could be announced.
+router.get(
+  "/recent-changes",
+  authMiddleware,
+  requirePermission("announcement.manage"),
+  AppUpdateController.recentChanges
+);
 
 // Any authenticated user can see the what's-new modal — visibility of the
 // underlying announcements is filtered by audience in the service/repository.

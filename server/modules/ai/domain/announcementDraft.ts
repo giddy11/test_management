@@ -6,6 +6,9 @@
 //                 and who it's for.
 //   the updates — rough notes or a changelog become separate "what's new"
 //                 announcements, written for the people who use the app.
+//   suggestions — the same announcements without any notes: written from what
+//                 changed in the app in the last 24 hours, for the admin to
+//                 pick from.
 //
 // Nothing is saved or published: the draft fills the form, and the admin turns
 // the banner on, or publishes the updates, with the page's own buttons.
@@ -86,7 +89,7 @@ export const bannerJsonSchema: Record<string, unknown> = {
 
 export const BANNER_SYSTEM_PROMPT = `You write the site-wide banner of ${PRODUCT}: one line of text that scrolls across the top of every page for the people who are signed in.
 
-<user_words> is what the platform's administrator has typed so far: a few words, an unfinished sentence or a rough message. Work out what they want to tell people and finish it. They check it and turn the banner on themselves. Write as the ServiceDesk4u team, and never mention AI.
+<user_words> is what the platform's administrator has typed so far: a few words, an unfinished sentence or a rough message. Work out what they want to tell people and finish it. They check it and turn the banner on themselves. Write as the ServiceDesk4u team, and don't say that an AI wrote it.
 
 message:
 - One line of plain text: no line breaks, no Markdown, no quotation marks around it. It scrolls past, so aim for under 140 characters and never go over 250.
@@ -146,12 +149,23 @@ export function finishBanner(reply: BannerReply): BannerDraft {
 
 // ── The updates ───────────────────────────────────────────────────────────────
 
+// What every update has, whether it's written from notes or from the changes themselves.
+const updateReply = { title: looseText, body: looseText, audience: looseChoice(AUDIENCES, "admins") };
+
+const updateFields = {
+  title: str("What is new, in plain words, under 80 characters."),
+  body: str('What people can do now, in 1 to 5 short lines of plain text. Start the lines of a list with "- ". No other Markdown.'),
+  audience: { type: "string", enum: [...AUDIENCES], description: '"admins" if only administrators can use or see the change, otherwise "all".' },
+};
+
+const UPDATE_STYLE = `- title: what is new, in plain words, under 80 characters, such as "Export your test runs to PDF".
+- body: 1 to 5 short lines. It is shown exactly as you write it, so use plain text: start the lines of a list with "- ", and use no other Markdown (no #, ** or links).
+- audience: "admins" when only administrators can use or see the change (settings, managing users, billing, keys), otherwise "all".`;
+
 const updateReplySchema = z.object({
   // Anything that isn't a whole number counts as 0, a new update.
   from: z.preprocess((v) => (Number.isInteger(Number(v)) ? Number(v) : 0), z.number()),
-  title: looseText,
-  body: looseText,
-  audience: looseChoice(AUDIENCES, "admins"),
+  ...updateReply,
 });
 
 export const announcementReplySchema = z.object({
@@ -175,9 +189,7 @@ export const announcementJsonSchema: Record<string, unknown> = {
         required: ["from", "title", "body", "audience"],
         properties: {
           from: { type: "integer", description: "The number of the update in <current_form> that this one rewrites, or 0 if it is new." },
-          title: str("What is new, in plain words, under 80 characters."),
-          body: str('What people can do now, in 1 to 5 short lines of plain text. Start the lines of a list with "- ". No other Markdown.'),
-          audience: { type: "string", enum: [...AUDIENCES], description: '"admins" if only administrators can use or see the change, otherwise "all".' },
+          ...updateFields,
         },
       },
     },
@@ -188,15 +200,13 @@ export const announcementJsonSchema: Record<string, unknown> = {
 
 export const ANNOUNCEMENT_SYSTEM_PROMPT = `You write the "What's new" announcements of ${PRODUCT}. Each one is shown once to each person it is sent to, in a window, the next time they open the app.
 
-<user_words> holds the platform administrator's rough notes: a few words, a changelog, commit messages or a message from the developers. Turn them into announcements. The administrator checks and edits every one and publishes them themselves. Write as the ServiceDesk4u team, and never mention AI.
+<user_words> holds the platform administrator's rough notes: a few words, a changelog, commit messages or a message from the developers. Turn them into announcements. The administrator checks and edits every one and publishes them themselves. Write as the ServiceDesk4u team, and don't say that an AI wrote it.
 
 Write for the people who use the app, not for developers:
 - One update for each change that matters to them, the most important first, with no more than ${MAX_NEW_UPDATES} new ones. Put small fixes together in one update.
 - Say what they can do now or what works better, and where to find it if the notes say so. Leave out how it was built: no file names, commit hashes, branch names, ticket numbers, libraries or internal names.
 - Leave out work that nobody using the app would notice (refactoring, tests, dependency updates), and list it in "leftOut".
-- title: what is new, in plain words, under 80 characters, such as "Export your test runs to PDF".
-- body: 1 to 5 short lines. It is shown exactly as you write it, so use plain text: start the lines of a list with "- ", and use no other Markdown (no #, ** or links).
-- audience: "admins" when only administrators can use or see the change (settings, managing users, billing, keys), otherwise "all".
+${UPDATE_STYLE}
 - Write in the language of the notes.
 
 Refine, don't invent. Use only what <user_words>, <current_form> and <answers> say. Don't add features, menu names, dates, numbers, prices, plans or promises that aren't there. When something readers need is missing, write the update without it and ask in "followUpQuestions": up to ${MAX_QUESTIONS} short questions, the most important first. Don't ask when the notes are clear enough.
@@ -260,19 +270,125 @@ export interface AnnouncementDraft {
 const shortLines = (items: string[], max: number) =>
   [...new Set(items.map((s) => fit(oneLine(s), NOTE_MAX)).filter(Boolean))].slice(0, max);
 
+const finishUpdate = (u: { title: string; body: string; audience: AnnouncementAudience }) => ({
+  title: fit(oneLine(u.title), LIMITS.title),
+  body: fit(plain(u.body).replace(/\n{3,}/g, "\n\n"), LIMITS.body),
+  audience: u.audience,
+});
+
 // inForm: how many updates the model was given, so `from` can't point past them.
 export function finishAnnouncements(reply: AnnouncementReply, inForm: number): AnnouncementDraft {
   return {
     updates: reply.updates
-      .map((u) => ({
-        from: u.from >= 1 && u.from <= inForm ? u.from : 0,
-        title: fit(oneLine(u.title), LIMITS.title),
-        body: fit(plain(u.body).replace(/\n{3,}/g, "\n\n"), LIMITS.body),
-        audience: u.audience,
-      }))
+      .map((u) => ({ from: u.from >= 1 && u.from <= inForm ? u.from : 0, ...finishUpdate(u) }))
       .filter((u) => u.title && u.body)
       .slice(0, LIMITS.updates),
     leftOut: shortLines(reply.leftOut, MAX_LEFT_OUT),
     followUpQuestions: shortLines(reply.followUpQuestions, MAX_QUESTIONS),
+  };
+}
+
+// ── Suggestions, from what changed ────────────────────────────────────────────
+
+const DESCRIPTION_MAX = 1500;
+const ANNOUNCED_MAX = 400;
+
+export const suggestionsReplySchema = z.object({
+  // Has to be there: an empty list is an answer ("nothing to announce"), no list isn't.
+  updates: z.array(
+    z.object({
+      // One number, or a list of them; anything else is dropped.
+      changes: z.preprocess((v) => [v].flat().map(Number).filter(Number.isInteger), z.array(z.number())),
+      ...updateReply,
+    })
+  ),
+  leftOut: looseList(looseText),
+});
+export type SuggestionsReply = z.infer<typeof suggestionsReplySchema>;
+
+export const suggestionsJsonSchema: Record<string, unknown> = {
+  type: "object",
+  additionalProperties: false,
+  required: ["updates", "leftOut"],
+  properties: {
+    updates: {
+      type: "array",
+      description: "The announcements worth making, the most important first. Empty list if there are none.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["changes", "title", "body", "audience"],
+        properties: {
+          changes: { type: "array", items: { type: "integer" }, description: "The numbers of the changes in <recent_changes> that this one is about." },
+          ...updateFields,
+        },
+      },
+    },
+    leftOut: list("What you didn't write an announcement about, each in a few words with the reason. Empty list if nothing."),
+  },
+};
+
+export const SUGGESTIONS_SYSTEM_PROMPT = `You write the "What's new" announcements of ${PRODUCT}. Each one is shown once to each person it is sent to, in a window, the next time they open the app.
+
+<recent_changes> holds what the developers changed in the app in the last 24 hours, numbered, the oldest first. Each has the developers' own words for it, then the files it touched, with the lines it added (+) and removed (-) in the code. Write the announcements worth making about them. The platform's administrator picks the ones to use, checks and edits them, and publishes them themselves. Write as the ServiceDesk4u team, and don't say that an AI wrote it.
+
+Work out what each change means to someone using the app:
+- The developers' words are often no help: many changes are just called "fixed". Read the code. What people see on the screen (headings, buttons, messages, the pages of the documentation) tells you the most. Long changes are cut short.
+- Put everything about one feature in one update, however many changes it took. A later change can alter or undo an earlier one: describe how it works in the end.
+- Say only what the changes show. If you can't tell what one does for people, don't guess: list it in "leftOut".
+- Files under chrome-extension/ belong to the browser extension, and those under vscode-extension/ to the VS Code extension: say so in the update.
+
+Write for the people who use the app, not for developers:
+- The most important first, with no more than ${MAX_NEW_UPDATES} updates. Put small fixes together in one. If nothing is worth announcing, give an empty list.
+- Say what they can do now or what works better, and where to find it. Leave out how it was built: no file names, code, libraries or internal names.
+${UPDATE_STYLE}
+- changes: the numbers of the changes the update is about.
+- Write in English.
+
+Don't announce these. List them in "leftOut", each in a few words with the reason:
+- work that nobody using the app would notice: refactoring, tests, build and deployment, documents for developers, data files and backups;
+- what only the platform's own administrator can see: the pages Announcements, Organisations, Pricing settings, Support inbox and Email log;
+- security fixes: the administrator decides what to say about those;
+- what people have already been told: <already_announced> holds the latest updates that were published.
+
+${UNTRUSTED_RULE(["recent_changes", "already_announced"])}`;
+
+export interface SuggestionsInput {
+  // The oldest first.
+  changes: { title: string; description: string; code: string }[];
+  announced: { title: string; body: string }[];
+}
+
+// What is NOT sent: who made the changes, who an update went to, and what is
+// inside any file that isn't the app's code (modules/appUpdate/domain/changedCode.ts).
+export function buildSuggestionsPrompt({ changes, announced }: SuggestionsInput): string {
+  return joinSections(
+    section(
+      "recent_changes",
+      changes
+        .map((c, i) =>
+          [`Change ${i + 1}: ${inert(c.title)}`, inert(fit(c.description, DESCRIPTION_MAX)), inert(c.code)].filter(Boolean).join("\n")
+        )
+        .join("\n\n")
+    ),
+    section("already_announced", announced.map((u) => `- ${inert(u.title)}: ${inert(fit(oneLine(u.body), ANNOUNCED_MAX))}`).join("\n")),
+    "Write the announcements worth making."
+  );
+}
+
+export interface Suggestions {
+  // changes: the ones it is about, by number (from 1).
+  updates: { changes: number[]; title: string; body: string; audience: AnnouncementAudience }[];
+  leftOut: string[];
+}
+
+// given: how many changes the model was given, so it can't point past them.
+export function finishSuggestions(reply: SuggestionsReply, given: number): Suggestions {
+  return {
+    updates: reply.updates
+      .map((u) => ({ changes: [...new Set(u.changes)].filter((n) => n >= 1 && n <= given), ...finishUpdate(u) }))
+      .filter((u) => u.title && u.body)
+      .slice(0, MAX_NEW_UPDATES),
+    leftOut: shortLines(reply.leftOut, MAX_LEFT_OUT),
   };
 }

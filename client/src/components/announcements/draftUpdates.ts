@@ -1,6 +1,6 @@
 // components/announcements/draftUpdates.ts — the updates being written on the
 // Announcements page, and how the AI's version of them goes into the form.
-import type { DraftedUpdate } from "@/types/ai.types"
+import type { DraftedUpdate, SuggestedUpdate } from "@/types/ai.types"
 import type { BroadcastAudience } from "./AudiencePicker"
 
 // Who last set a field. The AI only fills in what the admin hasn't chosen.
@@ -27,6 +27,16 @@ export const emptyDraft = (): DraftUpdate => ({
   audience: "admins",
   audienceBy: "default",
   recipientIds: new Set(),
+})
+
+// A suggestion the admin picked, as an update in the form.
+export const fromSuggestion = ({ title, body, audience }: SuggestedUpdate): DraftUpdate => ({
+  ...emptyDraft(),
+  title,
+  body,
+  byAi: true,
+  audience,
+  audienceBy: "ai",
 })
 
 export const hasText = (d: DraftUpdate) => Boolean(d.title.trim() || d.body.trim())

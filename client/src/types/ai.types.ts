@@ -113,7 +113,7 @@ export const AI_FEATURES = [
   {
     id: "announcement_draft",
     label: "Announcements",
-    description: "On the Announcements page: finishes the site-wide banner from a few words, and turns rough release notes into what's-new updates.",
+    description: "On the Announcements page: finishes the site-wide banner from a few words, turns rough release notes into what's-new updates, and suggests updates from what changed in the last 24 hours.",
     // Only the platform owner can publish these, so nobody else is offered a model for it (AiFeatureModels).
     permission: "announcement.manage",
   },
@@ -318,6 +318,23 @@ export interface AnnouncementDraft extends AiDraftMeta {
   // Notes that didn't become an update: nobody using the app would notice them.
   leftOut: string[]
   followUpQuestions: string[]
+}
+
+// An update the AI suggests from what changed in the app in the last 24 hours.
+export interface SuggestedUpdate {
+  title: string
+  body: string
+  audience: "all" | "admins"
+  // The changes it is about, as they're called on GitHub.
+  from: { title: string; url: string }[]
+}
+
+export interface UpdateSuggestions extends AiDraftMeta {
+  updates: SuggestedUpdate[]
+  // What it didn't suggest anything for, with the reason.
+  leftOut: string[]
+  // The newest change it read (its sha).
+  upTo: string
 }
 
 // ── Explain a failed request (request inspector) ─────────────────────────────

@@ -73,6 +73,15 @@ export class AiController {
     }
   }
 
+  static async updateSuggestions(req: any, res: any, next: any) {
+    try {
+      const data = await AnnouncementDraftService.Instance.suggestions(req.user);
+      res.status(200).json(ApiResponse.ok("Updates suggested", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async browserTestStep(req: any, res: any, next: any) {
     try {
       const data = await BrowserTestAgentService.Instance.step(req.user, req.validated.body);
