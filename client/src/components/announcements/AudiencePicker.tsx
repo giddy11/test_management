@@ -1,7 +1,7 @@
 // components/announcements/AudiencePicker.tsx — who a draft announcement
 // targets: everyone, every admin, or a hand-picked list of users from any
 // organisation on the platform.
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -24,6 +24,8 @@ interface AudiencePickerProps {
   recipientIds: Set<string>
   onAudienceChange: (audience: BroadcastAudience) => void
   onToggleRecipient: (userId: string) => void
+  // Shown beside the label, e.g. that the AI suggested this audience.
+  mark?: ReactNode
 }
 
 export function AudiencePicker({
@@ -32,6 +34,7 @@ export function AudiencePicker({
   recipientIds,
   onAudienceChange,
   onToggleRecipient,
+  mark,
 }: AudiencePickerProps) {
   const [search, setSearch] = useState("")
   const term = useDebounce(search.trim(), 300)
@@ -45,7 +48,10 @@ export function AudiencePicker({
 
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={`${idPrefix}-audience`}>Send to</Label>
+      <span className="flex flex-wrap items-center gap-2">
+        <Label htmlFor={`${idPrefix}-audience`}>Send to</Label>
+        {mark}
+      </span>
       <Select value={audience} onValueChange={(v) => onAudienceChange(v as BroadcastAudience)}>
         <SelectTrigger id={`${idPrefix}-audience`} className="w-56">
           <SelectValue />

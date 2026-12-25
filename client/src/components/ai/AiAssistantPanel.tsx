@@ -1,5 +1,6 @@
 // components/ai/AiAssistantPanel.tsx — the AI Bug & Feature Request
-// Assistant, shared by the bug and feature-request forms.
+// Assistant, shared by the bug and feature-request forms, and by the
+// Announcements page to write its updates.
 //
 //   1. The user describes the problem or idea in their own words.
 //   2. "Draft" sends that (and whatever is already in the form) to the AI, and
@@ -42,10 +43,12 @@ interface AiAssistantPanelProps<TSnapshot, TDraft extends AssistantDraftExtras> 
   apply: (draft: TDraft) => void
   // Form-specific notes under the draft (e.g. the suggested severity's reason).
   extra?: (draft: TDraft) => ReactNode
+  // The longest description this feature's endpoint takes.
+  roughMax?: number
 }
 
 export function AiAssistantPanel<TSnapshot, TDraft extends AssistantDraftExtras>(props: AiAssistantPanelProps<TSnapshot, TDraft>) {
-  const { feature, resetKey, pending, snapshot, hasContent, restore, request, apply } = props
+  const { feature, resetKey, pending, snapshot, hasContent, restore, request, apply, roughMax = 3000 } = props
   const { can } = useAuth()
   const { data: status } = useAiStatus(feature, can("ai.use"))
 
@@ -143,13 +146,19 @@ export function AiAssistantPanel<TSnapshot, TDraft extends AssistantDraftExtras>
             <Textarea
               id={`ai-rough-${feature}`}
               rows={3}
-              maxLength={3000}
+              maxLength={roughMax}
               value={rough}
               placeholder={props.placeholder}
               onChange={(e) => setRough(e.target.value)}
               readOnly={pending}
               data-cy="ai-rough-description"
             />
+            {/* The box cuts a long paste without a word, and the end of it would never reach the AI. */}
+            {rough.length >= roughMax && (
+              <p className="text-xs text-amber-600">
+                That's the longest this can be ({roughMax.toLocaleString("en-US")} characters). Anything after it was cut off.
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">{props.disclosure(status.providerLabel ?? "the AI provider")}</p>
           </div>
 

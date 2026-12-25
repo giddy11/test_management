@@ -3,6 +3,7 @@
 // validated input in, service call, envelope out.
 import { AiService } from "../services/ai.service";
 import { TicketDraftService } from "../services/ticketDraft.service";
+import { AnnouncementDraftService } from "../services/announcementDraft.service";
 import { AiUsageService } from "../services/aiUsage.service";
 import { BrowserTestAgentService } from "../services/browserTestAgent.service";
 
@@ -49,6 +50,24 @@ export class AiController {
     try {
       const data = await TicketDraftService.Instance.explainError(req.user, req.validated.body);
       res.status(200).json(ApiResponse.ok("Error explained", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async bannerDraft(req: any, res: any, next: any) {
+    try {
+      const data = await AnnouncementDraftService.Instance.banner(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Banner drafted", data));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async announcementDraft(req: any, res: any, next: any) {
+    try {
+      const data = await AnnouncementDraftService.Instance.updates(req.user, req.validated.body);
+      res.status(200).json(ApiResponse.ok("Updates drafted", data));
     } catch (err) {
       next(err);
     }

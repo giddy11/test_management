@@ -10,6 +10,8 @@ import type {
   AiKeyScope,
   AiProviderId,
   AiUsagePeriod,
+  AnnouncementDraftPayload,
+  BannerDraftPayload,
   BugReportDraftPayload,
   ErrorExplainPayload,
   FailureExplainPayload,
@@ -56,6 +58,23 @@ export function useFeatureRequestDraft() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (payload: FeatureRequestDraftPayload) => unwrap(await AiEndpoints.featureRequestDraft(payload)),
+    onSettled: () => qc.invalidateQueries({ queryKey: [AI_KEY] }),
+  })
+}
+
+// The Announcements page: the banner's line, and what's-new updates from rough notes.
+export function useBannerDraft() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: BannerDraftPayload) => unwrap(await AiEndpoints.bannerDraft(payload)),
+    onSettled: () => qc.invalidateQueries({ queryKey: [AI_KEY] }),
+  })
+}
+
+export function useAnnouncementDraft() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: AnnouncementDraftPayload) => unwrap(await AiEndpoints.announcementDraft(payload)),
     onSettled: () => qc.invalidateQueries({ queryKey: [AI_KEY] }),
   })
 }

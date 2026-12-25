@@ -315,6 +315,42 @@ export const browserTestStepSchema = z.object({
 
 export type BrowserTestStepBody = z.infer<typeof browserTestStepSchema>["body"];
 
+// ── Announcements (the platform owner's page) ─────────────────────────────────
+// Same limits as the banner and what's-new forms (modules/siteBanner, modules/appUpdate).
+
+export const bannerDraftSchema = z.object({
+  body: z.object({
+    // What's in the Message box so far.
+    message: z.string().trim().min(1, "Type a few words first").max(500),
+    // What the AI already wrote for these words, when asked for another version.
+    passedOver: z.array(z.string().trim().min(1).max(500)).max(5).optional(),
+    // The admin's own date and time, so "tonight" means something.
+    localTime: optionalText(120),
+  }),
+});
+
+export type BannerDraftBody = z.infer<typeof bannerDraftSchema>["body"];
+
+export const announcementDraftSchema = z.object({
+  body: z
+    .object({
+      // Roomier than the other assistants' box: a changelog gets pasted here.
+      roughDescription: optionalText(10_000),
+      answers: followUpAnswers,
+      // The updates already in the form, in order: the AI refers to them by number.
+      updates: z
+        .array(z.object({ title: optionalText(200), body: optionalText(5000), audience: z.enum(["all", "admins", "custom"]).optional() }))
+        .max(30)
+        .optional(),
+    })
+    .refine((b) => Boolean(b.roughDescription || b.updates?.some((u) => u.title || u.body)), {
+      message: "Describe what changed first",
+      path: ["roughDescription"],
+    }),
+});
+
+export type AnnouncementDraftBody = z.infer<typeof announcementDraftSchema>["body"];
+
 // ── Usage report ──────────────────────────────────────────────────────────────
 
 export const usageReportSchema = z.object({

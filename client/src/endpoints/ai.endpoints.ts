@@ -15,6 +15,10 @@ import type {
   AiStatus,
   AiUsagePeriod,
   AiUsageReport,
+  AnnouncementDraft,
+  AnnouncementDraftPayload,
+  BannerDraft,
+  BannerDraftPayload,
   BugReportDraft,
   BugReportDraftPayload,
   ErrorExplainPayload,
@@ -51,6 +55,16 @@ export const AiEndpoints = {
       payload as unknown as Record<string, unknown>,
       { timeoutMs: DRAFT_TIMEOUT }
     ),
+
+  bannerDraft: (payload: BannerDraftPayload) =>
+    wrapCall<BannerDraft>("POST", "/api/v1/ai/banner-draft", payload as unknown as Record<string, unknown>, {
+      timeoutMs: DRAFT_TIMEOUT,
+    }),
+
+  announcementDraft: (payload: AnnouncementDraftPayload) =>
+    wrapCall<AnnouncementDraft>("POST", "/api/v1/ai/announcement-draft", payload as unknown as Record<string, unknown>, {
+      timeoutMs: DRAFT_TIMEOUT,
+    }),
 
   explainFailure: (payload: FailureExplainPayload) =>
     wrapCall<FailureExplanation>("POST", "/api/v1/ai/explain-failure", payload as unknown as Record<string, unknown>, {

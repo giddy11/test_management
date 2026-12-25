@@ -7,6 +7,7 @@ import { SlidersHorizontal } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ApiError } from "@/transport/http"
+import { useAuth } from "@/contexts/AuthContext"
 import { useAiKeyModels, useAiKeys, useAiKeyUsage, useSetAiFeatureModel } from "@/hooks/useAi"
 import {
   AI_FEATURES,
@@ -20,11 +21,13 @@ import { ModelSelectItems } from "./ModelSelectItems"
 const DEFAULT = "__default__"
 
 export function AiFeatureModels({ scope }: { scope: AiKeyScope }) {
+  const { can } = useAuth()
   const { data } = useAiKeys(scope)
   const keys = data?.keys ?? []
   // Only worth showing once there is a choice to make.
   if (keys.length === 0) return null
   const active = keys.find((k) => k.isActive) ?? null
+  const features = AI_FEATURES.filter((f) => !("speech" in f) && (!("permission" in f) || can(f.permission)))
 
   return (
     <Card data-cy={`ai-feature-models-${scope}`}>
@@ -39,7 +42,7 @@ export function AiFeatureModels({ scope }: { scope: AiKeyScope }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="divide-y">
-        {AI_FEATURES.filter((feature) => !("speech" in feature)).map((feature) => (
+        {features.map((feature) => (
           <FeatureRow key={feature.id} scope={scope} feature={feature.id} label={feature.label} description={feature.description} keys={keys} active={active} />
         ))}
       </CardContent>

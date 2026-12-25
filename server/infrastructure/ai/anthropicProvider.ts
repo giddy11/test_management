@@ -1,7 +1,8 @@
 // infrastructure/ai/anthropicProvider.ts
-// Anthropic (Claude) adapter. Structured output via output_config.format;
-// chat via messages.stream with the system prompt cached (it's identical on
-// every turn of a conversation).
+// Anthropic (Claude) adapter. Structured output via output_config.format, with
+// the schema cut down to what Anthropic supports (supportedSchema); chat via
+// messages.stream with the system prompt cached (it's identical on every turn
+// of a conversation).
 //
 // No `thinking` or `effort` is sent: the model is whatever the owner picked in
 // settings, and older models reject parameters newer ones accept.
@@ -49,6 +50,52 @@ export function userContent(prompt: string, images: AiImage[] = []): Anthropic.C
   ];
 }
 
+type JsonSchema = AiGenerateRequest["jsonSchema"];
+
+// The supported keywords that are sent as they are. The ones that hold more
+// schemas, and minItems, are handled in supportedSchema.
+const PLAIN_KEYWORDS = new Set([
+  "type",
+  "enum",
+  "const",
+  "default",
+  "title",
+  "description",
+  "format",
+  "pattern",
+  "required",
+  "additionalProperties",
+  "$ref",
+]);
+
+// The schema with only the keywords Anthropic supports. A limit such as maxItems
+// or maximum gets the whole request refused (400), whatever the Claude model:
+// https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules
+// Leaving one out only allows more, and each feature checks the reply and cuts
+// its lists to size itself.
+//
+// Not the SDK's jsonSchemaOutputFormat: before 1.7.0 it takes `enum` out as well,
+// and a choice could then come back as any text.
+export function supportedSchema(schema: JsonSchema): JsonSchema {
+  const out: JsonSchema = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === "properties" || key === "$defs" || key === "definitions") {
+      // Names, not keywords: a field may well be called "maximum".
+      const named = Object.entries(value as Record<string, JsonSchema>);
+      out[key] = Object.fromEntries(named.map(([name, s]) => [name, supportedSchema(s)]));
+    } else if (key === "items") {
+      out[key] = supportedSchema(value as JsonSchema);
+    } else if (key === "anyOf" || key === "allOf") {
+      out[key] = (value as JsonSchema[]).map((s) => supportedSchema(s));
+    } else if (key === "minItems") {
+      out[key] = Math.min(value as number, 1); // only 0 and 1 are supported
+    } else if (PLAIN_KEYWORDS.has(key)) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 function resultOf(message: Anthropic.Message): AiGenerateResult {
   if (message.stop_reason === "refusal") {
     throw new AiProviderError("refused", "stop_reason=refusal");
@@ -79,7 +126,7 @@ export const anthropicProvider: AiProvider = {
         max_tokens: r.maxOutputTokens,
         system: r.system,
         messages: [{ role: "user", content: userContent(r.prompt, r.images) }],
-        output_config: { format: { type: "json_schema", schema: r.jsonSchema } },
+        output_config: { format: { type: "json_schema", schema: supportedSchema(r.jsonSchema) } },
       });
       return resultOf(message);
     } catch (err) {

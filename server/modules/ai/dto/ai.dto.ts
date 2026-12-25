@@ -8,6 +8,7 @@ import type { BugReportDraft } from "../domain/bugReportDraft";
 import type { FeatureRequestDraft } from "../domain/featureRequestDraft";
 import type { TestCaseDraft } from "../domain/testCaseDraft";
 import type { FailureExplanation } from "../domain/failureExplain";
+import type { AnnouncementDraft, BannerDraft } from "../domain/announcementDraft";
 
 export interface AiCredentialDTO {
   id: string;
@@ -58,6 +59,8 @@ export type BugReportDraftDTO = BugReportDraft & AiDraftMeta & { imagesIgnored: 
 export type FeatureRequestDraftDTO = FeatureRequestDraft & AiDraftMeta;
 export type TestCaseDraftDTO = TestCaseDraft & AiDraftMeta;
 export type FailureExplanationDTO = FailureExplanation & AiDraftMeta;
+export type BannerDraftDTO = BannerDraft & AiDraftMeta;
+export type AnnouncementDraftDTO = AnnouncementDraft & AiDraftMeta;
 
 export interface AiDraftMeta {
   provider: AiProviderId;

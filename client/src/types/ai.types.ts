@@ -110,6 +110,13 @@ export const AI_FEATURES = [
     description:
       "From the ServiceDesk4u browser extension: carries out a test case on the real app in the tester's own tab, one action at a time, and says whether it passed. Sees the page's text and, if the tester allows it, screenshots. Priced per step; works best with a capable model that can see images.",
   },
+  {
+    id: "announcement_draft",
+    label: "Announcements",
+    description: "On the Announcements page: finishes the site-wide banner from a few words, and turns rough release notes into what's-new updates.",
+    // Only the platform owner can publish these, so nobody else is offered a model for it (AiFeatureModels).
+    permission: "announcement.manage",
+  },
 ] as const
 
 export type AiFeature = (typeof AI_FEATURES)[number]["id"]
@@ -270,6 +277,47 @@ export interface FeatureRequestDraftPayload {
   form: { title?: string; description?: string; category?: string }
   suiteId?: string
   requestId?: string
+}
+
+// ── Announcements (the platform owner's page) ─────────────────────────────────
+
+export interface BannerDraftPayload {
+  // What's in the Message box so far.
+  message: string
+  // What the AI already wrote for these words, when asked for another version.
+  passedOver?: string[]
+  // The admin's own date and time, as text.
+  localTime?: string
+}
+
+export interface BannerDraft extends AiDraftMeta {
+  message: string
+  durationMinutes: number
+  audience: "all" | "admins"
+  // What to add or check, e.g. a start time that wasn't given. "" when nothing.
+  note: string
+}
+
+export interface AnnouncementDraftPayload {
+  roughDescription?: string
+  answers?: FollowUpAnswer[]
+  // The updates already in the form, in order. audience: only when the admin chose it.
+  updates?: { title?: string; body?: string; audience?: "all" | "admins" | "custom" }[]
+}
+
+export interface DraftedUpdate {
+  // Which update of the payload this rewrites (1, 2, 3…); 0 = a new one.
+  from: number
+  title: string
+  body: string
+  audience: "all" | "admins"
+}
+
+export interface AnnouncementDraft extends AiDraftMeta {
+  updates: DraftedUpdate[]
+  // Notes that didn't become an update: nobody using the app would notice them.
+  leftOut: string[]
+  followUpQuestions: string[]
 }
 
 // ── Explain a failed request (request inspector) ─────────────────────────────

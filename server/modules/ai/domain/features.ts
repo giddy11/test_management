@@ -62,6 +62,9 @@ export const AI_FEATURES = [
   // voice, as an audio track that plays with the video. Needs a key for a vendor that can
   // speak (SPEECH_PROVIDERS), which is not always the key the other features use.
   "flow_video_narration",
+  // The platform owner's Announcements page: the site-wide banner finished from
+  // a few words, and "what's new" updates written from rough notes.
+  "announcement_draft",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

@@ -2,7 +2,7 @@
 // each announcement once, in the WhatsNewDialog modal, on their next visit.
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Megaphone, Plus, Radio, Trash2 } from "lucide-react"
+import { Megaphone, Plus, Radio, Trash2, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -26,11 +26,29 @@ import {
 } from "@/components/ui/card"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { AudiencePicker, type BroadcastAudience } from "@/components/announcements/AudiencePicker"
+import {
+  emptyDraft,
+  hasText,
+  isStarted,
+  withAiUpdates,
+  type DraftUpdate,
+  type SetBy,
+} from "@/components/announcements/draftUpdates"
+import { AiAssistantPanel } from "@/components/ai/AiAssistantPanel"
+import { AiDraftButton } from "@/components/ai/AiDraftButton"
+import { AiFieldMark } from "@/components/ai/AiFieldMark"
+import { marksFor } from "@/components/ai/assistantMarks"
+import { useAuth } from "@/contexts/AuthContext"
 import { wrapCall, ApiError } from "@/transport/http"
 import { SiteBannerEndpoints } from "@/endpoints/siteBanner.endpoints"
+import { useAiStatus, useAnnouncementDraft, useBannerDraft } from "@/hooks/useAi"
 import { SITE_BANNER_KEY } from "@/hooks/useSiteBanner"
 import { useRecipientNames } from "@/hooks/useUsers"
+import { formatTokens, type AssistantDraftExtras, type FollowUpAnswer } from "@/types/ai.types"
 import type { SiteBanner } from "@/types/siteBanner.types"
+
+// The labels beside what the AI wrote, and beside the choices it suggests.
+const AI_MARKS = marksFor(["text", "duration", "audience"], ["duration", "audience"])
 
 // How many recipients a label names before collapsing into "+N more" — also
 // all the names that need looking up.
@@ -78,12 +96,42 @@ function bannerAudienceLabel(banner: SiteBanner, usersById: Map<string, string>)
   return "All admins"
 }
 
+interface Choice<T> {
+  value: T
+  by: SetBy
+}
+
+// The AI's suggestion for a field, unless the admin chose it themself or it's already that.
+const suggest = <T,>(value: T) => (field: Choice<T>): Choice<T> =>
+  field.by === "admin" || field.value === value ? field : { value, by: "ai" }
+
+// What the AI wrote for the banner, and what was in the form before it did.
+interface BannerAiDraft {
+  original: { message: string; duration: Choice<number>; audience: Choice<BroadcastAudience> }
+  // Every line it has written for those words; the last one went into the box.
+  versions: string[]
+  note: string
+  model: string
+  creditsCharged: number
+}
+
+// How many earlier versions the server takes (bannerDraftSchema).
+const MAX_PASSED_OVER = 5
+
+// "Friday 25 December 2026 at 14:05 (Africa/Lagos)", so the AI knows when "tonight" is.
+const localTime = () =>
+  `${new Date().toLocaleString("en-GB", { dateStyle: "full", timeStyle: "short" })} (${Intl.DateTimeFormat().resolvedOptions().timeZone})`
+
 function SiteBannerCard() {
   const qc = useQueryClient()
+  const { can } = useAuth()
   const [message, setMessage] = useState("")
-  const [durationMinutes, setDurationMinutes] = useState(60)
-  const [audience, setAudience] = useState<BroadcastAudience>("all")
+  const [duration, setDuration] = useState<Choice<number>>({ value: 60, by: "default" })
+  const [audience, setAudience] = useState<Choice<BroadcastAudience>>({ value: "all", by: "default" })
   const [recipientIds, setRecipientIds] = useState<Set<string>>(new Set())
+  const { data: aiStatus } = useAiStatus("announcement_draft", can("ai.use"))
+  const bannerDraft = useBannerDraft()
+  const [aiDraft, setAiDraft] = useState<BannerAiDraft | null>(null)
 
   const { data: banner = EMPTY_BANNER } = useQuery({
     queryKey: SITE_BANNER_KEY,
@@ -108,9 +156,9 @@ function SiteBannerCard() {
     mutationFn: async () => {
       const res = await SiteBannerEndpoints.activate({
         message: message.trim(),
-        durationMinutes,
-        audience,
-        recipientIds: audience === "custom" ? Array.from(recipientIds) : undefined,
+        durationMinutes: duration.value,
+        audience: audience.value,
+        recipientIds: audience.value === "custom" ? Array.from(recipientIds) : undefined,
       })
       if (!res.success || !res.data) throw new ApiError(res.message, res.statusCode, res.errors)
       return res.data
@@ -119,8 +167,10 @@ function SiteBannerCard() {
       qc.setQueryData(SITE_BANNER_KEY, data)
       toast.success("Banner is live")
       setMessage("")
-      setAudience("all")
+      setDuration((d) => ({ ...d, by: "default" }))
+      setAudience({ value: "all", by: "default" })
       setRecipientIds(new Set())
+      setAiDraft(null)
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to activate banner"),
   })
@@ -137,6 +187,45 @@ function SiteBannerCard() {
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to turn off banner"),
   })
+
+  // The AI's last line is still in the box as it wrote it: asking again means "another one".
+  const untouched = aiDraft && message === aiDraft.versions[aiDraft.versions.length - 1] ? aiDraft : null
+
+  const writeWithAi = async () => {
+    const original = untouched?.original ?? { message, duration, audience }
+    const versions = untouched?.versions ?? []
+    try {
+      const draft = await bannerDraft.mutateAsync({
+        message: original.message.trim(),
+        passedOver: versions.slice(-MAX_PASSED_OVER),
+        localTime: localTime(),
+      })
+      setMessage(draft.message)
+      if (DURATION_OPTIONS.some((o) => o.minutes === draft.durationMinutes)) {
+        setDuration(suggest(draft.durationMinutes))
+      }
+      setAudience(suggest<BroadcastAudience>(draft.audience))
+      setAiDraft({
+        original,
+        versions: [...versions, draft.message],
+        note: draft.note,
+        model: draft.model,
+        creditsCharged: draft.creditsCharged,
+      })
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "The AI couldn't write this right now. You can keep writing it yourself.")
+    }
+  }
+
+  // Puts back what the AI changed, never what the admin has chosen since.
+  const restoreOriginal = () => {
+    if (!aiDraft) return
+    const { original } = aiDraft
+    setMessage(original.message)
+    setDuration((d) => (d.by === "ai" ? original.duration : d))
+    setAudience((a) => (a.by === "ai" ? original.audience : a))
+    setAiDraft(null)
+  }
 
   return (
     <Card>
@@ -183,7 +272,19 @@ function SiteBannerCard() {
             }}
           >
             <div className="grid gap-1.5">
-              <Label htmlFor="banner-message">Message</Label>
+              <div className="flex flex-wrap items-center justify-between gap-2" data-cy="banner-ai">
+                <span className="flex flex-wrap items-center gap-2">
+                  <Label htmlFor="banner-message">Message</Label>
+                  {untouched && <AiFieldMark field="text" marks={AI_MARKS} />}
+                </span>
+                <AiDraftButton
+                  feature="announcement_draft"
+                  label={untouched ? "Try another" : "Write with AI"}
+                  loading={bannerDraft.isPending}
+                  disabled={!message.trim() || activate.isPending}
+                  onClick={() => void writeWithAi()}
+                />
+              </div>
               <Textarea
                 id="banner-message"
                 rows={3}
@@ -191,13 +292,47 @@ function SiteBannerCard() {
                 placeholder="Scheduled maintenance tonight at 10pm — expect brief downtime."
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
+                readOnly={bannerDraft.isPending}
               />
+              {aiDraft ? (
+                <div className="space-y-1 text-xs" role="status" data-cy="banner-ai-result">
+                  {aiDraft.note && <p className="text-amber-600">{aiDraft.note}</p>}
+                  <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
+                    <span>
+                      Written by {aiDraft.model}
+                      {aiDraft.creditsCharged > 0 ? ` · ${formatTokens(aiDraft.creditsCharged)} used` : ""}. Check it
+                      before you turn it on.
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 gap-1.5 px-2.5 text-xs"
+                      onClick={restoreOriginal}
+                      disabled={bannerDraft.isPending}
+                      data-cy="banner-ai-restore"
+                    >
+                      <Undo2 className="size-3.5" /> Restore my text
+                    </Button>
+                  </p>
+                </div>
+              ) : (
+                aiStatus?.available && (
+                  <p className="text-xs text-muted-foreground">
+                    Type a few words and the AI finishes them. This text and your date and time are sent to{" "}
+                    {aiStatus.providerLabel ?? "the AI provider"}; nothing goes live until you turn it on.
+                  </p>
+                )
+              )}
             </div>
             <div className="grid gap-1.5">
-              <Label>Show for</Label>
+              <span className="flex flex-wrap items-center gap-2">
+                <Label>Show for</Label>
+                {duration.by === "ai" && <AiFieldMark field="duration" marks={AI_MARKS} />}
+              </span>
               <Select
-                value={String(durationMinutes)}
-                onValueChange={(v) => setDurationMinutes(Number(v))}
+                value={String(duration.value)}
+                onValueChange={(v) => setDuration({ value: Number(v), by: "admin" })}
               >
                 <SelectTrigger aria-label="Show for" className="w-48">
                   <SelectValue />
@@ -213,18 +348,20 @@ function SiteBannerCard() {
             </div>
             <AudiencePicker
               idPrefix="banner"
-              audience={audience}
+              audience={audience.value}
               recipientIds={recipientIds}
-              onAudienceChange={setAudience}
+              onAudienceChange={(value) => setAudience({ value, by: "admin" })}
               onToggleRecipient={toggleRecipient}
+              mark={audience.by === "ai" && <AiFieldMark field="audience" marks={AI_MARKS} />}
             />
             <div>
               <Button
                 type="submit"
                 disabled={
                   activate.isPending ||
+                  bannerDraft.isPending ||
                   !message.trim() ||
-                  (audience === "custom" && recipientIds.size === 0)
+                  (audience.value === "custom" && recipientIds.size === 0)
                 }
                 data-cy="banner-on"
               >
@@ -238,28 +375,20 @@ function SiteBannerCard() {
   )
 }
 
-interface DraftUpdate {
-  key: number
-  title: string
-  body: string
-  audience: BroadcastAudience
-  recipientIds: Set<string>
-}
-
 const LIST_KEY = ["app-updates", "all"]
 
-let nextDraftKey = 1
-const emptyDraft = (): DraftUpdate => ({
-  key: nextDraftKey++,
-  title: "",
-  body: "",
-  audience: "admins",
-  recipientIds: new Set(),
-})
+// The AI's draft as the assistant panel takes it: `drafts` is the form it makes.
+interface AiUpdates extends AssistantDraftExtras {
+  drafts: DraftUpdate[]
+  leftOut: string[]
+}
 
 export default function AnnouncementsPage() {
   const qc = useQueryClient()
   const [drafts, setDrafts] = useState<DraftUpdate[]>([emptyDraft()])
+  const updatesDraft = useAnnouncementDraft()
+  // Goes up with each publish, so the AI assistant starts afresh for the next updates.
+  const [publishes, setPublishes] = useState(0)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
@@ -332,10 +461,30 @@ export default function AnnouncementsPage() {
           : "Published — recipients will see it on their next visit"
       )
       setDrafts([emptyDraft()])
+      setPublishes((n) => n + 1)
       qc.invalidateQueries({ queryKey: LIST_KEY })
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to publish"),
   })
+
+  // ── The AI assistant: rough notes → one update per change ──
+  const requestUpdates = async (args: {
+    roughDescription: string
+    answers: FollowUpAnswer[]
+    base: DraftUpdate[]
+  }): Promise<AiUpdates> => {
+    const sent = args.base.filter(isStarted)
+    const reply = await updatesDraft.mutateAsync({
+      roughDescription: args.roughDescription || undefined,
+      answers: args.answers.length ? args.answers : undefined,
+      updates: sent.map((d) => ({
+        title: d.title.trim() || undefined,
+        body: d.body.trim() || undefined,
+        audience: d.audienceBy === "admin" ? d.audience : undefined,
+      })),
+    })
+    return { ...reply, drafts: withAiUpdates(sent, reply.updates), evidenceSuggestion: "", needsConfirmation: [] }
+  }
 
   const updateDraft = (key: number, patch: Partial<DraftUpdate>) =>
     setDrafts((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)))
@@ -384,11 +533,44 @@ export default function AnnouncementsPage() {
               publishAll.mutate()
             }}
           >
+            <AiAssistantPanel<DraftUpdate[], AiUpdates>
+              feature="announcement_draft"
+              resetKey={publishes}
+              heading="AI assistant — write the updates from your notes"
+              intro="Paste release notes, a changelog or a few rough lines. The AI writes one update per change in plain words, suggests who each one is for, and asks about anything missing."
+              placeholder={"e.g. - test runs can be exported to PDF now\n- admins can invite people in bulk\n- fixed the login page on small phones"}
+              disclosure={(provider) =>
+                `Sends what you write here and the text of the updates below to ${provider}. The people you picked are not sent.`
+              }
+              reviewHint="before you publish"
+              roughMax={10_000}
+              pending={updatesDraft.isPending}
+              snapshot={() => drafts}
+              hasContent={(current) => current.some(hasText)}
+              restore={setDrafts}
+              request={requestUpdates}
+              apply={(draft) => setDrafts(draft.drafts)}
+              extra={(draft) =>
+                draft.leftOut.length > 0 ? (
+                  <p className="text-muted-foreground">
+                    Left out, because people using the app wouldn't notice: {draft.leftOut.join("; ")}
+                  </p>
+                ) : null
+              }
+            />
+
             {drafts.map((draft, i) => (
-              <div key={draft.key} className="grid gap-3 rounded-lg border p-4">
+              // Locked while the AI writes: its answer replaces what's in here.
+              <fieldset
+                key={draft.key}
+                aria-label={`Update ${i + 1}`}
+                disabled={updatesDraft.isPending}
+                className="grid min-w-0 gap-3 rounded-lg border p-4"
+              >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-muted-foreground">
+                  <span className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
                     Update {i + 1}
+                    {draft.byAi && <AiFieldMark field="text" marks={AI_MARKS} />}
                   </span>
                   {drafts.length > 1 && (
                     <Button
@@ -410,7 +592,7 @@ export default function AnnouncementsPage() {
                     maxLength={200}
                     placeholder="New: public ticket forms for your projects"
                     value={draft.title}
-                    onChange={(e) => updateDraft(draft.key, { title: e.target.value })}
+                    onChange={(e) => updateDraft(draft.key, { title: e.target.value, byAi: false })}
                   />
                 </div>
                 <div className="grid gap-1.5">
@@ -421,17 +603,18 @@ export default function AnnouncementsPage() {
                     rows={5}
                     placeholder={"- Projects now have a shareable public ticket form\n- Team leads can manage everything inside their project\n- Bug fixes and performance improvements"}
                     value={draft.body}
-                    onChange={(e) => updateDraft(draft.key, { body: e.target.value })}
+                    onChange={(e) => updateDraft(draft.key, { body: e.target.value, byAi: false })}
                   />
                 </div>
                 <AudiencePicker
                   idPrefix={`ann-${draft.key}`}
                   audience={draft.audience}
                   recipientIds={draft.recipientIds}
-                  onAudienceChange={(audience) => updateDraft(draft.key, { audience })}
+                  onAudienceChange={(audience) => updateDraft(draft.key, { audience, audienceBy: "admin" })}
                   onToggleRecipient={(userId) => toggleDraftRecipient(draft.key, userId)}
+                  mark={draft.audienceBy === "ai" && <AiFieldMark field="audience" marks={AI_MARKS} />}
                 />
-              </div>
+              </fieldset>
             ))}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -440,10 +623,15 @@ export default function AnnouncementsPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setDrafts((prev) => [...prev, emptyDraft()])}
+                disabled={updatesDraft.isPending}
               >
                 <Plus className="size-3.5" /> Add another update
               </Button>
-              <Button type="submit" disabled={publishAll.isPending || completeDrafts.length === 0} data-cy="publish-updates">
+              <Button
+                type="submit"
+                disabled={publishAll.isPending || updatesDraft.isPending || completeDrafts.length === 0}
+                data-cy="publish-updates"
+              >
                 {publishAll.isPending
                   ? "Publishing…"
                   : completeDrafts.length > 1

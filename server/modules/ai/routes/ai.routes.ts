@@ -16,6 +16,8 @@ import {
   failureExplainSchema,
   errorExplainSchema,
   browserTestStepSchema,
+  bannerDraftSchema,
+  announcementDraftSchema,
   usageReportSchema,
   clearCreditHistorySchema,
   creditAccountsSchema,
@@ -54,6 +56,10 @@ router.post("/test-case-draft", authMiddleware, requirePermission("ai.use"), aiR
 router.post("/explain-failure", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(failureExplainSchema), AiController.explainFailure);
 // "Explain" on a console error (the AI error detective): one error and its stack.
 router.post("/explain-error", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(errorExplainSchema), AiController.explainError);
+// The platform owner's Announcements page: the banner's line, and what's-new updates
+// from rough notes. The service also asks for the permission to put the real one live.
+router.post("/banner-draft", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(bannerDraftSchema), AiController.bannerDraft);
+router.post("/announcement-draft", authMiddleware, requirePermission("ai.use"), aiRateLimiter, validate(announcementDraftSchema), AiController.announcementDraft);
 
 // "Run with AI" in the browser extension. A run takes one request per action,
 // so it has its own allowance (like the VS Code agents) rather than the shared
