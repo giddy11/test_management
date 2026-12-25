@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Check, ChevronDown } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
@@ -7,16 +8,19 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { AssignDialog } from "@/components/shared/AssignDialog"
 import { useManageFeedback } from "@/hooks/useFeedback"
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/transport/http"
 import {
   FEEDBACK_STATUS_OPTIONS,
   FEEDBACK_STATUS_LABELS,
+  isFeedbackAssigneeRequired,
   isFeedbackStatusSelectable,
   type Feedback,
   type FeedbackStatus,
 } from "@/types/feedback.types"
+import type { ProjectMember } from "@/types/project.types"
 
 const STATUS_VARIANT: Record<FeedbackStatus, "default" | "secondary" | "outline" | "destructive"> = {
   logged: "destructive",
@@ -39,6 +43,8 @@ export function FeedbackStatusSelect({
   canChangeStatus: boolean
 }) {
   const manage = useManageFeedback()
+  // The status waiting for someone to be picked, while the assign dialog is open.
+  const [assignFor, setAssignFor] = useState<FeedbackStatus | null>(null)
 
   // Only the stage the ticket stands at, the next one, or Paused (from a working
   // stage) can be picked; a paused ticket can resume where it was paused from.
@@ -56,23 +62,49 @@ export function FeedbackStatusSelect({
     )
   }
 
-  const handleSelect = (next: FeedbackStatus) => {
-    if (next === feedback.status) return
+  // Whoever can change an unassigned ticket's status can assign it too: an assignee
+  // can only reach this control on a ticket that already has someone.
+  const needsAssignee = (s: FeedbackStatus) => isFeedbackAssigneeRequired(s) && feedback.assignees.length === 0
+  // A WhatsApp-widget ticket can come in without an email. Stage emails for an
+  // escalated ticket go to the IT supporter instead, so that one is still reachable.
+  const noEmail = !feedback.submitterEmail && !feedback.escalatedAt
+
+  const move = (next: FeedbackStatus, people?: ProjectMember[]) =>
     manage.mutate(
-      { id: feedback.id, payload: { status: next } },
+      {
+        id: feedback.id,
+        payload: { status: next, ...(people ? { assignedToIds: people.map((p) => p.id) } : {}) },
+      },
       {
         onError: (e) => toast.error(e instanceof ApiError ? e.message : "Failed to update status"),
-        onSuccess: () =>
-          toast.success(
+        onSuccess: () => {
+          const assigned = people ? `Ticket assigned to ${people.map((p) => p.name).join(", ")}` : null
+          const done =
             next === "paused"
-              ? "Ticket paused — the submitter will be emailed"
-              : `Ticket moved to ${FEEDBACK_STATUS_LABELS[next]} — the submitter will be emailed`
-          ),
+              ? "Ticket paused"
+              : assigned && (next === "assigned" || next === feedback.status)
+                ? assigned
+                : assigned
+                  ? `${assigned} and moved to ${FEEDBACK_STATUS_LABELS[next]}`
+                  : `Ticket moved to ${FEEDBACK_STATUS_LABELS[next]}`
+          // Only a change of stage is emailed.
+          toast.success(noEmail || next === feedback.status ? done : `${done} — the submitter will be emailed`)
+          setAssignFor(null)
+        },
       }
     )
+
+  const handleSelect = (next: FeedbackStatus) => {
+    // Checked first, so a ticket already at Assigned with nobody on it can be given someone.
+    if (needsAssignee(next)) {
+      setAssignFor(next)
+      return
+    }
+    if (next !== feedback.status) move(next)
   }
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Badge
@@ -107,10 +139,25 @@ export function FeedbackStatusSelect({
             >
               <Check className={cn("size-3.5", current ? "opacity-100" : "opacity-0")} />
               <span>{FEEDBACK_STATUS_LABELS[s]}</span>
+              {allowed && needsAssignee(s) && (
+                <span className="ml-auto pl-2 text-xs text-muted-foreground">choose who</span>
+              )}
             </DropdownMenuItem>
           )
         })}
       </DropdownMenuContent>
     </DropdownMenu>
+    <AssignDialog
+      open={assignFor !== null}
+      onOpenChange={(o) => !o && setAssignFor(null)}
+      noun="ticket"
+      heading={`${feedback.ticketCode} · ${feedback.title}`}
+      projectId={feedback.projectId}
+      statusLabel={FEEDBACK_STATUS_LABELS[assignFor ?? "assigned"]}
+      multiple
+      isPending={manage.isPending}
+      onAssign={(people) => assignFor && move(assignFor, people)}
+    />
+    </>
   )
 }

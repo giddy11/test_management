@@ -48,6 +48,7 @@ import {
   FEEDBACK_STATUS_OPTIONS,
   FEEDBACK_STATUS_LABELS,
   feedbackStage,
+  isFeedbackAssigneeRequired,
   isFeedbackStatusSelectable,
   nextFeedbackStage,
   type Feedback,
@@ -142,6 +143,13 @@ export function FeedbackManageDialog({
   const showAssignees = effectiveStatus
     ? FEEDBACK_STATUSES.indexOf(feedbackStage(effectiveStatus, feedback?.pausedFrom)) >= FEEDBACK_STATUSES.indexOf("assigned")
     : false
+
+  // Assigned and Investigating need someone on the ticket. One that already stands
+  // there with nobody can still be saved (e.g. to add a note) — the API allows the same.
+  const needsAssignee =
+    Boolean(feedback && effectiveStatus && isFeedbackAssigneeRequired(effectiveStatus)) &&
+    assigneeIds.size === 0 &&
+    (effectiveStatus !== feedback?.status || (feedback?.assignees.length ?? 0) > 0)
 
   // A WhatsApp-widget ticket can come in without an email. Stage emails for an
   // escalated item go to the IT supporter instead, so that one is still reachable.
@@ -411,6 +419,11 @@ export function FeedbackManageDialog({
                   )}
                 </>
               )}
+              {needsAssignee && effectiveStatus && (
+                <p className="text-xs text-destructive">
+                  Pick who will work on it — a ticket can't be {FEEDBACK_STATUS_LABELS[effectiveStatus]} without someone.
+                </p>
+              )}
             </div>
             )}
 
@@ -460,7 +473,7 @@ export function FeedbackManageDialog({
             </div>
           )}
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={save} disabled={manage.isPending}>
+          <Button onClick={save} disabled={manage.isPending || needsAssignee}>
             {manage.isPending ? "Saving…" : "Save"}
           </Button>
         </DialogFooter>

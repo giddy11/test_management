@@ -278,6 +278,11 @@ export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
 export const isFeedbackPausable = (s: FeedbackStatus) =>
   s === "logged" || s === "acknowledged" || s === "assigned" || s === "investigating"
 
+// Work can't be tracked against nobody — a ticket that is Assigned or being
+// investigated must have someone on it. Mirrors ASSIGNEE_REQUIRED_STATUSES in the
+// API's feedback.service.ts.
+export const isFeedbackAssigneeRequired = (s: FeedbackStatus) => s === "assigned" || s === "investigating"
+
 // The stage a ticket stands at: a paused one stands where it was paused from.
 export const feedbackStage = (s: FeedbackStatus, pausedFrom?: FeedbackStatus | null): FeedbackStatus =>
   s === "paused" ? pausedFrom ?? "logged" : s

@@ -272,7 +272,9 @@ describe("FeedbackService.manageFeedback — SLA timestamps", () => {
 
   it("never moves an existing firstResponseAt", async () => {
     const already = new Date("2024-01-15T01:00:00.000Z");
-    feedbackRepo.findById.mockResolvedValue({ ...fresh, status: FeedbackStatus.ACKNOWLEDGED, firstResponseAt: already });
+    // Assigned needs someone on the ticket.
+    const assignees = [{ id: "dev-1", firstName: "Dev", lastName: null, email: "dev@example.com" }];
+    feedbackRepo.findById.mockResolvedValue({ ...fresh, assignees, status: FeedbackStatus.ACKNOWLEDGED, firstResponseAt: already });
     feedbackRepo.update.mockImplementation((_id: string, patch: any) => Promise.resolve({ ...fresh, ...patch }));
 
     await service.manageFeedback(admin, "fb-1", { status: FeedbackStatus.ASSIGNED });

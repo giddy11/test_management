@@ -388,9 +388,16 @@ export function FeedbackTab({ projectId, canManage }: Props) {
               const canManageItem = canManage || fb.assignees.some((a) => a.id === user?.id)
               const isSelected = selectedIds.has(fb.id)
               return (
-                <TableRow key={fb.id} data-cy="ticket-row" className={cn(isSelected && "bg-primary/5")}>
+                // The whole row opens the ticket, like a bug row. Cells with their own
+                // controls keep their clicks (menus they open bubble through here too).
+                <TableRow
+                  key={fb.id}
+                  data-cy="ticket-row"
+                  className={cn(canManageItem && "cursor-pointer", isSelected && "bg-primary/5")}
+                  onClick={canManageItem ? () => setManaging(fb) : undefined}
+                >
                   {canManage && (
-                    <TableCell className="w-10">
+                    <TableCell className="w-10" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         checked={isSelected}
                         onCheckedChange={() => toggleSelect(fb.id)}
@@ -436,7 +443,7 @@ export function FeedbackTab({ projectId, canManage }: Props) {
                       <TicketDiagnosisBadge diagnosis={diagnoses?.[fb.id]} />
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>
                     <FeedbackStatusSelect feedback={fb} canChangeStatus={canManageItem} />
                   </TableCell>
                   <TableCell className="max-w-40 text-sm">
@@ -454,7 +461,7 @@ export function FeedbackTab({ projectId, canManage }: Props) {
                   <TableCell className="text-sm text-muted-foreground">
                     {new Date(fb.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                   </TableCell>
-                  <TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>
                     {canManageItem && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>

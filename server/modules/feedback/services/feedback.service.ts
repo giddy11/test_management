@@ -88,6 +88,10 @@ const PAUSABLE_STATUSES = new Set<string>([
   FeedbackStatus.INVESTIGATING,
 ]);
 
+// Work can't be tracked against nobody — a ticket that is Assigned or being
+// investigated must have someone on it, as with bugs and feature requests.
+const ASSIGNEE_REQUIRED_STATUSES = new Set<string>([FeedbackStatus.ASSIGNED, FeedbackStatus.INVESTIGATING]);
+
 // Only the current stage or the very next one may be selected — a submission
 // can't jump ahead (or move backward) in the support workflow. Paused sits
 // outside that sequence: it can be entered from a stage still being worked, and
@@ -692,6 +696,20 @@ export class FeedbackService {
       throw new AppError("Only admins or this project's team lead can reassign feedback", 403);
     }
 
+    // Both checked before anything is saved, so a refused update changes nothing.
+    if (data.status !== undefined) assertValidStatusTransition(fb.status, data.status, fb.pausedFrom);
+    // The assignee rule applies only when this update moves the ticket there or takes its
+    // last assignee off — one already there with nobody on it can still be given a note.
+    const nextStatus = data.status ?? fb.status;
+    const hadAssignee = (fb.assignees ?? []).length > 0;
+    const hasAssignee = data.assignedToIds !== undefined ? data.assignedToIds.length > 0 : hadAssignee;
+    if (ASSIGNEE_REQUIRED_STATUSES.has(nextStatus) && !hasAssignee && (nextStatus !== fb.status || hadAssignee)) {
+      throw new AppError(
+        `A ticket can't be ${FEEDBACK_STATUS_LABELS[nextStatus]} without an assignee — pick someone to work on it first.`,
+        422
+      );
+    }
+
     const patch: Record<string, unknown> = {};
     if (data.adminResponse !== undefined) patch.adminResponse = data.adminResponse;
 
@@ -729,10 +747,7 @@ export class FeedbackService {
         patch.status = FeedbackStatus.ASSIGNED;
       }
     }
-    if (data.status !== undefined) {
-      assertValidStatusTransition(fb.status, data.status, fb.pausedFrom);
-      patch.status = data.status;
-    }
+    if (data.status !== undefined) patch.status = data.status;
     if (patch.status && patch.status !== fb.status) {
       const now = new Date();
       patch.statusUpdatedAt = now;

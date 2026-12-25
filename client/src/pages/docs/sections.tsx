@@ -963,7 +963,8 @@ const ALL_SECTIONS: DocSection[] = [
           <Chip className={chipSlate}>Logged</Chip> → <Chip className={chipBlue}>Acknowledged</Chip>{" "}
           → <Chip className={chipViolet}>Assigned</Chip> →{" "}
           <Chip className={chipAmber}>Investigating</Chip> → <Chip className={chipGreen}>Resolved</Chip>{" "}
-          → <Chip className={chipGreen}>Closed</Chip>.
+          → <Chip className={chipGreen}>Closed</Chip>. A ticket can’t be Assigned or Investigating with
+          nobody on it, so choosing either one asks who will work on it.
         </P>
         <P>
           The submitter is kept in the loop by email as the status changes. There’s no
